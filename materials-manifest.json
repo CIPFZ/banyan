@@ -1,0 +1,92 @@
+{
+  "project": "Banyan",
+  "date": "2026-11-26",
+  "intended_directory": "/Users/tonyny/works/banyan",
+  "baseline": "v0.2",
+  "document_source": {
+    "library_file_id": "libfile_fde3_f-8c02802916108191af534e7922492028_436c3f71e9bc8191be11864291fbce6f",
+    "version": "0"
+  },
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "size_bytes": 2232,
+      "sha256": "fe31791f779c3cc9dc2ae1cd50d542316258c493b722ea3c5a0644eda41ab951"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 2041,
+      "sha256": "2d010edba0c16d3e4b3b235abd6bfcc9cf8b1decc0c0b5aa245dd1bd5b03b1b1"
+    },
+    {
+      "path": "assets/archive/banyan-icon-draft-01.png",
+      "size_bytes": 1729178,
+      "sha256": "e82b10db9727bd602797779577a5c5e4d6d5ae8495f4a456e5616373586afd16",
+      "source_filename": "exec-8f9cbf0b-70e5-4c27-94b6-1b7b5c05a346.png",
+      "role": "draft-icon",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "path": "assets/archive/banyan-icon-draft-02.png",
+      "size_bytes": 1607155,
+      "sha256": "686b2a893b7ea03421ebd515c0d080b8383207c7c8c849e67a741c422b19850d",
+      "source_filename": "exec-11da6972-e485-482e-8eba-8d08bcc6727e.png",
+      "role": "draft-icon",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "path": "assets/archive/banyan-workbench-chat-v0.png",
+      "size_bytes": 1380532,
+      "sha256": "fc1acf51b19749b38038f94962c6531c4d8f88f5f43558404a23e2468d3d9549",
+      "source_filename": "exec-377c693e-7fef-42d8-937a-b6fc86fd4644.png",
+      "role": "superseded-ui",
+      "width": 1586,
+      "height": 992
+    },
+    {
+      "path": "assets/brand/banyan-icon.png",
+      "size_bytes": 1253856,
+      "sha256": "6b22b91a31c88c349760bb1653c31b7967fabbbb3591203d96edd40156be5e1e",
+      "source_filename": "exec-fdcfcd34-f61f-4b4a-aa71-fc91c9e1048e.png",
+      "role": "selected-icon",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "path": "assets/mockups/banyan-workbench-terminal-v1.png",
+      "size_bytes": 1727584,
+      "sha256": "df455cb078399303d3faec90bd9c1445ed64e212e40ab5b149316c5ff7127420",
+      "source_filename": "exec-96be441a-990f-41e2-a6eb-58ab0b0fa01c.png",
+      "role": "selected-ui",
+      "width": 1586,
+      "height": 992
+    },
+    {
+      "path": "docs/archive/agent-workbench-requirements-design-v0.1.md",
+      "size_bytes": 40426,
+      "sha256": "c193ed0b187a595f1d6c3880b9088a8001e7eefd1ad6fe681338bac924170588"
+    },
+    {
+      "path": "docs/assets.md",
+      "size_bytes": 1438,
+      "sha256": "7faefc4da027f070169920a7a60dd3194ab20ec3b0f818d3b58ef3ed2e192430"
+    },
+    {
+      "path": "docs/development-handoff.md",
+      "size_bytes": 3346,
+      "sha256": "cbb58f18876a4ca9134baf05893f6626f7300d8e82d5768555034be28c8a9d42"
+    },
+    {
+      "path": "docs/interaction-design.md",
+      "size_bytes": 4685,
+      "sha256": "9050f666f7acda298cd4f37b858cfbc59d33583a6d3c6a53fdc65b5dc6453953"
+    },
+    {
+      "path": "docs/requirements-design-v0.2.md",
+      "size_bytes": 43491,
+      "sha256": "acc12c6075ce9b8cfa27182062eca3b6817e5990ba7bf6eb5ca813917d860442"
+    }
+  ]
+}
