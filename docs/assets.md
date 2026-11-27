@@ -21,4 +21,4 @@
 
 示例中的账号池需求、前后端仓库及节点名称是界面内容示例，不是 Banyan 的仓库拆分要求。源文件名和校验值记录在 materials-manifest.json 中；历史素材不应被误当成当前实现规范。
 
-原始需求文档保存在 docs/archive/。当前产品基线见[需求与方案 v0.5](requirements-design-v0.5.md)。
+原始需求文档保存在 docs/archive/。当前产品基线见[需求与方案 v0.6](requirements-design-v0.6.md)。

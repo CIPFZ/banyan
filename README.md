@@ -11,19 +11,20 @@
 - 已完成：需求与协作规则整理、项目命名、图标选择、交互方向及效果图确认。
 - 尚未完成：应用代码、真实 Claude Code 接入验证、运行与恢复、上下文及交付机制。
 - 开发目录：`/Users/tonyny/works/banyan`。
-- 当前需求基线为 v0.5。首次自用采用一个需求、一个仓库、一个写入会话；正式 M1 按完整清单验收。效果图展示目标体验。
+- 当前需求基线为 v0.6。首次自用采用一个需求、一个仓库、一个写入会话；正式 M1 按完整清单验收。效果图展示目标体验。
 
 ## 从这里开始
 
 | 资料 | 用途 |
 | --- | --- |
-| [需求与方案 v0.5](docs/requirements-design-v0.5.md) | 当前基线。第 8.2 节说明本地访问边界，第 9.5 节列出首次自用条件，第 4 节说明怎样核实人的决定 |
+| [需求与方案 v0.6](docs/requirements-design-v0.6.md) | 当前基线。第 8.2 节说明本地访问边界，第 9.5 节列出首次自用条件，第 4 节说明怎样核实人的决定 |
 | [验收清单](docs/acceptance.md) | 按 AT 编号核对阶段和通过条件 |
 | [交互形式决策](docs/interaction-design.md) | 本地 Web、节点终端、周边上下文面板及生命周期边界 |
 | [开发交接](docs/development-handoff.md) | 已完成事项、下一步验证范围、环境快照和未决问题 |
 | [素材索引](docs/assets.md) | 正式图标、最新版效果图与历史草稿 |
 | [Agent 工作约定](AGENTS.md) | 后续开发应遵守的产品边界 |
-| [上一版需求 v0.4](docs/archive/requirements-design-v0.4.md) | 本轮修订前的完整基线 |
+| [上一版需求 v0.5](docs/archive/requirements-design-v0.5.md) · [当版验收清单](docs/archive/acceptance-v0.5.md) | 本轮修订前的规则与验收依据 |
+| [历史需求 v0.4](docs/archive/requirements-design-v0.4.md) | 首次自用的范围与本地终端访问边界 |
 | [历史需求 v0.3](docs/archive/requirements-design-v0.3.md) | 节点操作、交付版本、来源与接续的设计依据 |
 | [历史需求 v0.2](docs/archive/requirements-design-v0.2.md) | 终端工作台与自用路线的早期基线 |
 | [原始需求文档 v0.1](docs/archive/agent-workbench-requirements-design-v0.1.md) | 保留最初需求和优先级原稿 |
@@ -40,4 +41,4 @@
 
 先用 W-02 验证真实 Claude Code 终端、本机访问控制，以及人在一个节点输入时如何发现另一个节点正在等待授权。单仓库路径就绪后开展 W-09，留下自身代码修改、交付、整合和人工验收证据。正式 M1 验收后，用稳定版本组织后续研发。
 
-具体顺序和验收以需求文档第 9～11 节为准。此目录资料整理不表示已选择技术栈、完成应用实现或执行任何发布。
+开发顺序与自用路线见[需求与方案第 9～11 节](docs/requirements-design-v0.6.md#development-order)。场景的阶段与通过条件以[验收清单](docs/acceptance.md)为准，AT-36 用于进入 W-09，AT-12 用于验收其真实成果。
