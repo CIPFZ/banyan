@@ -2,7 +2,7 @@
 
 ## 项目与阅读顺序
 
-本目录是 Banyan 项目，与示例中的账号池业务项目分开。先读 README.md、docs/requirements-design-v0.2.md 和 docs/interaction-design.md。当前只有需求、设计与素材；不要把效果图中的演示状态当成已经实现的能力。
+本目录是 Banyan 项目，与示例中的账号池业务项目分开。先读 README.md、docs/requirements-design-v0.4.md 和 docs/interaction-design.md。当前只有需求、设计与素材；不要把效果图中的演示状态当成已经实现的能力。
 
 ## 必须保留的产品边界
 
