@@ -21,6 +21,7 @@
 | [验收清单](docs/acceptance.md) | 按 AT 编号核对阶段和通过条件 |
 | [交互形式决策](docs/interaction-design.md) | 本地 Web、节点终端、周边上下文面板及生命周期边界 |
 | [开发交接](docs/development-handoff.md) | 已完成事项、下一步验证范围、环境快照和未决问题 |
+| [W-02 实验记录](docs/w02-credential-isolation.md) · [第二轮运行说明](experiments/w02/README.md) | 已测环境、结果、放行依据及普通终端的复跑入口 |
 | [素材索引](docs/assets.md) | 正式图标、最新版效果图与历史草稿 |
 | [Agent 工作约定](AGENTS.md) | 后续开发应遵守的产品边界 |
 | [上一版需求 v0.6](docs/archive/requirements-design-v0.6.md) · [当版验收清单](docs/archive/acceptance-v0.6.md) | W-09 进入条件、终端回执与定向共享 |
