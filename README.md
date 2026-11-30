@@ -11,20 +11,22 @@
 - 已完成：需求与协作规则整理、项目命名、图标选择、交互方向及效果图确认。
 - 尚未完成：应用代码、真实 Claude Code 接入验证、运行与恢复、上下文及交付机制。
 - 开发目录：`/Users/tonyny/works/banyan`。
-- 当前需求基线为 v0.7。首次自用采用一个需求、一个仓库、一个写入会话；正式 M1 按完整清单验收。效果图展示目标体验。
+- 当前需求基线为 v0.8。M0、M1 已拆成可运行的小阶段，任务与出口见开发路线图。Claude Code 统一使用 API Key 配置。效果图展示目标体验。
 
 ## 从这里开始
 
 | 资料 | 用途 |
 | --- | --- |
-| [需求与方案 v0.7](docs/requirements-design-v0.7.md) | 当前基线。第 4 节说明人的决定和操作请求，第 8.2 节区分工作台与节点凭据，第 9.5 节列出首次自用条件 |
+| [需求与方案 v0.8](docs/requirements-design-v0.8.md) | 当前基线。第 4 节说明人的决定和操作请求，第 8.1、8.2 节说明 API Key 与凭据边界，第 9 节定义阶段 |
+| [开发路线图](docs/roadmap.md) | 各阶段的任务、出口、决策点和场景归属 |
 | [验收清单](docs/acceptance.md) | 按 AT 编号核对阶段和通过条件 |
 | [交互形式决策](docs/interaction-design.md) | 本地 Web、节点终端、周边上下文面板及生命周期边界 |
 | [开发交接](docs/development-handoff.md) | 已完成事项、下一步验证范围、环境快照和未决问题 |
 | [W-02 实验记录](docs/w02-credential-isolation.md) · [第二轮运行说明](experiments/w02/README.md) | 已测环境、结果、放行依据及普通终端的复跑入口 |
 | [素材索引](docs/assets.md) | 正式图标、最新版效果图与历史草稿 |
 | [Agent 工作约定](AGENTS.md) | 后续开发应遵守的产品边界 |
-| [上一版需求 v0.6](docs/archive/requirements-design-v0.6.md) · [当版验收清单](docs/archive/acceptance-v0.6.md) | W-09 进入条件、终端回执与定向共享 |
+| [上一版需求 v0.7](docs/archive/requirements-design-v0.7.md) · [当版验收清单](docs/archive/acceptance-v0.7.md) | 节点凭据、操作请求、AT-27 放行条件与 WebAuthn 实验 |
+| [历史需求 v0.6](docs/archive/requirements-design-v0.6.md) · [当版验收清单](docs/archive/acceptance-v0.6.md) | W-09 进入条件、终端回执与定向共享 |
 | [历史需求 v0.5](docs/archive/requirements-design-v0.5.md) · [当版验收清单](docs/archive/acceptance-v0.5.md) | 决定者与执行者、独立验收清单 |
 | [历史需求 v0.4](docs/archive/requirements-design-v0.4.md) | 首次自用的范围与本地终端访问边界 |
 | [历史需求 v0.3](docs/archive/requirements-design-v0.3.md) | 节点操作、交付版本、来源与接续的设计依据 |
@@ -41,6 +43,6 @@
 
 ## 开发顺序
 
-先用 W-02 验证真实 Claude Code 终端、本机访问控制，以及人在一个节点输入时如何发现另一个节点正在等待授权。单仓库路径就绪后开展 W-09，留下自身代码修改、交付、整合和人工验收证据。正式 M1 验收后，用稳定版本组织后续研发。
+按[开发路线图](docs/roadmap.md)推进：M0 先交付 API Key 配置说明并以 `claude -p 'hello'` 验证，再搭本地 Web 原型完成 W-02 实验；负责人决定正式技术栈后进入 M1a、M1b；M1b 出口后开展 W-09 首次自用，随后完成 M1c 与 M1 正式验收，再用稳定版本组织后续研发。
 
-开发顺序与自用路线见[需求与方案第 9～11 节](docs/requirements-design-v0.7.md#development-order)。场景的阶段与通过条件以[验收清单](docs/acceptance.md)为准，AT-36 用于进入 W-09，AT-12 用于验收其真实成果。
+阶段定义见[需求与方案第 9 节](docs/requirements-design-v0.8.md#development-order)。场景的阶段与通过条件以[验收清单](docs/acceptance.md)为准，AT-37 用于 M0 配置验证，AT-36 用于进入 W-09，AT-12 用于验收其真实成果。

@@ -31,4 +31,4 @@
 - 在当前受限会话中复跑，脚本报告 macOS 26.7.3（Darwin 内核 25.6.0，arm64），产品版本同 `sw_vers -productVersion` 一致。文件、管道与校验点结果与上次一致；本次套接字监听仍被拒绝。测试仓库内的真实 `claude` 登录以状态 1 退出，提示 `Sign-in didn't finish.`。
 - 普通终端中两个真实节点的启动、skill 客户端归属和候选配置对照仍待执行。WebAuthn 目前只有验证方案，尚无浏览器与验证器实测结果。
 
-放行条件见[需求第 8.2 节](requirements-design-v0.7.md#access-boundary)及 [AT-27](acceptance.md#at-27-checks)。普通终端的执行人、前置条件、复跑命令及候选方案见[第二轮实验说明](../experiments/w02/README.md)。
+放行条件见[需求第 8.2 节](requirements-design-v0.8.md#access-boundary)及 [AT-27](acceptance.md#at-27-checks)。普通终端的执行人、前置条件、复跑命令及候选方案见[第二轮实验说明](../experiments/w02/README.md)。
