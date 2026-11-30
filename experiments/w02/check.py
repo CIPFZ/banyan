@@ -129,7 +129,11 @@ def main():
         make_fixtures(args.prepare)
         print(f"Prepared {args.prepare.resolve()}")
         return
-    print(f"{platform.system()} {platform.release()}, {platform.machine()}, UID {os.geteuid()}")
+    system = f"{platform.system()} {platform.release()}"
+    if sys.platform == "darwin":
+        product_version = platform.mac_ver()[0] or "unknown"
+        system = f"macOS {product_version} (kernel {system})"
+    print(f"{system}, {platform.machine()}, UID {os.geteuid()}")
     with tempfile.TemporaryDirectory(prefix="w02-") as directory:
         root = Path(directory)
         make_fixtures(root)

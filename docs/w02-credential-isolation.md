@@ -25,4 +25,10 @@
 | 真实终端启动 | 在临时目录分配终端启动 `claude`，退出状态 1，报告 `Sign-in didn't finish.`。守护进程状态为未运行，上游帮助报告 `daemon I/O: Operation not permitted`。本轮未进入可交互会话。 |
 | 系统隔离与连接身份 | 额外沙箱应用策略时返回 `Operation not permitted`（状态 71）。测试 Unix 套接字在建立监听地址时也被当前环境拒绝，未取得内核返回的对端 PID。独立系统身份未实测。 |
 
+## 2026-11-30 对端 PID 与真实会话预检
+
+- 审阅者报告，在同一台机器的另一会话中，复跑脚本得到 `matched the registered direct child`。该会话也未使用普通 Terminal。此结果覆盖直接子进程的 PID，与 11 月 29 日受限环境的监听失败分别保留。
+- 在当前受限会话中复跑，脚本报告 macOS 26.7.3（Darwin 内核 25.6.0，arm64），产品版本同 `sw_vers -productVersion` 一致。文件、管道与校验点结果与上次一致；本次套接字监听仍被拒绝。测试仓库内的真实 `claude` 登录以状态 1 退出，提示 `Sign-in didn't finish.`。
+- 普通终端中两个真实节点的启动、skill 客户端归属和候选配置对照仍待执行。WebAuthn 目前只有验证方案，尚无浏览器与验证器实测结果。
+
 放行条件见[需求第 8.2 节](requirements-design-v0.7.md#access-boundary)及 [AT-27](acceptance.md#at-27-checks)。普通终端的执行人、前置条件、复跑命令及候选方案见[第二轮实验说明](../experiments/w02/README.md)。
