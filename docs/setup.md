@@ -102,7 +102,7 @@ export ANTHROPIC_BASE_URL="https://<网关地址>"
 因此按 API Key 运行有两条路：
 
 1. **绕过包装器，直接运行上游程序。** 使用官方安装的 `claude`，或包装器自带的上游文件（Linux 实测路径为 `~/.tclaude/runtime/claude-code-<版本>/claude`，macOS 上请用 `ls ~/.tclaude/runtime` 确认），再按第 2 节配置 Key。直接运行上游程序时，默认配置目录是 `~/.claude`，与包装器的 `~/.tclaude` 分开。
-2. **继续使用包装器。** 这时凭据来自 `tclaude login`，不是 API Key，与“统一使用 API Key、不走交互登录”的已确定规则不一致。是否接受由负责人决定（[路线图决策点 D1](roadmap.md#3-决策点-d1负责人)），本页不把它当作 Key 配置。
+2. **继续使用包装器。** 这时凭据来自 `tclaude login`，不是 API Key，与“统一使用 API Key、不走交互登录”的已确定规则不一致。是否接受由负责人决定（[路线图决策点 D1](roadmap.md#3-决策点-d1负责人)、[W-02 报告第 6 节](w02-report.md#6-需要负责人决定的事项)），本页不把它当作 Key 配置。
 
 <a id="verify"></a>
 

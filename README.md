@@ -9,7 +9,8 @@
 ## 当前状态
 
 - 已完成：需求与协作规则整理、项目命名、图标选择、交互方向及效果图确认。
-- 尚未完成：应用代码、真实 Claude Code 接入验证、运行与恢复、上下文及交付机制。
+- M0 已执行：[配置说明](docs/setup.md)、`prototype/` 验证原型及 [W-02 报告](docs/w02-report.md)。等待负责人完成 AT-37 验证并作出决策点 D1 的决定。
+- 尚未完成：正式应用代码、上下文及交付机制。
 - 开发目录：`/Users/tonyny/works/banyan`。
 - 当前需求基线为 v0.8。M0、M1 已拆成可运行的小阶段，任务与出口见开发路线图。Claude Code 统一使用 API Key 配置。效果图展示目标体验。
 
@@ -23,6 +24,7 @@
 | [Claude Code 配置说明](docs/setup.md) | API Key 的设置位置、网关地址、tclaude 包装器的差异与常见报错（AT-37） |
 | [交互形式决策](docs/interaction-design.md) | 本地 Web、节点终端、周边上下文面板及生命周期边界 |
 | [开发交接](docs/development-handoff.md) | 已完成事项、下一步验证范围、环境快照和未决问题 |
+| [W-02 报告](docs/w02-report.md) | M0 结论：各场景结果、剩余限制、技术栈建议与待决定事项 |
 | [W-02 实验记录](docs/w02-credential-isolation.md) · [第二轮运行说明](experiments/w02/README.md) | 已测环境、结果、放行依据及普通终端的复跑入口 |
 | [素材索引](docs/assets.md) | 正式图标、最新版效果图与历史草稿 |
 | [Agent 工作约定](AGENTS.md) | 后续开发应遵守的产品边界 |
