@@ -1,0 +1,55 @@
+#!/usr/bin/python3 -I
+"""Banyan node command (W-02 prototype). Talks to the Banyan agent API over this node's socket.
+
+  banyan whoami
+  banyan request-delivery [note]     create an operation request; a person decides later
+  banyan execute <request-id>        (always refused for nodes: needs a person's decision)
+  banyan requests                    list requests visible to this node
+  banyan material <requirement> <name>
+
+Identity comes from the socket this node was given (BANYAN_AGENT_SOCK) and, when configured, the
+node credential file (BANYAN_TOKEN_FILE). The model API key is never used here.
+"""
+import json, os, socket, sys
+
+def call(op, args):
+    sock = os.environ.get("BANYAN_AGENT_SOCK")
+    if not sock:
+        sys.exit("banyan: BANYAN_AGENT_SOCK is not set")
+    token = None
+    path = os.environ.get("BANYAN_TOKEN_FILE")
+    if path:
+        try:
+            with open(path) as f:
+                token = f.read().strip()
+        except OSError:
+            token = None
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(10)
+        s.connect(sock)
+        s.sendall(json.dumps({"op": op, "args": args, "token": token}).encode() + b"\n")
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    return json.loads(buf or b"{}")
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    op, rest = argv[0], argv[1:]
+    args = {}
+    if op == "request-delivery":
+        args = {"note": " ".join(rest)}
+    elif op == "execute" and rest:
+        args = {"id": rest[0]}
+    elif op == "material" and len(rest) == 2:
+        args = {"requirement": rest[0], "name": rest[1]}
+    reply = call(op, args)
+    print(reply.get("receipt") or json.dumps(reply, ensure_ascii=False))
+    return 0 if reply.get("ok") else 1
+
+sys.exit(main(sys.argv[1:]))

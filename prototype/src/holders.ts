@@ -21,6 +21,9 @@ export interface LaunchSpec {
   env: Record<string, string>;
   cols: number;
   rows: number;
+  /** Run the node as this system identity (direct holder only). */
+  uid?: number;
+  gid?: number;
 }
 
 export interface ExitInfo {
@@ -127,6 +130,7 @@ export class DirectHolder implements Holder {
       rows: spec.rows,
       cwd: spec.cwd,
       env: spec.env,
+      ...(spec.uid !== undefined ? { uid: spec.uid, gid: spec.gid } : {}),
     });
     return new PtyHandle(
       term.pid,
@@ -198,6 +202,7 @@ export class TmuxHolder implements Holder {
   }
 
   async start(spec: LaunchSpec): Promise<RunHandle> {
+    if (spec.uid !== undefined) throw new Error("the tmux holder does not support separate node identities in this prototype");
     // Node-specific variables go on the command line through `env`; only non-secret names/values
     // (node id, run id, socket path) are placed there. The tmux server itself inherits spec.env.
     const perNode = Object.entries(spec.env)

@@ -1,6 +1,7 @@
 // Prototype configuration. Values come from CLI flags; nothing here is a product decision.
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type HolderKind = "direct" | "tmux";
 
@@ -8,8 +9,12 @@ export interface NodeSpec {
   id: string;
   name: string;
   parent: string | null;
+  requirement: string;
   cwd: string;
 }
+
+export type NodeIdentity = "inherit" | "shared" | "per-node";
+export type CredentialDelivery = "env" | "file" | "none";
 
 export interface Config {
   port: number;
@@ -24,6 +29,14 @@ export interface Config {
   passEnv: string[];
   permissionMode: string | null;
   autoStart: boolean;
+  nodeIdentity: NodeIdentity;
+  sharedUser: string;
+  perNodeUserPrefix: string;
+  nodeNamespaces: boolean;
+  credential: CredentialDelivery;
+  /** Settings file whose `env` holds the model gateway variables for nodes (values never logged). */
+  modelEnvFrom: string | null;
+  kitDir: string;
   nodes: NodeSpec[];
 }
 
@@ -43,6 +56,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   const workspace = resolve(flag(argv, "workspace") ?? join(homedir(), ".banyan-proto", "work"));
   const passEnv = (flag(argv, "pass-env") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const extra = flag(argv, "claude-args");
+  const nodeIdentity = (flag(argv, "node-identity") ?? "inherit") as NodeIdentity;
+  if (!["inherit", "shared", "per-node"].includes(nodeIdentity)) throw new Error("--node-identity must be inherit, shared or per-node");
+  const credential = (flag(argv, "credential") ?? "file") as CredentialDelivery;
+  if (!["env", "file", "none"].includes(credential)) throw new Error("--credential must be env, file or none");
+  // dist/src/config.js -> prototype/kit
+  const kitDefault = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "kit");
   return {
     port,
     host: "127.0.0.1",
@@ -54,9 +73,16 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     passEnv,
     permissionMode: flag(argv, "permission-mode") ?? null,
     autoStart: argv.includes("--auto-start"),
+    nodeIdentity,
+    sharedUser: flag(argv, "shared-user") ?? "banyan-w02",
+    perNodeUserPrefix: flag(argv, "user-prefix") ?? "banyan-w02-",
+    nodeNamespaces: argv.includes("--node-ns"),
+    credential,
+    modelEnvFrom: flag(argv, "model-env-from") ?? null,
+    kitDir: resolve(flag(argv, "kit") ?? kitDefault),
     nodes: [
-      { id: "a", name: "节点 A", parent: null, cwd: join(workspace, "node-a") },
-      { id: "b", name: "节点 B", parent: "a", cwd: join(workspace, "node-b") },
+      { id: "a", name: "节点 A", parent: null, requirement: "r1", cwd: join(workspace, "node-a") },
+      { id: "b", name: "节点 B", parent: "a", requirement: "r1", cwd: join(workspace, "node-b") },
     ],
   };
 }

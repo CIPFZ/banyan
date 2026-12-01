@@ -1,6 +1,6 @@
 // One workbench node: its runs, its terminal stream, and what the hooks report about it.
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, unlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync, chmodSync, chownSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import headless from "@xterm/headless";
@@ -10,6 +10,9 @@ import type { Holder, RunHandle, ExitInfo } from "./holders.js";
 import type { NodeEnv } from "./env.js";
 import { withNodeVars } from "./env.js";
 import type { RunRecord, StateStore } from "./state.js";
+import { AgentApi } from "./agent-api.js";
+import { accountFor, loadModelEnv, nodeRunDir, own, ownTree, type Account } from "./identity.js";
+import type { RecordStore } from "./records.js";
 
 const { Terminal } = headless;
 const { SerializeAddon } = serialize;
@@ -84,7 +87,14 @@ export class NodeRuntime {
   agentState: "unknown" | "working" | "waiting" = "unknown";
   timeline: TimelineEntry[] = [];
   readonly hookSocket: string;
+  readonly agentSocket: string;
+  readonly runDir: string;
+  readonly account: Account | null;
+  readonly agentApi: AgentApi;
   private settingsFile: string;
+  private tokenFile: string;
+  /** Node credential of the current run. Cleared (revoked) when the run ends. */
+  private credential: { runId: string; token: string } | null = null;
   private hookServer: Server | null = null;
   private mirror = new Terminal({ cols: 120, rows: 32, scrollback: 2000, allowProposedApi: true });
   private serializer = new SerializeAddon();
@@ -97,16 +107,51 @@ export class NodeRuntime {
     private holder: Holder,
     private store: StateStore,
     private baseEnv: NodeEnv,
-    relayScript: string,
+    records: RecordStore,
     private onChange: () => void,
   ) {
     this.mirror.loadAddon(this.serializer);
-    this.hookSocket = join(cfg.runtimeDir, `hooks-${spec.id}.sock`);
-    this.settingsFile = join(cfg.runtimeDir, `settings-${spec.id}.json`);
+    this.account = accountFor(cfg, spec.id);
+    this.runDir = nodeRunDir(cfg, spec.id);
+    own(this.runDir, this.account);
+    this.hookSocket = join(this.runDir, "hooks.sock");
+    this.agentSocket = join(this.runDir, "agent.sock");
+    this.settingsFile = join(this.runDir, "settings.json");
+    this.tokenFile = join(this.runDir, "token");
     mkdirSync(spec.cwd, { recursive: true, mode: 0o700 });
-    const hook = { type: "command", command: `${process.execPath} ${relayScript}` };
+    own(spec.cwd, this.account);
+    ownTree(spec.cwd, this.account);
+    if (this.account) {
+      own(join(this.runDir, "home"), this.account);
+      own(join(this.runDir, "claude-config"), this.account);
+    }
+    const hook = { type: "command", command: `/usr/bin/python3 -I ${join(cfg.kitDir, "hook-relay.py")}` };
     const hooks = Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [hook] }]]));
-    writeFileSync(this.settingsFile, JSON.stringify({ hooks }, null, 2), { mode: 0o600 });
+    // The model gateway variables (if any) go into this node-private settings file, never into
+    // logs. Claude Code applies settings `env` to its own process and the tools it starts.
+    const env = loadModelEnv(cfg.modelEnvFrom);
+    const settings = Object.keys(env).length ? { hooks, env } : { hooks };
+    writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+    if (this.account) chownSync(this.settingsFile, this.account.uid, this.account.gid);
+    this.agentApi = new AgentApi(
+      this.agentSocket,
+      {
+        nodeId: spec.id,
+        requirement: spec.requirement,
+        parent: spec.parent,
+        cwd: spec.cwd,
+        current: () => this.credential,
+        credentialRequired: cfg.credential !== "none",
+        onChange: () => this.onChange(),
+        note: (d) => this.note("agent-api", d, "info"),
+      },
+      records,
+      join(cfg.runtimeDir, "materials"),
+    );
+  }
+
+  get modelEnvNames(): string[] {
+    return Object.keys(loadModelEnv(this.cfg.modelEnvFrom)).sort();
   }
 
   get lastRun(): RunRecord | undefined {
@@ -135,6 +180,8 @@ export class NodeRuntime {
     });
     await new Promise<void>((res) => this.hookServer!.listen(this.hookSocket, res));
     chmodSync(this.hookSocket, 0o600);
+    if (this.account) chownSync(this.hookSocket, this.account.uid, this.account.gid);
+    await this.agentApi.listen(this.account);
   }
 
   /** Reconciles the last run after a server (re)start. */
@@ -171,12 +218,39 @@ export class NodeRuntime {
     }
   }
 
-  private envFor(run: { runId: string }): NodeEnv {
-    return withNodeVars(this.baseEnv, {
+  private envFor(run: { runId: string }, token?: string): NodeEnv {
+    const vars: Record<string, string> = {
       BANYAN_NODE_ID: this.spec.id,
       BANYAN_RUN_ID: run.runId,
       BANYAN_HOOK_SOCK: this.hookSocket,
-    });
+      BANYAN_AGENT_SOCK: this.agentSocket,
+      PATH: `${this.cfg.kitDir}:${this.baseEnv.env.PATH ?? "/usr/bin:/bin"}`,
+    };
+    if (this.cfg.credential === "file") vars.BANYAN_TOKEN_FILE = this.tokenFile;
+    if (this.cfg.credential === "env" && token) vars.BANYAN_NODE_TOKEN = token;
+    if (this.account) {
+      vars.HOME = join(this.runDir, "home");
+      vars.CLAUDE_CONFIG_DIR = join(this.runDir, "claude-config");
+      vars.USER = this.account.name;
+      vars.LOGNAME = this.account.name;
+    }
+    return withNodeVars(this.baseEnv, vars);
+  }
+
+  /** Issues a fresh credential for a new run; the previous one stops working immediately. */
+  private issueCredential(runId: string): string {
+    const token = randomBytes(32).toString("base64url");
+    this.credential = { runId, token };
+    if (this.cfg.credential === "file") {
+      writeFileSync(this.tokenFile, token, { mode: 0o600 });
+      if (this.account) chownSync(this.tokenFile, this.account.uid, this.account.gid);
+    }
+    return token;
+  }
+
+  private revokeCredential(): void {
+    this.credential = null;
+    rmSync(this.tokenFile, { force: true });
   }
 
   async start(opts: { resume?: boolean } = {}): Promise<RunRecord> {
@@ -188,21 +262,43 @@ export class NodeRuntime {
     const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile];
     args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
     if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
-    const env = this.envFor({ runId });
+    const token = this.issueCredential(runId);
+    const env = this.envFor({ runId }, token);
     this.mirror.reset();
     this.decModes.clear();
     this.attention = null;
     this.agentState = "unknown";
-    const handle = await this.holder.start({
-      nodeId: this.spec.id,
-      runId,
-      cwd: this.spec.cwd,
-      command: this.cfg.claudeCommand,
-      args,
-      env: env.env,
-      cols: this.size.cols,
-      rows: this.size.rows,
-    });
+    let command = this.cfg.claudeCommand;
+    let launchArgs = args;
+    let account = this.account;
+    if (this.cfg.nodeNamespaces) {
+      if (!this.account) throw new Error("--node-ns needs a non-inherited node identity");
+      // Configuration 1: own PID and mount namespaces; the launcher drops to the node user.
+      command = "unshare";
+      launchArgs = [
+        "--pid", "--fork", "--mount", "--mount-proc", "--propagation", "private", "--",
+        join(this.cfg.kitDir, "ns-launch.sh"), this.cfg.workspace, this.spec.cwd, this.cfg.runtimeDir, this.runDir,
+        String(this.account.uid), String(this.account.gid), "--", this.cfg.claudeCommand, ...args,
+      ];
+      account = null;
+    }
+    let handle: RunHandle;
+    try {
+      handle = await this.holder.start({
+        nodeId: this.spec.id,
+        runId,
+        cwd: this.spec.cwd,
+        command,
+        args: launchArgs,
+        env: env.env,
+        cols: this.size.cols,
+        rows: this.size.rows,
+        ...(account ? { uid: account.uid, gid: account.gid } : {}),
+      });
+    } catch (e) {
+      this.revokeCredential();
+      throw e;
+    }
     const run: RunRecord = {
       runId,
       sessionId,
@@ -247,6 +343,7 @@ export class NodeRuntime {
     run.signal = info.signal;
     run.endReason = reason;
     this.store.save();
+    this.revokeCredential();
     this.status = "exited";
     this.agentState = "unknown";
     if (this.attention) this.clearAttention("run ended");
@@ -311,6 +408,7 @@ export class NodeRuntime {
   detachForShutdown(): void {
     this.handle?.detach();
     this.hookServer?.close();
+    this.agentApi.close();
   }
 
   private note(event: string, detail: string, effect: TimelineEntry["effect"], matched = true): void {

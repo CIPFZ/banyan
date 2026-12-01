@@ -32,6 +32,24 @@ interface NodeInfo {
   };
   runCount: number;
 }
+interface OpRequest {
+  id: string;
+  source: string;
+  parent: string;
+  version: { commit: string; dirty: boolean };
+  note: string;
+  status: "pending" | "executed" | "cancelled";
+  deliveryId?: string;
+  decision?: { channel: string };
+}
+interface Delivery {
+  id: string;
+  request: string;
+  source: string;
+  parent: string;
+  version: { commit: string };
+  decision: { channel: string };
+}
 interface Pane {
   id: string;
   root: HTMLElement;
@@ -45,6 +63,8 @@ interface Pane {
 const SESSION_KEY = "banyan.session";
 const panes = new Map<string, Pane>();
 let nodes: NodeInfo[] = [];
+let requests: OpRequest[] = [];
+let deliveries: Delivery[] = [];
 let activeId: string | null = null;
 let connected = false;
 let loggedOut = false;
@@ -142,6 +162,36 @@ function renderTree(): void {
     el.append(title, meta);
     el.addEventListener("click", () => select(n.id, true));
     tree.append(el);
+    for (const r of requests.filter((x) => x.source === n.id)) {
+      const row = document.createElement("div");
+      row.className = `request ${r.status}`;
+      row.dataset.request = r.id;
+      const label =
+        r.status === "pending"
+          ? `${r.id} 待人决定：交付 ${r.source}→${r.parent} @${r.version.commit.slice(0, 8)}${r.version.dirty ? "（另有未提交改动）" : ""}`
+          : r.status === "executed"
+            ? `${r.id} 已执行 → ${r.deliveryId}（${r.decision?.channel}）`
+            : `${r.id} 已取消（${r.decision?.channel}）`;
+      row.append(label);
+      if (r.status === "pending") {
+        const exec = document.createElement("button");
+        exec.textContent = "执行";
+        exec.dataset.action = "execute";
+        exec.addEventListener("click", () => void api(`/api/requests/${r.id}/execute`, {}).catch((e: Error) => alert(e.message)));
+        const cancel = document.createElement("button");
+        cancel.textContent = "取消";
+        cancel.dataset.action = "cancel";
+        cancel.addEventListener("click", () => void api(`/api/requests/${r.id}/cancel`, {}).catch((e: Error) => alert(e.message)));
+        row.append(" ", exec, " ", cancel);
+      }
+      tree.append(row);
+    }
+    for (const d of deliveries.filter((x) => x.parent === n.id)) {
+      const row = document.createElement("div");
+      row.className = "delivery";
+      row.textContent = `收到 ${d.id}：来自 ${d.source} @${d.version.commit.slice(0, 8)}（${d.request}）`;
+      tree.append(row);
+    }
   }
 }
 
@@ -253,7 +303,24 @@ function createPane(n: NodeInfo): Pane {
   );
   const host = document.createElement("div");
   host.className = "term";
-  root.append(bar, host);
+  // Explicit Banyan command entry: handled once by the workbench, never sent to Claude Code.
+  const cmd = document.createElement("form");
+  cmd.className = "banyan-command";
+  const cmdInput = document.createElement("input");
+  cmdInput.placeholder = "Banyan 命令（不会送入 Claude Code），例如 deliver R-1 或 cancel R-1";
+  const cmdOut = document.createElement("span");
+  cmd.append("Banyan›", cmdInput, cmdOut);
+  cmd.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = cmdInput.value;
+    api("/api/command", { text })
+      .then((r) => {
+        cmdOut.textContent = r.delivery ? `已执行：${r.delivery.id}${r.repeated ? "（重试，返回原结果）" : ""}` : `已取消：${r.request.id}`;
+        cmdInput.value = "";
+      })
+      .catch((err: Error) => (cmdOut.textContent = err.message));
+  });
+  root.append(bar, cmd, host);
   $("terminals").append(root);
 
   const term = new Terminal({
@@ -343,6 +410,8 @@ function connectControl(attempt = 0): void {
     const msg = JSON.parse(String(ev.data));
     if (msg.t !== "nodes") return;
     nodes = msg.nodes;
+    requests = msg.requests ?? [];
+    deliveries = msg.deliveries ?? [];
     for (const n of nodes) if (!panes.has(n.id)) createPane(n);
     if (!activeId && nodes[0]) select(nodes[0].id, false);
     // New attention only updates notices; it never moves focus or switches the visible node.

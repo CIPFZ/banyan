@@ -20,3 +20,8 @@ nav .child { margin-left: 16px; }
 .pane .bar .status { margin-right: auto; }
 .pane .term { flex: 1; min-height: 0; background: #111; padding: 4px; }
 #connection { margin: 6px 12px 0; padding: 6px 10px; background: #fde2e1; border: 1px solid #d9534f; border-radius: 4px; }
+nav .request, nav .delivery { margin: 0 0 4px 16px; padding: 4px 6px; font-size: 12px; border-left: 3px solid #e0b84a; background: #fffaf0; }
+nav .request.executed, nav .request.cancelled { border-color: #9bb3a3; background: #f3f6f4; color: #4d5f54; }
+nav .delivery { border-color: #1f4d36; background: #eef5f0; }
+.banyan-command { display: flex; gap: 6px; align-items: center; padding: 4px 8px; background: #eef2ef; font-size: 12px; }
+.banyan-command input { flex: 1; font: inherit; }

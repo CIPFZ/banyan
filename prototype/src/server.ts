@@ -12,6 +12,8 @@ import { buildBaseEnv } from "./env.js";
 import { DirectHolder, TmuxHolder, type Holder } from "./holders.js";
 import { NodeRuntime, type StopMethod } from "./node-runtime.js";
 import { StateStore } from "./state.js";
+import { RecordStore, sessionHash, type Decision } from "./records.js";
+import { own } from "./identity.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
@@ -38,7 +40,11 @@ function log(msg: string): void {
 
 export async function startServer(cfg: Config): Promise<Running> {
   mkdirSync(cfg.runtimeDir, { recursive: true, mode: 0o700 });
-  chmodSync(cfg.runtimeDir, 0o700);
+  // Nodes running as other users must be able to pass through to their own run directory only.
+  chmodSync(cfg.runtimeDir, cfg.nodeIdentity === "inherit" ? 0o700 : 0o711);
+  own(join(cfg.runtimeDir, "nodes"), null, cfg.nodeIdentity === "inherit" ? 0o700 : 0o711);
+  // Fails (and the server refuses to start) when the store was edited, replaced, deleted or rolled back.
+  const records = new RecordStore(join(cfg.runtimeDir, "records"));
   const loginFile = join(cfg.runtimeDir, "login-url");
   const url = `http://127.0.0.1:${cfg.port}/`;
   const auth = new Auth(cfg.port, (token) => {
@@ -47,16 +53,42 @@ export async function startServer(cfg: Config): Promise<Running> {
   const store = new StateStore(cfg.runtimeDir);
   const holder: Holder = cfg.holder === "tmux" ? new TmuxHolder(cfg.runtimeDir) : new DirectHolder();
   const baseEnv = buildBaseEnv(cfg.passEnv);
-  const relay = join(here, "hook-relay.js");
   const nodes = new Map<string, NodeRuntime>();
   const controlClients = new Set<WebSocket>();
 
+  const snapshotMsg = () =>
+    JSON.stringify({
+      t: "nodes",
+      nodes: [...nodes.values()].map((n) => n.toJSON()),
+      requests: records.data.requests,
+      deliveries: records.data.deliveries,
+    });
   const broadcast = () => {
-    const msg = JSON.stringify({ t: "nodes", nodes: [...nodes.values()].map((n) => n.toJSON()) });
+    const msg = snapshotMsg();
     for (const c of controlClients) c.send(msg);
   };
+  const cwdOf = (id: string) => nodes.get(id)!.spec.cwd;
+  const decide = (req: IncomingMessage, channel: Decision["channel"]): Decision => ({
+    channel,
+    at: new Date().toISOString(),
+    session: sessionHash(auth.sessionFromHeader(req) ?? ""),
+  });
+  // A person's decision, verified as coming from the authenticated workbench (button or the
+  // explicit Banyan command bar). It never passes through the node's terminal.
+  const act = (req: IncomingMessage, id: string, what: "execute" | "cancel", channel: Decision["channel"]) => {
+    if (what === "execute") {
+      const r = records.execute(id, decide(req, channel), cwdOf);
+      log(`request ${id} executed via ${channel}${r.repeated ? " (repeat: original result returned)" : ` -> ${r.delivery.id}`}`);
+      broadcast();
+      return { ok: true, delivery: r.delivery, repeated: r.repeated };
+    }
+    const r = records.cancel(id, decide(req, channel));
+    log(`request ${id} cancelled via ${channel}`);
+    broadcast();
+    return { ok: true, request: r };
+  };
   for (const spec of cfg.nodes) {
-    const n = new NodeRuntime(spec, cfg, holder, store, baseEnv, relay, broadcast);
+    const n = new NodeRuntime(spec, cfg, holder, store, baseEnv, records, broadcast);
     await n.listenHooks();
     await n.reconcile();
     nodes.set(spec.id, n);
@@ -140,6 +172,17 @@ export async function startServer(cfg: Config): Promise<Running> {
         auth.logout(auth.sessionFromHeader(req)!);
         return json(res, 200, { ok: true });
       }
+      if (path === "/api/requests" && req.method === "GET") {
+        return json(res, 200, { requests: records.data.requests, deliveries: records.data.deliveries });
+      }
+      const rq = /^\/api\/requests\/(R-\d+)\/(execute|cancel)$/.exec(path);
+      if (rq && req.method === "POST") return json(res, 200, act(req, rq[1]!, rq[2] as "execute" | "cancel", "button"));
+      if (path === "/api/command" && req.method === "POST") {
+        const body = (await readBody(req)) as { text?: unknown };
+        const m = /^\s*(deliver|cancel)\s+(R-\d+)\s*$/.exec(String(body.text ?? ""));
+        if (!m) return json(res, 400, { error: "未识别的 Banyan 命令。可用：deliver R-编号、cancel R-编号" });
+        return json(res, 200, act(req, m[2]!, m[1] === "deliver" ? "execute" : "cancel", "terminal-command"));
+      }
       if (path === "/api/nodes" && req.method === "GET") {
         return json(res, 200, { holder: cfg.holder, nodes: [...nodes.values()].map((n) => n.toJSON()) });
       }
@@ -186,7 +229,7 @@ export async function startServer(cfg: Config): Promise<Running> {
       if (!node) {
         controlClients.add(ws);
         ws.on("close", () => controlClients.delete(ws));
-        ws.send(JSON.stringify({ t: "nodes", nodes: [...nodes.values()].map((n) => n.toJSON()) }));
+        ws.send(snapshotMsg());
         return;
       }
       ws.send(JSON.stringify({ t: "snapshot", d: node.snapshot(), node: node.toJSON() }));
@@ -209,6 +252,10 @@ export async function startServer(cfg: Config): Promise<Running> {
 
   await new Promise<void>((resolve) => server.listen(cfg.port, cfg.host, resolve));
   log(`listening on ${url} (holder=${cfg.holder}); login link written to ${loginFile}`);
+  log(
+    `node identity=${cfg.nodeIdentity}${cfg.nodeNamespaces ? "+namespaces" : ""} credential=${cfg.credential} ` +
+      `model env names=${[...nodes.values()][0]?.modelEnvNames.join(",") || "none"}`,
+  );
 
   if (cfg.autoStart) {
     for (const n of nodes.values()) if (n.status === "none" || n.status === "exited") await n.start();
