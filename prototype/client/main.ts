@@ -18,6 +18,7 @@ interface NodeInfo {
   status: "none" | "running" | "unverified" | "exited";
   agentState: string;
   attention: Attention | null;
+  lastClear: { by: string; at: string; confirmed: boolean } | null;
   run: null | {
     runId: string;
     sessionId: string;
@@ -26,6 +27,7 @@ interface NodeInfo {
     resumedFrom: string | null;
     endedAt: string | null;
     exitCode: number | null;
+    signal: number | null;
     endReason: string | null;
   };
   runCount: number;
@@ -44,6 +46,9 @@ const SESSION_KEY = "banyan.session";
 const panes = new Map<string, Pane>();
 let nodes: NodeInfo[] = [];
 let activeId: string | null = null;
+let connected = false;
+let loggedOut = false;
+const osc52Writes: { node: string; length: number }[] = [];
 
 function $(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -61,7 +66,9 @@ async function api(path: string, body?: unknown): Promise<any> {
   });
   if (res.status === 401) {
     localStorage.removeItem(SESSION_KEY);
+    loggedOut = true;
     $("login-needed").hidden = false;
+    render();
   }
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? res.statusText);
@@ -105,7 +112,7 @@ function describe(n: NodeInfo): string {
     case "unverified":
       return `运行待核实 · 记录的 pid ${r?.pid} · 会话 ${sid}`;
     case "exited":
-      return `已退出 · 退出码 ${r?.exitCode ?? "未知"} · ${r?.endReason ?? ""} · 会话 ${sid}（记录可用）`;
+      return `已退出 · ${r?.signal ? `信号 ${r.signal}` : `退出码 ${r?.exitCode ?? "未知"}`} · ${r?.endReason ?? ""} · 会话 ${sid}（记录可用）`;
   }
 }
 
@@ -160,9 +167,16 @@ function renderAttention(): void {
 }
 
 function renderStatus(): void {
+  const banner = $("connection");
+  banner.hidden = connected;
+  banner.textContent = loggedOut
+    ? "工作台会话无效或已过期，需要重新登录。以下为断开前的状态，不代表当前情况。"
+    : "与 Banyan 服务的连接已断开，正在重连。以下为断开前的状态，不代表当前情况。";
   for (const n of nodes) {
     const p = panes.get(n.id);
-    if (p) p.status.textContent = `${n.name}：${describe(n)}${n.attention ? ` · ${attentionText(n.attention)}` : ""}`;
+    if (!p) continue;
+    const unconfirmed = !n.attention && n.lastClear && !n.lastClear.confirmed ? " · 上一个提示已不在屏幕上（未收到 Claude Code 事件确认）" : "";
+    p.status.textContent = `${n.name}：${describe(n)}${n.attention ? ` · ${attentionText(n.attention)}` : ""}${unconfirmed}`;
   }
 }
 
@@ -204,7 +218,7 @@ function connectTerm(p: Pane, attempt = 0): void {
   ws.onclose = () => {
     if (p.ws !== ws) return;
     p.ws = null;
-    setTimeout(() => connectTerm(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+    if (!loggedOut) setTimeout(() => connectTerm(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
   };
 }
 
@@ -271,8 +285,30 @@ function createPane(n: NodeInfo): Pane {
       void navigator.clipboard.readText().then((t) => term.paste(t));
       return false;
     }
+    // xterm.js sends a bare CR for Shift+Enter, which Claude Code treats as submit. Send ESC CR
+    // (Meta+Enter), which Claude Code treats as a newline.
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\x1b\r" }));
+      return false;
+    }
     // Plain Ctrl+V: let the browser deliver a paste event (text only, via bracketed paste).
     if (ctrl && !e.shiftKey && e.code === "KeyV") return false;
+    return true;
+  });
+  // OSC 52: programs in the node may ask to set the clipboard (Claude Code does this for its own
+  // mouse selection). Writes are honoured; clipboard *reads* ("?") are always refused.
+  term.parser.registerOscHandler(52, (data) => {
+    const payload = data.slice(data.indexOf(";") + 1);
+    if (payload === "?") return true;
+    try {
+      const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+      const text = new TextDecoder().decode(bytes);
+      osc52Writes.push({ node: n.id, length: text.length });
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+    } catch {
+      /* malformed */
+    }
     return true;
   });
   new ResizeObserver(() => sendSize(p)).observe(host);
@@ -296,9 +332,12 @@ function select(id: string, focus: boolean): void {
 }
 
 function connectControl(attempt = 0): void {
+  if (loggedOut) return;
   const ws = openSocket("/ws/control");
   ws.onopen = () => {
     attempt = 0;
+    connected = true;
+    render();
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(String(ev.data));
@@ -309,7 +348,13 @@ function connectControl(attempt = 0): void {
     // New attention only updates notices; it never moves focus or switches the visible node.
     render();
   };
-  ws.onclose = () => setTimeout(() => connectControl(attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+  ws.onclose = () => {
+    connected = false;
+    render();
+    // A rejected handshake gives no reason to the page; ask the API whether the session is valid.
+    void api("/api/nodes").catch(() => undefined);
+    setTimeout(() => connectControl(attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+  };
 }
 
 async function main(): Promise<void> {
@@ -337,6 +382,10 @@ async function main(): Promise<void> {
     for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
     return lines.join("\n");
   },
+  osc52: () => osc52Writes,
+  selection: (id: string) => panes.get(id)?.term.getSelection() ?? "",
+  mouseMode: (id: string) => panes.get(id)?.term.modes.mouseTrackingMode ?? "none",
+  size: (id: string) => ({ cols: panes.get(id)?.term.cols ?? 0, rows: panes.get(id)?.term.rows ?? 0 }),
   focusedNode: () => (document.activeElement?.closest(".pane") as HTMLElement | null)?.dataset.node ?? null,
 };
 

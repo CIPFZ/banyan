@@ -1,11 +1,11 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; font: 14px system-ui, "Noto Sans CJK SC", sans-serif; background: #f4f6f3; color: #1d2b22; }
+html, body { margin: 0; height: 100%; display: flex; flex-direction: column; font: 14px system-ui, "Noto Sans CJK SC", sans-serif; background: #f4f6f3; color: #1d2b22; }
 header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #1f4d36; color: #fff; }
 header .note { opacity: .75; font-size: 12px; }
 header button { margin-left: auto; }
 #attention { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
 #attention .item { margin-top: 6px; padding: 6px 10px; background: #fff4d6; border: 1px solid #e0b84a; border-radius: 4px; display: flex; gap: 8px; align-items: center; }
-main { display: flex; height: calc(100% - 44px); }
+main { display: flex; flex: 1; min-height: 0; }
 nav { width: 240px; padding: 8px; border-right: 1px solid #ccd5cf; overflow: auto; }
 nav .node { padding: 8px; border-radius: 4px; cursor: pointer; margin-bottom: 4px; }
 nav .node.active { background: #dcebe1; }
@@ -19,3 +19,4 @@ nav .child { margin-left: 16px; }
 .pane .bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #e7ece8; font-size: 12px; flex-wrap: wrap; }
 .pane .bar .status { margin-right: auto; }
 .pane .term { flex: 1; min-height: 0; background: #111; padding: 4px; }
+#connection { margin: 6px 12px 0; padding: 6px 10px; background: #fde2e1; border: 1px solid #d9534f; border-radius: 4px; }

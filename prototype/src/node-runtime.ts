@@ -52,6 +52,8 @@ export type StopMethod = "esc" | "ctrl-c" | "sigint" | "sigterm" | "sigkill" | "
 
 type Listener = (msg: object) => void;
 
+const DIALOG_FOOTER = /Esc to cancel/;
+
 function short(s: unknown, n = 90): string {
   const t = typeof s === "string" ? s : JSON.stringify(s ?? "");
   const one = t.replace(/\s+/g, " ").trim();
@@ -65,10 +67,18 @@ function toolSummary(tool: string, input: Record<string, unknown> | undefined): 
   return tool;
 }
 
+function questionAttention(input: Record<string, unknown> | undefined, source: string): Omit<Attention, "since"> {
+  const qs = (input?.questions as { question?: string }[] | undefined) ?? [];
+  return { kind: "question", summary: short(qs[0]?.question ?? "clarifying question"), source };
+}
+
 export class NodeRuntime {
   handle: RunHandle | null = null;
   status: RunStatus = "none";
   attention: Attention | null = null;
+  /** How the most recent notice ended; `confirmed` is false when only the screen fallback saw it. */
+  lastClear: { by: string; at: string; confirmed: boolean } | null = null;
+  private screenTimer: NodeJS.Timeout | null = null;
   agentState: "unknown" | "working" | "waiting" = "unknown";
   timeline: TimelineEntry[] = [];
   readonly hookSocket: string;
@@ -210,6 +220,7 @@ export class NodeRuntime {
     this.status = "running";
     handle.onData((d) => {
       this.mirror.write(d);
+      if (this.attention) this.scheduleScreenCheck();
       for (const l of this.termListeners) l({ t: "out", d });
     });
     handle.onExit((info) => {
@@ -295,11 +306,41 @@ export class NodeRuntime {
     this.onChange();
   }
 
-  private clearAttention(by: string): void {
+  private clearAttention(by: string, confirmed = true): void {
     if (!this.attention) return;
-    this.note("attention", `cleared by ${by}`, "clear");
+    this.note("attention", `cleared by ${by}${confirmed ? "" : " (unconfirmed)"}`, "clear");
     this.attention = null;
+    this.lastClear = { by, at: new Date().toISOString(), confirmed };
     this.onChange();
+  }
+
+  /**
+   * Fallback for prompts that end without any hook event (Claude Code 2.1.331 sends none when the
+   * user picks "No" or presses Esc). It can only clear a notice raised by a hook, never raise one,
+   * and the clear is recorded as unconfirmed. The footer text is version-specific.
+   */
+  private scheduleScreenCheck(): void {
+    if (this.screenTimer) return;
+    this.screenTimer = setTimeout(() => {
+      this.screenTimer = null;
+      if (!this.attention) return;
+      if (Date.now() - Date.parse(this.attention.since) < 1500) return this.scheduleScreenCheck();
+      if (DIALOG_FOOTER.test(this.visibleText())) return;
+      // Give Claude Code a moment to send a confirming event (PostToolUse etc.) first.
+      const since = this.attention.since;
+      setTimeout(() => {
+        if (this.attention?.since === since && !DIALOG_FOOTER.test(this.visibleText())) {
+          this.clearAttention("screen: dialog no longer visible, no Claude Code event", false);
+        }
+      }, 3000);
+    }, 500);
+  }
+
+  private visibleText(): string {
+    const b = this.mirror.buffer.active;
+    const lines: string[] = [];
+    for (let i = b.viewportY; i < b.viewportY + this.mirror.rows; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
+    return lines.join("\n");
   }
 
   private onHook(msg: { node?: string; run?: string; payload?: Record<string, unknown> }): void {
@@ -323,13 +364,17 @@ export class NodeRuntime {
         break;
       case "PermissionRequest":
         effect = "raise";
-        this.raise({ kind: "permission", summary: toolSummary(tool, input), source: event });
+        if (tool === "AskUserQuestion") {
+          // AskUserQuestion is shown through the permission flow; keep it classified as a question.
+          if (this.attention?.kind !== "question") this.raise(questionAttention(input, event));
+        } else {
+          this.raise({ kind: "permission", summary: toolSummary(tool, input), source: event });
+        }
         break;
       case "PreToolUse":
         if (tool === "AskUserQuestion") {
           effect = "raise";
-          const qs = (input?.questions as { question?: string }[] | undefined) ?? [];
-          this.raise({ kind: "question", summary: short(qs[0]?.question ?? "clarifying question"), source: event });
+          this.raise(questionAttention(input, event));
         }
         break;
       case "Notification":
@@ -348,6 +393,10 @@ export class NodeRuntime {
         if (this.attention) {
           effect = "clear";
           this.clearAttention(`${event}${tool ? `(${tool})` : ""}`);
+        } else if (this.lastClear && !this.lastClear.confirmed) {
+          // A late event confirms a notice that the screen fallback had already cleared.
+          this.lastClear = { ...this.lastClear, confirmed: true, by: `${this.lastClear.by}; confirmed by ${event}` };
+          this.note("attention", `earlier screen clear confirmed by ${event}`, "clear");
         }
         break;
       case "Stop":
@@ -377,6 +426,7 @@ export class NodeRuntime {
       status: this.status,
       agentState: this.agentState,
       attention: this.attention,
+      lastClear: this.lastClear,
       run: run
         ? {
             runId: run.runId,
@@ -386,6 +436,7 @@ export class NodeRuntime {
             resumedFrom: run.resumedFrom ?? null,
             endedAt: run.endedAt ?? null,
             exitCode: run.exitCode ?? null,
+            signal: run.signal ?? null,
             endReason: run.endReason ?? null,
           }
         : null,
