@@ -1,0 +1,343 @@
+// Browser side of the W-02 prototype. One xterm.js instance per node is created once and kept for
+// the life of the page: switching or collapsing only hides it, so drafts, scrollback and the
+// node's process are untouched.
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+
+interface Attention {
+  kind: "permission" | "question" | "elicitation";
+  summary: string;
+  since: string;
+}
+interface NodeInfo {
+  id: string;
+  name: string;
+  parent: string | null;
+  cwd: string;
+  holder: string;
+  status: "none" | "running" | "unverified" | "exited";
+  agentState: string;
+  attention: Attention | null;
+  run: null | {
+    runId: string;
+    sessionId: string;
+    pid: number;
+    startedAt: string;
+    resumedFrom: string | null;
+    endedAt: string | null;
+    exitCode: number | null;
+    endReason: string | null;
+  };
+  runCount: number;
+}
+interface Pane {
+  id: string;
+  root: HTMLElement;
+  status: HTMLElement;
+  term: Terminal;
+  fit: FitAddon;
+  ws: WebSocket | null;
+  size: { cols: number; rows: number };
+}
+
+const SESSION_KEY = "banyan.session";
+const panes = new Map<string, Pane>();
+let nodes: NodeInfo[] = [];
+let activeId: string | null = null;
+
+function $(id: string): HTMLElement {
+  return document.getElementById(id)!;
+}
+
+function session(): string | null {
+  return localStorage.getItem(SESSION_KEY);
+}
+
+async function api(path: string, body?: unknown): Promise<any> {
+  const res = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { authorization: `Bearer ${session() ?? ""}`, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    localStorage.removeItem(SESSION_KEY);
+    $("login-needed").hidden = false;
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return data;
+}
+
+async function login(): Promise<boolean> {
+  const m = /[#&]login=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (m) {
+    history.replaceState(null, "", location.pathname);
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: m[1] }),
+    });
+    if (res.ok) localStorage.setItem(SESSION_KEY, (await res.json()).session);
+  }
+  if (!session()) {
+    $("login-needed").hidden = false;
+    return false;
+  }
+  return true;
+}
+
+function wsUrl(path: string): string {
+  return `ws://${location.host}${path}`;
+}
+
+function openSocket(path: string): WebSocket {
+  return new WebSocket(wsUrl(path), ["banyan.v1", `banyan.auth.${session()}`]);
+}
+
+function describe(n: NodeInfo): string {
+  const r = n.run;
+  const sid = r ? r.sessionId.slice(0, 8) : "—";
+  switch (n.status) {
+    case "none":
+      return "未启动";
+    case "running":
+      return `运行中 · ${n.holder} · pid ${r?.pid} · 会话 ${sid}${r?.resumedFrom ? "（恢复）" : ""} · Agent ${n.agentState}`;
+    case "unverified":
+      return `运行待核实 · 记录的 pid ${r?.pid} · 会话 ${sid}`;
+    case "exited":
+      return `已退出 · 退出码 ${r?.exitCode ?? "未知"} · ${r?.endReason ?? ""} · 会话 ${sid}（记录可用）`;
+  }
+}
+
+function attentionText(a: Attention): string {
+  const kind = a.kind === "permission" ? "等待工具授权" : a.kind === "question" ? "等待澄清回答" : "等待输入";
+  return `${kind}：${a.summary}`;
+}
+
+function renderTree(): void {
+  const tree = $("tree");
+  tree.textContent = "";
+  for (const n of nodes) {
+    const el = document.createElement("div");
+    el.className = `node${n.id === activeId ? " active" : ""}${n.parent ? " child" : ""}`;
+    el.dataset.node = n.id;
+    const title = document.createElement("div");
+    title.textContent = n.name;
+    if (n.attention) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = "待处理";
+      title.append(badge);
+    }
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = `${n.cwd}`;
+    el.append(title, meta);
+    el.addEventListener("click", () => select(n.id, true));
+    tree.append(el);
+  }
+}
+
+function renderAttention(): void {
+  const box = $("attention");
+  box.textContent = "";
+  for (const n of nodes) {
+    if (!n.attention || n.id === activeId) continue;
+    const item = document.createElement("div");
+    item.className = "item";
+    item.dataset.node = n.id;
+    const text = document.createElement("span");
+    text.textContent = `${n.name} ${attentionText(n.attention)}`;
+    const go = document.createElement("button");
+    go.type = "button";
+    go.textContent = "前往";
+    go.dataset.action = "goto";
+    // Opening the notice only navigates; the answer is given in the node's own terminal.
+    go.addEventListener("click", () => select(n.id, true));
+    item.append(text, go);
+    box.append(item);
+  }
+}
+
+function renderStatus(): void {
+  for (const n of nodes) {
+    const p = panes.get(n.id);
+    if (p) p.status.textContent = `${n.name}：${describe(n)}${n.attention ? ` · ${attentionText(n.attention)}` : ""}`;
+  }
+}
+
+function render(): void {
+  renderTree();
+  renderAttention();
+  renderStatus();
+}
+
+function sendSize(p: Pane): void {
+  if (!p.root.classList.contains("active") || $("terminals").classList.contains("collapsed")) return;
+  const dims = p.fit.proposeDimensions();
+  if (!dims || !dims.cols || !dims.rows) return;
+  if (dims.cols === p.size.cols && dims.rows === p.size.rows) return;
+  p.fit.fit();
+  p.size = { cols: p.term.cols, rows: p.term.rows };
+  p.ws?.readyState === WebSocket.OPEN && p.ws.send(JSON.stringify({ t: "resize", cols: p.term.cols, rows: p.term.rows }));
+}
+
+function connectTerm(p: Pane, attempt = 0): void {
+  const ws = openSocket(`/ws/term/${p.id}`);
+  p.ws = ws;
+  ws.onopen = () => {
+    attempt = 0;
+    p.size = { cols: 0, rows: 0 };
+    sendSize(p);
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.t === "snapshot") {
+      p.term.reset();
+      p.term.write(msg.d);
+    } else if (msg.t === "out") {
+      p.term.write(msg.d);
+    } else if (msg.t === "exit") {
+      p.term.write("\r\n\x1b[33m[Banyan] 本次运行已结束，记录保留。\x1b[0m\r\n");
+    }
+  };
+  ws.onclose = () => {
+    if (p.ws !== ws) return;
+    p.ws = null;
+    setTimeout(() => connectTerm(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+  };
+}
+
+function button(label: string, action: () => Promise<unknown>): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.addEventListener("click", () => {
+    action().catch((e: Error) => alert(e.message));
+  });
+  return b;
+}
+
+function createPane(n: NodeInfo): Pane {
+  const root = document.createElement("div");
+  root.className = "pane";
+  root.dataset.node = n.id;
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const status = document.createElement("span");
+  status.className = "status";
+  const stop = (method: string) => () => api(`/api/nodes/${n.id}/stop`, { method });
+  bar.append(
+    status,
+    button("启动新会话", () => api(`/api/nodes/${n.id}/start`, {})),
+    button("恢复原会话", () => api(`/api/nodes/${n.id}/resume`, {})),
+    button("中断本轮 (Esc)", stop("esc")),
+    button("Ctrl+C", stop("ctrl-c")),
+    button("SIGTERM", stop("sigterm")),
+    button("SIGKILL", stop("sigkill")),
+    button("结束运行", stop("terminate")),
+  );
+  const host = document.createElement("div");
+  host.className = "term";
+  root.append(bar, host);
+  $("terminals").append(root);
+
+  const term = new Terminal({
+    cursorBlink: true,
+    scrollback: 5000,
+    fontFamily: 'Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace',
+    fontSize: 14,
+    allowProposedApi: true,
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(host);
+  const p: Pane = { id: n.id, root, status, term, fit, ws: null, size: { cols: 0, rows: 0 } };
+
+  term.onData((d) => {
+    if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d }));
+  });
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== "keydown") return true;
+    const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+    if (ctrl && e.shiftKey && e.code === "KeyC") {
+      const sel = term.getSelection();
+      if (sel) void navigator.clipboard.writeText(sel);
+      e.preventDefault();
+      return false;
+    }
+    if (ctrl && e.shiftKey && e.code === "KeyV") {
+      e.preventDefault();
+      void navigator.clipboard.readText().then((t) => term.paste(t));
+      return false;
+    }
+    // Plain Ctrl+V: let the browser deliver a paste event (text only, via bracketed paste).
+    if (ctrl && !e.shiftKey && e.code === "KeyV") return false;
+    return true;
+  });
+  new ResizeObserver(() => sendSize(p)).observe(host);
+  connectTerm(p);
+  panes.set(n.id, p);
+  return p;
+}
+
+function select(id: string, focus: boolean): void {
+  activeId = id;
+  for (const p of panes.values()) p.root.classList.toggle("active", p.id === id);
+  const p = panes.get(id);
+  if (p) {
+    requestAnimationFrame(() => {
+      p.size = { cols: 0, rows: 0 };
+      sendSize(p);
+      if (focus) p.term.focus();
+    });
+  }
+  render();
+}
+
+function connectControl(attempt = 0): void {
+  const ws = openSocket("/ws/control");
+  ws.onopen = () => {
+    attempt = 0;
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.t !== "nodes") return;
+    nodes = msg.nodes;
+    for (const n of nodes) if (!panes.has(n.id)) createPane(n);
+    if (!activeId && nodes[0]) select(nodes[0].id, false);
+    // New attention only updates notices; it never moves focus or switches the visible node.
+    render();
+  };
+  ws.onclose = () => setTimeout(() => connectControl(attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+}
+
+async function main(): Promise<void> {
+  if (!(await login())) return;
+  const info = await api("/api/nodes");
+  $("holder").textContent = `终端持有方式：${info.holder}`;
+  $("toggle-collapse").addEventListener("click", () => {
+    const t = $("terminals");
+    t.classList.toggle("collapsed");
+    $("toggle-collapse").textContent = t.classList.contains("collapsed") ? "展开终端" : "收起终端";
+    const p = activeId ? panes.get(activeId) : undefined;
+    if (p && !t.classList.contains("collapsed")) requestAnimationFrame(() => sendSize(p));
+  });
+  connectControl();
+}
+
+// Test hook for the W-02 browser driver: read-only access to what each terminal shows.
+(window as unknown as { __banyan: unknown }).__banyan = {
+  active: () => activeId,
+  text: (id: string) => {
+    const p = panes.get(id);
+    if (!p) return "";
+    const b = p.term.buffer.active;
+    const lines: string[] = [];
+    for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
+    return lines.join("\n");
+  },
+  focusedNode: () => (document.activeElement?.closest(".pane") as HTMLElement | null)?.dataset.node ?? null,
+};
+
+void main();

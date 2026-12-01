@@ -1,0 +1,395 @@
+// One workbench node: its runs, its terminal stream, and what the hooks report about it.
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { join } from "node:path";
+import headless from "@xterm/headless";
+import serialize from "@xterm/addon-serialize";
+import type { Config, NodeSpec } from "./config.js";
+import type { Holder, RunHandle, ExitInfo } from "./holders.js";
+import type { NodeEnv } from "./env.js";
+import { withNodeVars } from "./env.js";
+import type { RunRecord, StateStore } from "./state.js";
+
+const { Terminal } = headless;
+const { SerializeAddon } = serialize;
+
+export const HOOK_EVENTS = [
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PermissionRequest",
+  "PermissionDenied",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "Notification",
+  "Elicitation",
+  "ElicitationResult",
+  "Stop",
+  "StopFailure",
+  "SessionEnd",
+] as const;
+
+export type RunStatus = "none" | "running" | "unverified" | "exited";
+
+export interface Attention {
+  kind: "permission" | "question" | "elicitation";
+  summary: string;
+  since: string;
+  source: string;
+}
+
+export interface TimelineEntry {
+  at: string;
+  event: string;
+  detail?: string;
+  /** Whether the hook's session_id matched the run this server started. */
+  matched: boolean;
+  effect: "raise" | "clear" | "info" | "ignored";
+}
+
+export type StopMethod = "esc" | "ctrl-c" | "sigint" | "sigterm" | "sigkill" | "terminate";
+
+type Listener = (msg: object) => void;
+
+function short(s: unknown, n = 90): string {
+  const t = typeof s === "string" ? s : JSON.stringify(s ?? "");
+  const one = t.replace(/\s+/g, " ").trim();
+  return one.length > n ? `${one.slice(0, n - 1)}…` : one;
+}
+
+function toolSummary(tool: string, input: Record<string, unknown> | undefined): string {
+  if (!input) return tool;
+  if (tool === "Bash") return `Bash(${short(input.command, 70)})`;
+  if (typeof input.file_path === "string") return `${tool}(${input.file_path.split("/").pop()})`;
+  return tool;
+}
+
+export class NodeRuntime {
+  handle: RunHandle | null = null;
+  status: RunStatus = "none";
+  attention: Attention | null = null;
+  agentState: "unknown" | "working" | "waiting" = "unknown";
+  timeline: TimelineEntry[] = [];
+  readonly hookSocket: string;
+  private settingsFile: string;
+  private hookServer: Server | null = null;
+  private mirror = new Terminal({ cols: 120, rows: 32, scrollback: 2000, allowProposedApi: true });
+  private serializer = new SerializeAddon();
+  private size = { cols: 120, rows: 32 };
+  private termListeners = new Set<Listener>();
+
+  constructor(
+    readonly spec: NodeSpec,
+    private cfg: Config,
+    private holder: Holder,
+    private store: StateStore,
+    private baseEnv: NodeEnv,
+    relayScript: string,
+    private onChange: () => void,
+  ) {
+    this.mirror.loadAddon(this.serializer);
+    this.hookSocket = join(cfg.runtimeDir, `hooks-${spec.id}.sock`);
+    this.settingsFile = join(cfg.runtimeDir, `settings-${spec.id}.json`);
+    mkdirSync(spec.cwd, { recursive: true, mode: 0o700 });
+    const hook = { type: "command", command: `${process.execPath} ${relayScript}` };
+    const hooks = Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [hook] }]]));
+    writeFileSync(this.settingsFile, JSON.stringify({ hooks }, null, 2), { mode: 0o600 });
+  }
+
+  get lastRun(): RunRecord | undefined {
+    return this.store.last(this.spec.id);
+  }
+
+  async listenHooks(): Promise<void> {
+    if (existsSync(this.hookSocket)) unlinkSync(this.hookSocket);
+    this.hookServer = createServer((sock: Socket) => {
+      let buf = "";
+      sock.setEncoding("utf8");
+      sock.on("data", (d: string) => {
+        buf += d;
+        if (buf.length > 2_000_000) sock.destroy();
+      });
+      sock.on("end", () => {
+        for (const line of buf.split("\n").filter(Boolean)) {
+          try {
+            this.onHook(JSON.parse(line));
+          } catch {
+            /* malformed */
+          }
+        }
+      });
+      sock.on("error", () => undefined);
+    });
+    await new Promise<void>((res) => this.hookServer!.listen(this.hookSocket, res));
+    chmodSync(this.hookSocket, 0o600);
+  }
+
+  /** Reconciles the last run after a server (re)start. */
+  async reconcile(): Promise<void> {
+    const run = this.lastRun;
+    if (!run || run.endedAt) {
+      this.status = run ? "exited" : "none";
+      return;
+    }
+    if (run.holder === "tmux" && this.holder.kind === "tmux") {
+      const env = this.envFor(run).env;
+      const handle = await this.holder.reattach(this.spec.id, run.runId, this.size.cols, this.size.rows, env);
+      if (handle) {
+        this.adopt(handle, run);
+        this.note("server", "re-attached to tmux-held run", "info");
+        return;
+      }
+      this.finish(run, { exitCode: this.holder.recordedExit(run.runId), signal: null, kind: "exited" }, "ended while server was down (tmux session gone)");
+      return;
+    }
+    // Direct runs cannot be re-attached. Check whether the recorded PID is still a live process.
+    let alive = false;
+    try {
+      process.kill(run.pid, 0);
+      alive = true;
+    } catch {
+      alive = false;
+    }
+    if (alive) {
+      this.status = "unverified";
+      this.note("server", `recorded pid ${run.pid} still exists but its PTY is not held by this server`, "info");
+    } else {
+      this.finish(run, { exitCode: null, signal: null, kind: "exited" }, "ended with previous server (PTY closed); exit code unknown");
+    }
+  }
+
+  private envFor(run: { runId: string }): NodeEnv {
+    return withNodeVars(this.baseEnv, {
+      BANYAN_NODE_ID: this.spec.id,
+      BANYAN_RUN_ID: run.runId,
+      BANYAN_HOOK_SOCK: this.hookSocket,
+    });
+  }
+
+  async start(opts: { resume?: boolean } = {}): Promise<RunRecord> {
+    if (this.status === "running" || this.status === "unverified") throw new Error("node already has a run");
+    const prev = this.lastRun;
+    if (opts.resume && !prev) throw new Error("no previous run to resume");
+    const runId = randomUUID();
+    const sessionId = opts.resume ? prev!.sessionId : randomUUID();
+    const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile];
+    args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
+    if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
+    const env = this.envFor({ runId });
+    this.mirror.reset();
+    this.attention = null;
+    this.agentState = "unknown";
+    const handle = await this.holder.start({
+      nodeId: this.spec.id,
+      runId,
+      cwd: this.spec.cwd,
+      command: this.cfg.claudeCommand,
+      args,
+      env: env.env,
+      cols: this.size.cols,
+      rows: this.size.rows,
+    });
+    const run: RunRecord = {
+      runId,
+      sessionId,
+      holder: this.holder.kind,
+      pid: handle.pid,
+      startedAt: new Date().toISOString(),
+      ...(opts.resume ? { resumedFrom: prev!.runId } : {}),
+    };
+    this.store.runs(this.spec.id).push(run);
+    this.store.save();
+    this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}`, "info");
+    this.adopt(handle, run);
+    return run;
+  }
+
+  private adopt(handle: RunHandle, run: RunRecord): void {
+    this.handle = handle;
+    this.status = "running";
+    handle.onData((d) => {
+      this.mirror.write(d);
+      for (const l of this.termListeners) l({ t: "out", d });
+    });
+    handle.onExit((info) => {
+      if (this.handle !== handle) return;
+      this.handle = null;
+      if (info.kind === "detached") {
+        this.status = "unverified";
+        this.note("server", "terminal client detached; run may still be alive", "info");
+      } else {
+        this.finish(run, info, "observed by server");
+      }
+      this.onChange();
+    });
+    this.onChange();
+  }
+
+  private finish(run: RunRecord, info: ExitInfo, reason: string): void {
+    run.endedAt = new Date().toISOString();
+    run.exitCode = info.exitCode;
+    run.signal = info.signal;
+    run.endReason = reason;
+    this.store.save();
+    this.status = "exited";
+    this.agentState = "unknown";
+    if (this.attention) this.clearAttention("run ended");
+    for (const l of this.termListeners) l({ t: "exit", run });
+  }
+
+  input(data: string): void {
+    this.handle?.write(data);
+  }
+
+  resize(cols: number, rows: number): void {
+    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || rows < 5 || cols > 500 || rows > 200) return;
+    this.size = { cols, rows };
+    this.mirror.resize(cols, rows);
+    this.handle?.resize(cols, rows);
+  }
+
+  /** Current screen and scrollback, from the in-memory mirror. Never written to disk. */
+  snapshot(): string {
+    return this.serializer.serialize({ scrollback: 2000 });
+  }
+
+  subscribe(l: Listener): () => void {
+    this.termListeners.add(l);
+    return () => this.termListeners.delete(l);
+  }
+
+  async stop(method: StopMethod): Promise<void> {
+    const h = this.handle;
+    if (!h) throw new Error("no attached run");
+    this.note("server", `stop requested: ${method}`, "info");
+    switch (method) {
+      case "esc":
+        return h.write("\x1b");
+      case "ctrl-c":
+        return h.write("\x03");
+      case "sigint":
+        return h.signal("SIGINT");
+      case "sigterm":
+        return h.signal("SIGTERM");
+      case "sigkill":
+        return h.signal("SIGKILL");
+      case "terminate":
+        return h.terminate();
+    }
+  }
+
+  /** Server shutdown: tmux runs keep going; direct runs lose their PTY. */
+  detachForShutdown(): void {
+    this.handle?.detach();
+    this.hookServer?.close();
+  }
+
+  private note(event: string, detail: string, effect: TimelineEntry["effect"], matched = true): void {
+    this.timeline.push({ at: new Date().toISOString(), event, detail, matched, effect });
+    if (this.timeline.length > 500) this.timeline.shift();
+  }
+
+  private raise(a: Omit<Attention, "since">): void {
+    this.attention = { ...a, since: new Date().toISOString() };
+    this.onChange();
+  }
+
+  private clearAttention(by: string): void {
+    if (!this.attention) return;
+    this.note("attention", `cleared by ${by}`, "clear");
+    this.attention = null;
+    this.onChange();
+  }
+
+  private onHook(msg: { node?: string; run?: string; payload?: Record<string, unknown> }): void {
+    const p = msg.payload ?? {};
+    const event = String(p.hook_event_name ?? "?");
+    const run = this.lastRun;
+    const matched = !!run && !run.endedAt && p.session_id === run.sessionId && msg.run === run.runId;
+    const tool = typeof p.tool_name === "string" ? p.tool_name : "";
+    const input = p.tool_input as Record<string, unknown> | undefined;
+    const ntype = typeof p.notification_type === "string" ? p.notification_type : "";
+    const detail = [ntype, tool && toolSummary(tool, input)].filter(Boolean).join(" ");
+    if (!matched) {
+      this.note(event, `${detail} (session/run mismatch; ignored)`, "ignored", false);
+      return;
+    }
+    let effect: TimelineEntry["effect"] = "info";
+    switch (event) {
+      case "UserPromptSubmit":
+        this.agentState = "working";
+        if (this.attention) this.clearAttention(event);
+        break;
+      case "PermissionRequest":
+        effect = "raise";
+        this.raise({ kind: "permission", summary: toolSummary(tool, input), source: event });
+        break;
+      case "PreToolUse":
+        if (tool === "AskUserQuestion") {
+          effect = "raise";
+          const qs = (input?.questions as { question?: string }[] | undefined) ?? [];
+          this.raise({ kind: "question", summary: short(qs[0]?.question ?? "clarifying question"), source: event });
+        }
+        break;
+      case "Notification":
+        if (ntype === "permission_prompt" && !this.attention) {
+          effect = "raise";
+          this.raise({ kind: "permission", summary: short(p.message ?? "permission needed"), source: `${event}:${ntype}` });
+        } else if (ntype.startsWith("elicitation") && ntype !== "elicitation_complete" && ntype !== "elicitation_response") {
+          effect = "raise";
+          this.raise({ kind: "elicitation", summary: short(p.message ?? "input requested"), source: `${event}:${ntype}` });
+        }
+        break;
+      case "PostToolUse":
+      case "PostToolUseFailure":
+      case "PermissionDenied":
+      case "ElicitationResult":
+        if (this.attention) {
+          effect = "clear";
+          this.clearAttention(`${event}${tool ? `(${tool})` : ""}`);
+        }
+        break;
+      case "Stop":
+      case "StopFailure":
+        this.agentState = "waiting";
+        if (this.attention) {
+          effect = "clear";
+          this.clearAttention(event);
+        }
+        break;
+      case "SessionEnd":
+        if (this.attention) this.clearAttention(event);
+        break;
+    }
+    this.note(event, detail, effect, true);
+    this.onChange();
+  }
+
+  toJSON() {
+    const run = this.lastRun;
+    return {
+      id: this.spec.id,
+      name: this.spec.name,
+      parent: this.spec.parent,
+      cwd: this.spec.cwd,
+      holder: this.holder.kind,
+      status: this.status,
+      agentState: this.agentState,
+      attention: this.attention,
+      run: run
+        ? {
+            runId: run.runId,
+            sessionId: run.sessionId,
+            pid: run.pid,
+            startedAt: run.startedAt,
+            resumedFrom: run.resumedFrom ?? null,
+            endedAt: run.endedAt ?? null,
+            exitCode: run.exitCode ?? null,
+            endReason: run.endReason ?? null,
+          }
+        : null,
+      runCount: this.store.runs(this.spec.id).length,
+    };
+  }
+}

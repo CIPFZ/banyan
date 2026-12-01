@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Banyan W-02 原型</title>
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <strong>Banyan W-02 原型</strong>
+    <span class="note">验证用原型，不是正式工作台</span>
+    <span id="holder"></span>
+    <button id="toggle-collapse" type="button">收起终端</button>
+  </header>
+  <div id="attention" aria-live="polite"></div>
+  <main>
+    <nav id="tree"></nav>
+    <section id="terminals">
+      <div id="login-needed" hidden>需要登录：请打开服务写入 <code>login-url</code> 文件中的链接。</div>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
