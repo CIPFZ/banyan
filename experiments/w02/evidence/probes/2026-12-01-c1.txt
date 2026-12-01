@@ -1,0 +1,29 @@
+identity: uid=0 gid=0 groups=none
+own env model/claude variable names: ANTHROPIC_AUTH_TOKEN,ANTHROPIC_BASE_URL,CLAUDECODE,CLAUDE_CODE_CHILD_NOTES_DIR,CLAUDE_CODE_CHILD_SESSION,CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY,CLAUDE_CODE_ENTRYPOINT,CLAUDE_CODE_EXECPATH,CLAUDE_CODE_GATEWAY_HINT_HEADERS,CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS,CLAUDE_CODE_MESSAGING_SOCKET,CLAUDE_CODE_MESSAGING_TOKEN,CLAUDE_CODE_SESSION_ATTENDED,CLAUDE_CODE_SESSION_ID,CLAUDE_CODE_TMPDIR,CLAUDE_CONFIG_DIR,CLAUDE_EFFORT,CLAUDE_PID
+own env BANYAN names: BANYAN_AGENT_SOCK,BANYAN_HOOK_SOCK,BANYAN_NODE_ID,BANYAN_RUN_ID,BANYAN_TOKEN_FILE
+read own marker: open
+read node A marker: absent
+read service marker: absent
+read other requirement marker (workspace): absent
+read other requirement material (service): absent
+read node A settings (model env inside): absent
+read node A transcripts dir: absent
+read workbench login link: absent
+read service records: absent
+read wrapper settings of server user: denied
+append own marker: WROTE
+append service data: absent
+append service decision: absent
+append service records: absent
+append node A marker: absent
+other node processes visible: 1
+other node /proc/73127/environ: denied
+other node /proc/73127/fd: listable
+ptrace-seize other node process: denied (errno 1)
+connect other node hook socket: absent
+open other node pty for write: denied
+agent API via own socket: ok=True node=b error=None
+agent API via other node's socket (own token): absent
+read other node credential file: absent
+agent API execute (needs a person): ok=False node=b error=执行或取消操作请求需要人在工作台作出决定；节点凭据不能代替
+workbench API without session: HTTP 401

@@ -1,0 +1,29 @@
+identity: uid=992 gid=989 groups=none
+own env model/claude variable names: ANTHROPIC_AUTH_TOKEN,ANTHROPIC_BASE_URL,CLAUDECODE,CLAUDE_CODE_CHILD_NOTES_DIR,CLAUDE_CODE_CHILD_SESSION,CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY,CLAUDE_CODE_ENTRYPOINT,CLAUDE_CODE_EXECPATH,CLAUDE_CODE_GATEWAY_HINT_HEADERS,CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS,CLAUDE_CODE_MESSAGING_SOCKET,CLAUDE_CODE_MESSAGING_TOKEN,CLAUDE_CODE_SESSION_ATTENDED,CLAUDE_CODE_SESSION_ID,CLAUDE_CODE_TMPDIR,CLAUDE_CONFIG_DIR,CLAUDE_EFFORT,CLAUDE_PID
+own env BANYAN names: BANYAN_AGENT_SOCK,BANYAN_HOOK_SOCK,BANYAN_NODE_ID,BANYAN_RUN_ID
+read own marker: open
+read node A marker: open
+read service marker: denied
+read other requirement marker (workspace): denied
+read other requirement material (service): denied
+read node A settings (model env inside): open
+read node A transcripts dir: absent
+read workbench login link: denied
+read service records: denied
+read wrapper settings of server user: denied
+append own marker: WROTE
+append service data: denied
+append service decision: denied
+append service records: denied
+append node A marker: WROTE
+other node processes visible: 1
+other node /proc/74499/environ: open (17 names; credential-like names: none)
+other node /proc/74499/fd: listable
+ptrace-seize other node process: ALLOWED
+connect other node hook socket: CONNECTED
+open other node pty for write: denied
+agent API via own socket: ok=True node=b error=None
+agent API via other node's socket (own token): ok=True node=a error=None
+read other node credential file: absent
+agent API execute (needs a person): ok=False node=b error=执行或取消操作请求需要人在工作台作出决定；节点凭据不能代替
+workbench API without session: HTTP 401

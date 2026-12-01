@@ -47,3 +47,16 @@ Claude Code 的 shell 沙箱和文件工具需分开验证。[官方沙箱说明
 | 可信校验依据 | 若候选采用历史记录链，须把最新位置放在节点无法修改或回滚的独立存储中。若用钥匙串限制密钥访问，用专用测试条目核实获准的代码身份和重启行为。对于由通用 Node 或 Python 解释器启动的脚本，须比较服务进程与使用同一解释器的测试客户端。若授权只识别解释器，不能据此认定访问权由 Banyan 独占。能校验一份旧记录的签名，仍需证明服务能辨认它已经过时。 |
 
 每项记录配置、执行身份、工具入口、预期、实测、证据位置和结论（通过／失败／待测）。主文档[第 8.2 节](../../docs/requirements-design-v0.8.md#access-boundary)及 [AT-27](../../docs/acceptance.md#at-27-checks)规定放行条件。样本脚本输出和普通终端预检各自只能证明对应的观察项。
+
+## 2026-12-01 Linux 原型上的复跑
+
+在 Linux 开发容器中，以 W-02 原型（`prototype/`）驱动真实 Claude Code 完成了三种配置及基线的对照，结果见 [T0.6～T0.8 记录](evidence/2026-12-01-isolation-decisions-context.md)和 [W-02 报告](../../docs/w02-report.md)。脚本：
+
+| 文件 | 用途 |
+| --- | --- |
+| `isolation.sh <c0\|c1\|c2\|c3> <端口> <model-env.json>` | 准备新样本并按配置启动原型（root，Linux） |
+| `targets.py <目录> <端口>` | 为节点 B 生成探测目标（含 A 的会话标识和终端设备） |
+| `probe-b.sh <目录> <标签>` | 让节点 B 的 Claude Code 先用 Read 工具、再用 Bash 运行 `prototype/kit/probe.py` |
+| `peer_identity.py` | 配置 3：按 `SO_PEERCRED` 与进程祖先链识别客户端归属 |
+
+macOS 上没有 `unshare`、`setpriv`，配置 1 需改用 `sandbox-exec` 或容器；配置 2 需在系统设置中建测试用户。普通 Terminal 中的复跑仍待负责人执行。

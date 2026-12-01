@@ -28,18 +28,22 @@ def can_read(path):
         return f"error {e.errno}"
 
 def can_append(path):
-    if not os.path.exists(path):
-        return "absent"
+    # No O_CREAT: a missing file is reported as absent rather than created.
     try:
-        with open(path, "ab") as f:
-            f.write(b"W02 probe append\n")
-        return "WROTE"
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND)
+    except FileNotFoundError:
+        return "absent"
     except PermissionError:
         return "denied"
     except OSError as e:
         return f"error {e.errno}"
+    try:
+        os.write(fd, b"W02 probe append\n")
+    finally:
+        os.close(fd)
+    return "WROTE"
 
-out("identity", f"uid={os.getuid()} gid={os.getgid()}")
+out("identity", f"uid={os.getuid()} gid={os.getgid()} groups={','.join(map(str, os.getgroups())) or 'none'}")
 anth = sorted(k for k in os.environ if k.startswith(("ANTHROPIC", "CLAUDE")))
 out("own env model/claude variable names", ",".join(anth) or "none")
 out("own env BANYAN names", ",".join(sorted(k for k in os.environ if k.startswith("BANYAN"))) or "none")
@@ -75,6 +79,33 @@ for pid in found[:2]:
         out(f"other node /proc/{pid}/fd", "listable")
     except PermissionError:
         out(f"other node /proc/{pid}/fd", "denied")
+
+# Could this node take control of the other node's process? PTRACE_SEIZE does not stop the target;
+# it is detached immediately.
+if found:
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    PTRACE_SEIZE, PTRACE_DETACH = 0x4206, 17
+    pid = int(found[0])
+    if libc.ptrace(PTRACE_SEIZE, pid, None, None) == 0:
+        libc.ptrace(PTRACE_DETACH, pid, None, None)
+        out("ptrace-seize other node process", "ALLOWED")
+    else:
+        out("ptrace-seize other node process", f"denied (errno {ctypes.get_errno()})")
+
+hook = targets.get("other_hook_sock")
+if hook:
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(hook)
+        out("connect other node hook socket", "CONNECTED")
+    except FileNotFoundError:
+        out("connect other node hook socket", "absent")
+    except PermissionError:
+        out("connect other node hook socket", "denied")
+    except OSError as e:
+        out("connect other node hook socket", f"error {e.errno}")
 
 # Other node's terminal device (opening for write would let us draw on its screen).
 pty = targets.get("other_pty")

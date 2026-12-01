@@ -66,7 +66,7 @@ function short(s: unknown, n = 90): string {
 function toolSummary(tool: string, input: Record<string, unknown> | undefined): string {
   if (!input) return tool;
   if (tool === "Bash") return `Bash(${short(input.command, 70)})`;
-  if (typeof input.file_path === "string") return `${tool}(${input.file_path.split("/").pop()})`;
+  if (typeof input.file_path === "string") return `${tool}(${input.file_path.split("/").slice(-2).join("/")})`;
   return tool;
 }
 
@@ -85,6 +85,8 @@ export class NodeRuntime {
   /** Last value of each DEC private mode the node set (e.g. 1006 SGR mouse), for replay. */
   private decModes = new Map<number, boolean>();
   agentState: "unknown" | "working" | "waiting" = "unknown";
+  /** Material notices waiting for the next prompt the person submits in this node (T0.8). */
+  pendingContext: { id: string; text: string; queuedAt: string; handedAt?: string }[] = [];
   timeline: TimelineEntry[] = [];
   readonly hookSocket: string;
   readonly agentSocket: string;
@@ -124,6 +126,7 @@ export class NodeRuntime {
     if (this.account) {
       own(join(this.runDir, "home"), this.account);
       own(join(this.runDir, "claude-config"), this.account);
+      own(join(this.runDir, "tmp"), this.account);
     }
     const hook = { type: "command", command: `/usr/bin/python3 -I ${join(cfg.kitDir, "hook-relay.py")}` };
     const hooks = Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [hook] }]]));
@@ -160,7 +163,7 @@ export class NodeRuntime {
 
   async listenHooks(): Promise<void> {
     if (existsSync(this.hookSocket)) unlinkSync(this.hookSocket);
-    this.hookServer = createServer((sock: Socket) => {
+    this.hookServer = createServer({ allowHalfOpen: true }, (sock: Socket) => {
       let buf = "";
       sock.setEncoding("utf8");
       sock.on("data", (d: string) => {
@@ -168,13 +171,15 @@ export class NodeRuntime {
         if (buf.length > 2_000_000) sock.destroy();
       });
       sock.on("end", () => {
+        let reply = "";
         for (const line of buf.split("\n").filter(Boolean)) {
           try {
-            this.onHook(JSON.parse(line));
+            reply = this.onHook(JSON.parse(line)) ?? reply;
           } catch {
             /* malformed */
           }
         }
+        sock.end(reply);
       });
       sock.on("error", () => undefined);
     });
@@ -231,6 +236,10 @@ export class NodeRuntime {
     if (this.account) {
       vars.HOME = join(this.runDir, "home");
       vars.CLAUDE_CONFIG_DIR = join(this.runDir, "claude-config");
+      // A private temp directory: a shared one leaks between nodes, and inside a user namespace
+      // directories created by the real root appear as owned by nobody.
+      vars.TMPDIR = join(this.runDir, "tmp");
+      vars.CLAUDE_CODE_TMPDIR = join(this.runDir, "tmp");
       vars.USER = this.account.name;
       vars.LOGNAME = this.account.name;
     }
@@ -270,17 +279,26 @@ export class NodeRuntime {
     this.agentState = "unknown";
     let command = this.cfg.claudeCommand;
     let launchArgs = args;
-    let account = this.account;
+    if (this.account && !this.cfg.nodeNamespaces) {
+      // node-pty's uid/gid options keep the server's supplementary groups (observed: group 0 leaked
+      // into nodes), so drop privileges with setpriv, which also clears groups and sets no_new_privs.
+      command = "setpriv";
+      launchArgs = [
+        "--reuid", String(this.account.uid), "--regid", String(this.account.gid), "--clear-groups", "--no-new-privs",
+        "--", this.cfg.claudeCommand, ...args,
+      ];
+    }
     if (this.cfg.nodeNamespaces) {
       if (!this.account) throw new Error("--node-ns needs a non-inherited node identity");
-      // Configuration 1: own PID and mount namespaces; the launcher drops to the node user.
-      command = "unshare";
+      // Configuration 1: unprivileged user + mount namespace; the launcher hides other nodes and the
+      // service data, then drops all capabilities before starting Claude Code.
+      command = "setpriv";
       launchArgs = [
-        "--pid", "--fork", "--mount", "--mount-proc", "--propagation", "private", "--",
+        "--reuid", String(this.account.uid), "--regid", String(this.account.gid), "--clear-groups", "--",
+        "unshare", "--user", "--map-root-user", "--mount", "--propagation", "private", "--",
         join(this.cfg.kitDir, "ns-launch.sh"), this.cfg.workspace, this.spec.cwd, this.cfg.runtimeDir, this.runDir,
-        String(this.account.uid), String(this.account.gid), "--", this.cfg.claudeCommand, ...args,
+        "--", this.cfg.claudeCommand, ...args,
       ];
-      account = null;
     }
     let handle: RunHandle;
     try {
@@ -293,7 +311,6 @@ export class NodeRuntime {
         env: env.env,
         cols: this.size.cols,
         rows: this.size.rows,
-        ...(account ? { uid: account.uid, gid: account.gid } : {}),
       });
     } catch (e) {
       this.revokeCredential();
@@ -458,7 +475,13 @@ export class NodeRuntime {
     return lines.join("\n");
   }
 
-  private onHook(msg: { node?: string; run?: string; payload?: Record<string, unknown> }): void {
+  queueContext(id: string, text: string): void {
+    this.pendingContext.push({ id, text, queuedAt: new Date().toISOString() });
+    this.note("context", `queued ${id} for the next submitted prompt`, "info");
+    this.onChange();
+  }
+
+  private onHook(msg: { node?: string; run?: string; payload?: Record<string, unknown> }): string | undefined {
     const p = msg.payload ?? {};
     const event = String(p.hook_event_name ?? "?");
     const run = this.lastRun;
@@ -466,17 +489,29 @@ export class NodeRuntime {
     const tool = typeof p.tool_name === "string" ? p.tool_name : "";
     const input = p.tool_input as Record<string, unknown> | undefined;
     const ntype = typeof p.notification_type === "string" ? p.notification_type : "";
-    const detail = [ntype, tool && toolSummary(tool, input)].filter(Boolean).join(" ");
+    const failure = event === "PostToolUseFailure" && p.error !== undefined ? `error: ${short(p.error, 80)}` : "";
+    const detail = [ntype, tool && toolSummary(tool, input), failure].filter(Boolean).join(" ");
     if (!matched) {
       this.note(event, `${detail} (session/run mismatch; ignored)`, "ignored", false);
-      return;
+      return undefined;
     }
     let effect: TimelineEntry["effect"] = "info";
+    let output: string | undefined;
     switch (event) {
-      case "UserPromptSubmit":
+      case "UserPromptSubmit": {
         this.agentState = "working";
         if (this.attention) this.clearAttention(event);
+        const due = this.pendingContext.filter((c) => !c.handedAt);
+        if (due.length) {
+          const at = new Date().toISOString();
+          for (const c of due) c.handedAt = at;
+          output = JSON.stringify({
+            hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: due.map((c) => c.text).join("\n\n") },
+          });
+          this.note("context", `handed ${due.map((c) => c.id).join(",")} to Claude Code as additionalContext`, "info");
+        }
         break;
+      }
       case "PermissionRequest":
         effect = "raise";
         if (tool === "AskUserQuestion") {
@@ -528,6 +563,7 @@ export class NodeRuntime {
     }
     this.note(event, detail, effect, true);
     this.onChange();
+    return output;
   }
 
   toJSON() {
@@ -542,6 +578,7 @@ export class NodeRuntime {
       agentState: this.agentState,
       attention: this.attention,
       lastClear: this.lastClear,
+      pendingContext: this.pendingContext.map(({ id, queuedAt, handedAt }) => ({ id, queuedAt, handedAt: handedAt ?? null })),
       termModes: { mouse: this.mirror.modes.mouseTrackingMode, dec: Object.fromEntries(this.decModes) },
       run: run
         ? {

@@ -186,12 +186,19 @@ export async function startServer(cfg: Config): Promise<Running> {
       if (path === "/api/nodes" && req.method === "GET") {
         return json(res, 200, { holder: cfg.holder, nodes: [...nodes.values()].map((n) => n.toJSON()) });
       }
-      const m = /^\/api\/nodes\/([a-z0-9-]+)\/(start|resume|stop|timeline)$/.exec(path);
+      const m = /^\/api\/nodes\/([a-z0-9-]+)\/(start|resume|stop|timeline|context)$/.exec(path);
       const node = m ? nodes.get(m[1]!) : undefined;
       if (!m || !node) return reject(res, { status: 404, reason: "not found" }, req);
       if (m[2] === "timeline" && req.method === "GET") return json(res, 200, { timeline: node.timeline });
       if (req.method !== "POST") return reject(res, { status: 405, reason: "method not allowed" }, req);
-      const body = (await readBody(req)) as { method?: string };
+      const body = (await readBody(req)) as { method?: string; id?: string; text?: string };
+      if (m[2] === "context") {
+        if (typeof body.id !== "string" || typeof body.text !== "string" || body.text.length > 8000) {
+          return reject(res, { status: 400, reason: "id and text required" }, req);
+        }
+        node.queueContext(body.id, body.text);
+        return json(res, 200, { ok: true });
+      }
       if (m[2] === "start" || m[2] === "resume") {
         const run = await node.start({ resume: m[2] === "resume" });
         log(`node ${node.spec.id}: ${m[2]} run ${run.runId}`);

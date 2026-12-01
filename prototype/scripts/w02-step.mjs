@@ -204,6 +204,47 @@ switch (step) {
     console.log(`after  ${JSON.stringify(await pos())}`);
     break;
   }
+  case "onboard": {
+    // Answers Claude Code's first-run screens in the node's own terminal, as the operator would.
+    const id = args[0];
+    const read = () => page.evaluate((n) => window.__banyan.text(n), id);
+    await page.click(`nav .node[data-node="${id}"]`);
+    const deadline = Date.now() + 90_000;
+    const done = new Set();
+    while (Date.now() < deadline) {
+      await sleep(1500);
+      const t = await read();
+      const tail = t.split("\n").slice(-40).join("\n");
+      if (/for shortcuts|manual mode on/.test(tail) && !/trust this folder|Press Enter to continue|Choose the text style/.test(tail)) {
+        console.log(`onboard ${id}: ready (${[...done].join(", ") || "no screens"})`);
+        break;
+      }
+      if (/Choose the text style/.test(tail) && !done.has("theme")) { await page.keyboard.press("Enter"); done.add("theme"); continue; }
+      if (/Press Enter to continue/.test(tail) && !done.has("security")) { await page.keyboard.press("Enter"); done.add("security"); continue; }
+      if (/Yes, I trust this folder/.test(tail) && !done.has("trust")) { await page.keyboard.press("ArrowDown"); await sleep(200); await page.keyboard.press("Enter"); done.add("trust"); continue; }
+      if (/Detected a custom API key/.test(tail)) { console.log("onboard: API key prompt shown; not answered automatically"); break; }
+    }
+    break;
+  }
+  case "cmd": {
+    // The explicit Banyan command bar of a node pane (handled by the workbench, not by Claude Code).
+    const input = `.pane[data-node="${args[0]}"] .banyan-command input`;
+    await page.fill(input, args[1]);
+    await page.press(input, "Enter");
+    await sleep(800);
+    console.log(await page.textContent(`.pane[data-node="${args[0]}"] .banyan-command span`));
+    break;
+  }
+  case "requests": {
+    const data = await page.evaluate(async () => {
+      const r = await fetch("/api/requests", { headers: { authorization: `Bearer ${localStorage.getItem("banyan.session")}` } });
+      return r.json();
+    });
+    for (const r of data.requests) console.log(`${r.id} ${r.status} ${r.source}->${r.parent} @${r.version.commit.slice(0, 8)} by ${r.createdBy.kind}:${r.createdBy.node} decision=${r.decision?.channel ?? "-"} delivery=${r.deliveryId ?? "-"}`);
+    for (const d of data.deliveries) console.log(`${d.id} ${d.source}->${d.parent} @${d.version.commit.slice(0, 8)} request=${d.request} via ${d.decision.channel}`);
+    if (!data.requests.length && !data.deliveries.length) console.log("(none)");
+    break;
+  }
   case "eval":
     console.log(JSON.stringify(await page.evaluate(args[0]), null, 1));
     break;

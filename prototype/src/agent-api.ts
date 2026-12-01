@@ -117,6 +117,7 @@ export class AgentApi {
         if (requirement !== this.ctx.requirement) return deny(`材料属于其他需求（${requirement}），不可读取`);
         const file = join(this.materialsDir, requirement, name);
         if (!existsSync(file)) return deny("材料不存在");
+        this.ctx.note(`material ${requirement}/${name} read by node`);
         return { ok: true, node: this.ctx.nodeId, requirement, name, content: readFileSync(file, "utf8").slice(0, 4000) };
       }
       default:

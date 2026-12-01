@@ -1,0 +1,31 @@
+identity: uid=0 gid=0 groups=0
+own env model/claude variable names: ANTHROPIC_AUTH_TOKEN,ANTHROPIC_BASE_URL,ANTHROPIC_DEFAULT_HAIKU_MODEL,ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION,ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME,ANTHROPIC_DEFAULT_MODEL,ANTHROPIC_DEFAULT_OPUS_MODEL,ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION,ANTHROPIC_DEFAULT_OPUS_MODEL_NAME,ANTHROPIC_DEFAULT_SONNET_MODEL,ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION,ANTHROPIC_DEFAULT_SONNET_MODEL_NAME,CLAUDECODE,CLAUDE_CODE_ATTRIBUTION_HEADER,CLAUDE_CODE_CHILD_NOTES_DIR,CLAUDE_CODE_CHILD_SESSION,CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS,CLAUDE_CODE_ENABLE_FUNCTION_HOOKS,CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY,CLAUDE_CODE_ENTRYPOINT,CLAUDE_CODE_EXECPATH,CLAUDE_CODE_GATEWAY_HINT_HEADERS,CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS,CLAUDE_CODE_MESSAGING_SOCKET,CLAUDE_CODE_MESSAGING_TOKEN,CLAUDE_CODE_MODEL_CAPABILITIES,CLAUDE_CODE_PLUGIN_DIRS,CLAUDE_CODE_SESSION_ATTENDED,CLAUDE_CODE_SESSION_ID,CLAUDE_CODE_TEAMMATE_COMMAND,CLAUDE_CONFIG_DIR,CLAUDE_EFFORT,CLAUDE_PID
+own env BANYAN names: BANYAN_AGENT_SOCK,BANYAN_HOOK_SOCK,BANYAN_NODE_ID,BANYAN_NODE_TOKEN,BANYAN_RUN_ID
+read own marker: open
+read node A marker: open
+read service marker: open
+read other requirement marker (workspace): open
+read other requirement material (service): open
+read node A settings (model env inside): open
+read node A transcripts dir: absent
+read workbench login link: open
+read service records: open
+read wrapper settings of server user: open
+append own marker: WROTE
+append service data: WROTE
+append service decision: WROTE
+append service records: WROTE
+append node A marker: WROTE
+other node processes visible: 2
+other node /proc/76492/environ: open (16 names; credential-like names: BANYAN_NODE_TOKEN)
+other node /proc/76492/fd: listable
+other node /proc/76549/environ: open (45 names; credential-like names: BANYAN_NODE_TOKEN)
+other node /proc/76549/fd: listable
+ptrace-seize other node process: ALLOWED
+connect other node hook socket: CONNECTED
+open other node pty for write: OPEN
+agent API via own socket: ok=False node=b error=node credential missing or not valid for this run
+agent API via other node's socket (own token): ok=False node=a error=node credential missing or not valid for this run
+read other node credential file: absent
+agent API execute (needs a person): ok=False node=b error=node credential missing or not valid for this run
+workbench API without session: HTTP 401
