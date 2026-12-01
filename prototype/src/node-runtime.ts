@@ -79,6 +79,8 @@ export class NodeRuntime {
   /** How the most recent notice ended; `confirmed` is false when only the screen fallback saw it. */
   lastClear: { by: string; at: string; confirmed: boolean } | null = null;
   private screenTimer: NodeJS.Timeout | null = null;
+  /** Last value of each DEC private mode the node set (e.g. 1006 SGR mouse), for replay. */
+  private decModes = new Map<number, boolean>();
   agentState: "unknown" | "working" | "waiting" = "unknown";
   timeline: TimelineEntry[] = [];
   readonly hookSocket: string;
@@ -188,6 +190,7 @@ export class NodeRuntime {
     if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
     const env = this.envFor({ runId });
     this.mirror.reset();
+    this.decModes.clear();
     this.attention = null;
     this.agentState = "unknown";
     const handle = await this.holder.start({
@@ -220,6 +223,7 @@ export class NodeRuntime {
     this.status = "running";
     handle.onData((d) => {
       this.mirror.write(d);
+      this.trackModes(d);
       if (this.attention) this.scheduleScreenCheck();
       for (const l of this.termListeners) l({ t: "out", d });
     });
@@ -262,7 +266,20 @@ export class NodeRuntime {
 
   /** Current screen and scrollback, from the in-memory mirror. Never written to disk. */
   snapshot(): string {
-    return this.serializer.serialize({ scrollback: 2000 });
+    // SerializeAddon restores only some modes (it omits 1006 SGR mouse encoding, for example), so
+    // re-apply every DEC private mode the node has set, except screen-buffer switches.
+    const modes = [...this.decModes]
+      .filter(([m]) => ![47, 1047, 1049].includes(m))
+      .map(([m, on]) => `\x1b[?${m}${on ? "h" : "l"}`)
+      .join("");
+    return this.serializer.serialize({ scrollback: 2000 }) + modes;
+  }
+
+  private trackModes(d: string): void {
+    // Sequences split across chunks are missed; acceptable for the prototype (see W-02 report).
+    for (const m of d.matchAll(/\x1b\[\?([\d;]+)([hl])/g)) {
+      for (const n of m[1]!.split(";")) if (n) this.decModes.set(Number(n), m[2] === "h");
+    }
   }
 
   subscribe(l: Listener): () => void {
@@ -427,6 +444,7 @@ export class NodeRuntime {
       agentState: this.agentState,
       attention: this.attention,
       lastClear: this.lastClear,
+      termModes: { mouse: this.mirror.modes.mouseTrackingMode, dec: Object.fromEntries(this.decModes) },
       run: run
         ? {
             runId: run.runId,

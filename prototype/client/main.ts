@@ -383,6 +383,10 @@ async function main(): Promise<void> {
     return lines.join("\n");
   },
   osc52: () => osc52Writes,
+  viewport: (id: string) => {
+    const b = panes.get(id)?.term.buffer.active;
+    return b ? { viewportY: b.viewportY, baseY: b.baseY, length: b.length } : null;
+  },
   selection: (id: string) => panes.get(id)?.term.getSelection() ?? "",
   mouseMode: (id: string) => panes.get(id)?.term.modes.mouseTrackingMode ?? "none",
   size: (id: string) => ({ cols: panes.get(id)?.term.cols ?? 0, rows: panes.get(id)?.term.rows ?? 0 }),

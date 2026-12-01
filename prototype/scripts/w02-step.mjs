@@ -185,6 +185,25 @@ switch (step) {
     console.log(JSON.stringify({ clipboard: await page.evaluate(() => navigator.clipboard.readText()) }));
     break;
   }
+  case "wheel": {
+    // Mouse wheel over the active terminal; reports xterm's viewport position before and after.
+    const pos = () => page.evaluate((id) => window.__banyan.viewport(id), args[0]);
+    const rect = await page.evaluate((id) => {
+      const r = document.querySelector(`.pane[data-node="${id}"] .xterm-screen`).getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, args[0]);
+    console.log(`before ${JSON.stringify(await pos())}`);
+    await page.mouse.move(rect.x, rect.y);
+    if (process.env.W02_SHIFT_DRAG === "1") await page.keyboard.down("Shift");
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.wheel(0, Number(args[1] ?? -300));
+      await sleep(150);
+    }
+    if (process.env.W02_SHIFT_DRAG === "1") await page.keyboard.up("Shift");
+    await sleep(500);
+    console.log(`after  ${JSON.stringify(await pos())}`);
+    break;
+  }
   case "eval":
     console.log(JSON.stringify(await page.evaluate(args[0]), null, 1));
     break;
