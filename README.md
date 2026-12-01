@@ -20,6 +20,7 @@
 | [需求与方案 v0.8](docs/requirements-design-v0.8.md) | 当前基线。第 4 节说明人的决定和操作请求，第 8.1、8.2 节说明 API Key 与凭据边界，第 9 节定义阶段 |
 | [开发路线图](docs/roadmap.md) | 各阶段的任务、出口、决策点和场景归属 |
 | [验收清单](docs/acceptance.md) | 按 AT 编号核对阶段和通过条件 |
+| [Claude Code 配置说明](docs/setup.md) | API Key 的设置位置、网关地址、tclaude 包装器的差异与常见报错（AT-37） |
 | [交互形式决策](docs/interaction-design.md) | 本地 Web、节点终端、周边上下文面板及生命周期边界 |
 | [开发交接](docs/development-handoff.md) | 已完成事项、下一步验证范围、环境快照和未决问题 |
 | [W-02 实验记录](docs/w02-credential-isolation.md) · [第二轮运行说明](experiments/w02/README.md) | 已测环境、结果、放行依据及普通终端的复跑入口 |
