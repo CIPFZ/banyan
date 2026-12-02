@@ -1,6 +1,6 @@
 # Banyan W-02 原型
 
-用于回答 [W-02](../docs/roadmap.md#m0) 问题的验证原型：Node + TypeScript + node-pty + xterm.js + WebSocket。**不是正式代码基础**，负责人决定正式技术栈前不在此基础上开发 M1。
+W-02 验证原型，使用 Node + TypeScript、node-pty、xterm.js 和 WebSocket。这里的运行步骤用于复现原型；正式应用的选型见[开发路线图](../docs/roadmap.md)。
 
 ## 运行
 
@@ -8,7 +8,7 @@
 cd prototype
 npm install
 npm run build
-node dist/src/server.js --claude claude --holder direct      # 或 --holder tmux
+node dist/src/server.js --claude tclaude --holder direct    # 上游 CLI 使用 --claude claude
 ```
 
 服务只监听 `127.0.0.1`（默认端口 7680）。启动后把一次性登录链接写入运行目录（默认 `~/.banyan-proto/run-<端口>/login-url`，权限 `0600`），在本机浏览器打开该链接即可。链接使用一次后自动换新。
@@ -40,4 +40,4 @@ npm run typecheck
 npm test
 ```
 
-`test/` 中的测试以一个回显脚本代替 Claude Code，只覆盖服务自身的访问校验和 PTY 管道，不作为 Agent 接入证据。真实接入的结果见 W-02 报告。
+服务测试用回显脚本覆盖 PTY 和访问控制；记录测试验证节点材料范围、交付请求、重试和记录完整性。真实 Claude Code 的接入结论和限制见 [W-02 报告](../docs/w02-report.md)。
