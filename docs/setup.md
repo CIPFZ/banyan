@@ -1,6 +1,8 @@
 # Claude Code 配置说明（API Key）
 
-适用基线为[需求与方案 v0.8](requirements-design-v0.8.md#81-运行工具的边界)，整理于 2026-12-01（北京时间）。Banyan 的节点统一按 API Key 运行 Claude Code，不走交互登录。本页说明 Key 放在哪里、什么时候需要网关地址、tclaude 包装器有什么不同，以及常见报错怎样排查。按本页配置后执行[第 4 节](#verify)，结果即 [AT-37](acceptance.md) 的证据。
+适用基线为[需求与方案 v0.8](requirements-design-v0.8.md#81-运行工具的边界)，整理于 2026-12-01，2026-12-02 按负责人确认修订（北京时间）。
+
+**公司内开发环境使用 tclaude，它就是 Claude Code，直接使用即可，不需要另配 API Key**（[第 3 节](#tclaude)）。没有 tclaude、直接使用上游 Claude Code 时，按第 2 节配置 API Key。两种情况都按[第 4 节](#verify)验证，结果即 [AT-37](acceptance.md) 的证据。
 
 **本页及任何记录中都不出现 Key 的值。** 只写变量名或配置项名称。检查 Key 是否存在时用 `test -n "$ANTHROPIC_API_KEY" && echo set`，不要执行 `env`、`printenv`、`set` 或 `echo $ANTHROPIC_API_KEY`，也不要把含 Key 的命令留在 shell 历史里。
 
@@ -99,10 +101,9 @@ export ANTHROPIC_BASE_URL="https://<网关地址>"
 - 在新的用户目录首次运行时，包装器会先下载约 400 MB 的上游运行文件，期间终端没有输出，看起来像卡住。
 - 守护进程未登录时，此前在 macOS 上观察到 `Sign-in didn't finish.`；在受限的 Agent 会话中观察到 `daemon I/O: Operation not permitted`。
 
-因此按 API Key 运行有两条路：
+**使用方式（负责人 2026-12-02 确认）：** 在 tclaude 环境中把 `tclaude` 当作 `claude` 使用，凭据由包装器的登录和守护进程负责，不再另设 API Key；设置了也不会生效。Banyan 节点以 `tclaude` 作为启动命令即可。守护进程未运行或未登录时，执行 `tclaude daemon status`、`tclaude login`。
 
-1. **绕过包装器，直接运行上游程序。** 使用官方安装的 `claude`，或包装器自带的上游文件（Linux 实测路径为 `~/.tclaude/runtime/claude-code-<版本>/claude`，macOS 上请用 `ls ~/.tclaude/runtime` 确认），再按第 2 节配置 Key。直接运行上游程序时，默认配置目录是 `~/.claude`，与包装器的 `~/.tclaude` 分开。
-2. **继续使用包装器。** 这时凭据来自 `tclaude login`，不是 API Key，与“统一使用 API Key、不走交互登录”的已确定规则不一致。是否接受由负责人决定（[路线图决策点 D1](roadmap.md#3-决策点-d1负责人)、[W-02 报告第 6 节](w02-report.md#6-需要负责人决定的事项)），本页不把它当作 Key 配置。
+只有在没有 tclaude 的环境中，才直接运行上游 Claude Code 并按第 2 节配置 Key。包装器自带的上游文件在 `~/.tclaude/runtime/claude-code-<版本>/claude`，单独运行它时默认配置目录是 `~/.claude`，与包装器的 `~/.tclaude` 分开。
 
 <a id="verify"></a>
 
@@ -111,7 +112,11 @@ export ANTHROPIC_BASE_URL="https://<网关地址>"
 **新开**一个普通终端窗口，不要在另一个 Claude Code 会话或其终端里执行：外层会话的 `ANTHROPIC_*`、`CLAUDE_*` 变量会被继承，改变实际使用的凭据。
 
 ```sh
-command -v claude
+# tclaude 环境
+tclaude --version
+tclaude -p 'hello'; echo "exit=$?"
+
+# 上游 Claude Code + API Key
 claude --version
 test -n "$ANTHROPIC_API_KEY" && echo "ANTHROPIC_API_KEY: set"   # 用 apiKeyHelper 时此行无输出属正常
 claude -p 'hello'; echo "exit=$?"
@@ -136,9 +141,10 @@ claude -p 'hello'; echo "exit=$?"
 | 长时间无输出（网关不可达） | 是 | `ANTHROPIC_BASE_URL` 写错或网关未启动，连接失败后持续重试 | `curl -sS -o /dev/null -w '%{http_code}\n' "$ANTHROPIC_BASE_URL"` 只看状态码 |
 | 交互模式进入登录方式选择或浏览器 OAuth 页 | 是 | 在 Key 确认框中按了默认的 No | 见 2.3；或改用 `apiKeyHelper` |
 | 交互模式提示 “didn't start because this folder isn't trusted” | 是 | 信任确认选了默认的 “No, exit” | 重新启动并选 “Yes, I trust this folder” |
-| 设置了 Key，`tclaude` 仍走包装器账号 | 是 | 包装器注入的 `ANTHROPIC_AUTH_TOKEN` 优先 | 见第 3 节 |
+| 设置了 Key，`tclaude` 仍走包装器账号 | 是 | 包装器注入的 `ANTHROPIC_AUTH_TOKEN` 优先，属正常 | tclaude 环境不需要 Key，见第 3 节 |
 | 包装器首次运行长时间无输出 | 是 | 正在下载上游运行文件 | 等待完成；查看 `~/.tclaude/logs/` |
-| `Sign-in didn't finish.`，退出码 1 | 否（macOS 记录） | tclaude 守护进程未登录 | 见第 3 节；改为直接运行上游程序并按第 2 节配置 |
-| `daemon I/O: Operation not permitted` | 否（macOS 记录） | 当前会话受沙箱限制，无法访问包装器守护进程 | 改到普通 Terminal 执行，不据此推断产品能力 |
+| `Sign-in didn't finish.`，退出码 1 | 否（早期记录） | tclaude 守护进程未登录 | 执行 `tclaude login`，再 `tclaude daemon status` |
+| `daemon I/O: Operation not permitted` | 否（早期记录） | 当前会话受沙箱限制，无法访问包装器守护进程 | 改到不受限的终端执行，不据此推断产品能力 |
+| 长时间无输出，最终正常回复 | 是 | 网关排队或延迟（2026-12-02 实测首次回复 70～200 秒） | 稍等；用 `--debug-file` 查看是否在重试 |
 
 排查时可以用 `--debug-file <路径>` 输出调试日志。实测中用作占位的 Key 未出现在调试日志里，但日志仍可能含请求标识、路径等信息，不要整份附入证据。

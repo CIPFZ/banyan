@@ -9,7 +9,7 @@
 ## 当前状态
 
 - 已完成：需求与协作规则整理、项目命名、图标选择、交互方向及效果图确认。
-- M0 已执行：[配置说明](docs/setup.md)、`prototype/` 验证原型及 [W-02 报告](docs/w02-report.md)。等待负责人完成 AT-37 验证并作出决策点 D1 的决定。
+- M0 已完成：[配置说明](docs/setup.md)、`prototype/` 验证原型及 [W-02 报告](docs/w02-report.md)，AT-37 通过。等待负责人作出决策点 D1 的决定。
 - 尚未完成：正式应用代码、上下文及交付机制。
 - 开发目录：`/Users/tonyny/works/banyan`。
 - 当前需求基线为 v0.8。M0、M1 已拆成可运行的小阶段，任务与出口见开发路线图。Claude Code 统一使用 API Key 配置。效果图展示目标体验。
