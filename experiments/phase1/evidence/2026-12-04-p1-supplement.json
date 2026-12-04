@@ -1,0 +1,253 @@
+{
+ "date": "2026-12-04",
+ "environment": {
+  "node": "v22.23.3",
+  "tclaude": "@tencent/tclaude 0.1.12",
+  "git": "git version 2.35.1",
+  "holder": "direct",
+  "permissionMode": "default",
+  "dataDir": "/root/.banyan-verify",
+  "note": "受控验证：sample-backend、sample-frontend 是明确标注的示例仓库；自用一步使用真实仓库的候选克隆。所有回复来自真实的 Claude Code 会话，输入由无头浏览器经页面发送。"
+ },
+ "steps": [
+  {
+   "code": "c",
+   "title": "补充：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支）",
+   "ok": true,
+   "at": "2026-12-04T04:04:36.665Z",
+   "seconds": 3,
+   "removedNode": "n_x6pregon4t",
+   "branch": "banyan/git-helpers-tests-2t7626",
+   "worktreeKept": "/root/.banyan-verify/worktrees/p_ug8zrg715l/f_2t7626g7lr",
+   "toast": "已移除功能“git-helpers-tests”。worktree、分支和提交保留：/root/.banyan-verify/worktrees/p_ug8zrg715l/f_2t7626g7lr",
+   "nowActive": "n_6etca38716",
+   "nodesLeft": 7
+  },
+  {
+   "code": "y",
+   "title": "补充核对（在已有状态上）：同一仓库两个功能的未提交改动互不混入",
+   "ok": true,
+   "at": "2026-12-04T04:06:59.526Z",
+   "seconds": 143,
+   "observed": {
+    "renewal": {
+     "branch": "banyan/token-renewal-x6t56i",
+     "status": " M src/accounts.js\n?? notes.md",
+     "ttl": "600",
+     "hasNotes": true,
+     "readmeMentionsExport": false,
+     "hasExportFunction": false
+    },
+    "export": {
+     "branch": "banyan/account-export-zfyona",
+     "status": " M README.md\n M src/accounts.js",
+     "ttl": "9000",
+     "hasNotes": false,
+     "readmeMentionsExport": true,
+     "hasRenewFunction": false
+    }
+   },
+   "sameLine": {
+    "renewal": "600",
+    "export": "9000"
+   },
+   "cards": [
+    "项目 CC 已退出 项目 CC 讨论需求与方案",
+    "仓库 CC 运行中 token-renewal backend · banyan/token-renewal-x6t56i 已提交 2 · 未提交 2",
+    "仓库 CC 已退出 expiry-display frontend · banyan/expiry-display-xdeark 尚无新提交 · 无未提交改动",
+    "仓库 CC 运行中 account-export backend · banyan/account-export-zfyona 已提交 1 · 未提交 2"
+   ],
+   "headRenewal": "token-renewal 运行中 仓库 CC · backend 中断本轮（Esc） 结束会话 归属 账号池（受控验证） / 授权续期 分支 banyan/token-renewal-x6t56i 提交 673b16d6（比基线多 2 个提交） 目录 …an-verify/worktrees/p_887s1uuc9x/f_x6t56i79cg 运行中 · pid 865675 · 已回复，等你继续 · 会话 f098e7a0（继续原会话）",
+   "headExport": "account-export 运行中 仓库 CC · backend 中断本轮（Esc） 结束会话 归属 账号池（受控验证） / 授权续期 分支 banyan/account-export-zfyona 提交 ea67299f（比基线多 1 个提交） 目录 …an-verify/worktrees/p_887s1uuc9x/f_zfyonadwog 运行中 · pid 865812 · 已回复，等你继续 · 会话 687a54fc（继续原会话）",
+   "authorizationPrompts": {
+    "renewal": [
+     {
+      "at": "12:06:37",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "12:06:38",
+      "attention": "permission:Write(f_x6t56i79cg/notes.md)"
+     }
+    ],
+    "export": [
+     {
+      "at": "12:05:36",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "12:05:37",
+      "attention": "permission:Edit(f_zfyonadwog/README.md)"
+     },
+     {
+      "at": "12:05:44",
+      "attention": "permission:Bash(s=\"$(git status --short 2>&1)\"; d=\"$(git diff -- README.md 2>&1)\"; c=…)"
+     },
+     {
+      "at": "12:05:45",
+      "attention": "permission:Bash(s=\"$(git status --short 2>&1)\"; d=\"$(git diff -- README.md 2>&1)\"; c=…)"
+     },
+     {
+      "at": "12:05:46",
+      "attention": "permission:Bash(s=\"$(git status --short 2>&1)\"; d=\"$(git diff -- README.md 2>&1)\"; c=…)"
+     },
+     {
+      "at": "12:06:01",
+      "attention": "permission:Bash(l=\"$(git log --oneline -5 2>&1)\"; f=\"$(git ls-files 2>&1)\"; i=\"$(git …)"
+     }
+    ]
+   },
+   "leftUncommitted": true
+  },
+  {
+   "code": "s",
+   "title": "AT-36（改在候选代码的克隆上）：在真实仓库的功能 worktree 里修改、构建并测试候选代码",
+   "ok": true,
+   "at": "2026-12-04T04:13:16.801Z",
+   "seconds": 377,
+   "clone": "/root/.banyan-verify-samples/banyan-candidate",
+   "candidateCommit": "870ccdd candidate: 第一阶段工作台（候选代码，用于自用验证；尚未合入 main）",
+   "branch": "banyan/git-helpers-tests-z43mj2",
+   "commit": "0b5c05b test: 为 branchSlug 和 repoBasename 补充单元测试",
+   "files": [
+    "workbench/test/git.test.ts"
+   ],
+   "worktreeStatus": "?? workbench/node_modules",
+   "workbenchNotRestarted": true,
+   "workbenchPid": 859426,
+   "olderSessionRunningThroughout": {
+    "id": "n_9bjh2da6fv",
+    "pid": 865812
+   },
+   "authorizationPrompts": [
+    {
+     "at": "12:07:49",
+     "attention": "permission:Bash(ln -sfn /data/workspace/banyan/workbench/node_modules workbench/node_…)"
+    },
+    {
+     "at": "12:07:51",
+     "attention": "permission:Bash(ln -sfn /data/workspace/banyan/workbench/node_modules workbench/node_…)"
+    },
+    {
+     "at": "12:07:58",
+     "attention": "permission:Bash(cat workbench/.gitignore; echo \"--- root .gitignore:\"; cat .gitignore…)"
+    },
+    {
+     "at": "12:09:25",
+     "attention": "permission:Bash(echo \"--- location handling in server.ts:\"; grep -n \"location\" workbe…)"
+    },
+    {
+     "at": "12:09:27",
+     "attention": "permission:Bash(echo \"--- location handling in server.ts:\"; grep -n \"location\" workbe…)"
+    },
+    {
+     "at": "12:09:42",
+     "attention": "permission:Bash(cat > /tmp/git-explore.mjs <<'EOF' import { branchSlug, repoBasename …)"
+    },
+    {
+     "at": "12:11:39",
+     "attention": "permission:Write(test/git.test.ts)"
+    },
+    {
+     "at": "12:11:40",
+     "attention": "permission:Bash(cd /root/.banyan-verify/worktrees/p_ug8zrg715l/f_z43mj24yda/workbench…)"
+    },
+    {
+     "at": "12:11:42",
+     "attention": "permission:Bash(cd /root/.banyan-verify/worktrees/p_ug8zrg715l/f_z43mj24yda/workbench…)"
+    },
+    {
+     "at": "12:11:49",
+     "attention": "permission:Bash(npm test > /tmp/git-test-output.log 2>&1; echo \"npm test exit=$?\"; gr…)"
+    },
+    {
+     "at": "12:11:50",
+     "attention": "permission:Bash(npm test > /tmp/git-test-output.log 2>&1; echo \"npm test exit=$?\"; gr…)"
+    },
+    {
+     "at": "12:11:51",
+     "attention": "permission:Bash(npm test > /tmp/git-test-output.log 2>&1; echo \"npm test exit=$?\"; gr…)"
+    },
+    {
+     "at": "12:11:52",
+     "attention": "permission:Bash(npm test > /tmp/git-test-output.log 2>&1; echo \"npm test exit=$?\"; gr…)"
+    },
+    {
+     "at": "12:12:09",
+     "attention": "permission:Bash(echo \"--- tests that ran:\"; grep -nE \"^ok |^not ok \" /tmp/git-test-ou…)"
+    },
+    {
+     "at": "12:12:27",
+     "attention": "permission:Bash(set -e rm -rf /tmp/git-mut-check && mkdir -p /tmp/git-mut-check/src /…)"
+    },
+    {
+     "at": "12:12:28",
+     "attention": "permission:Bash(set -e rm -rf /tmp/git-mut-check && mkdir -p /tmp/git-mut-check/src /…)"
+    },
+    {
+     "at": "12:12:29",
+     "attention": "permission:Bash(set -e rm -rf /tmp/git-mut-check && mkdir -p /tmp/git-mut-check/src /…)"
+    },
+    {
+     "at": "12:12:30",
+     "attention": "permission:Bash(set -e rm -rf /tmp/git-mut-check && mkdir -p /tmp/git-mut-check/src /…)"
+    },
+    {
+     "at": "12:12:43",
+     "attention": "permission:Bash(cat > /tmp/git-mut-check/check2.mjs <<'EOF' // Both fallbacks removed…)"
+    },
+    {
+     "at": "12:12:44",
+     "attention": "permission:Bash(cat > /tmp/git-mut-check/check2.mjs <<'EOF' // Both fallbacks removed…)"
+    },
+    {
+     "at": "12:13:01",
+     "attention": "permission:Bash(rm -rf /tmp/git-explore.mjs /tmp/git-test-output.log /tmp/git-mut-che…)"
+    },
+    {
+     "at": "12:13:08",
+     "attention": "permission:Bash(ROOT=/root/.banyan-verify/worktrees/p_ug8zrg715l/f_z43mj24yda git -C …)"
+    },
+    {
+     "at": "12:13:09",
+     "attention": "permission:Bash(ROOT=/root/.banyan-verify/worktrees/p_ug8zrg715l/f_z43mj24yda git -C …)"
+    }
+   ],
+   "reply": "    两个回退互为备份，去掉任何一个行为都不变。我在仓库外的副本上做了变异检查，确认这一点。\n✻ Baked for 5m 22s · done 12:13 PM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "o",
+   "title": "AT-36：承载工作台未重启，原终端仍能交流",
+   "ok": true,
+   "at": "2026-12-04T04:17:06.629Z",
+   "seconds": 16,
+   "olderSession": {
+    "id": "n_9bjh2da6fv",
+    "sameProcess": 865812,
+    "reply": "  3600→7200，后 7200→9000），并在 README.md 末尾追加了一行“导出说明”，我自己没有提交过任何改动。\n✻ Worked for 4s · done 12:16 PM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+   },
+   "reopenedSample": {
+    "node": "n_m7tcf5q2gh",
+    "reply": "● 我们的方案代号是“榕树-17”。\n✻ Worked for 3s · done 12:17 PM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+   },
+   "workbenchPidAfter": 859426,
+   "sameWorkbenchProcessAsBeforeSelfUse": true
+  },
+  {
+   "code": "p",
+   "title": "补充：多行粘贴进入输入框而不被提交（AT-19）",
+   "ok": true,
+   "at": "2026-12-04T04:26:21.403Z",
+   "seconds": 8,
+   "pastedLines": [
+    "第一行：核对多行粘贴。",
+    "第二行：请不要读取文件，只回复“收到”两个字。"
+   ],
+   "inInputBoxBeforeSubmit": true,
+   "promptsBefore": 3,
+   "promptsAfterPaste": 3,
+   "reply": "● 收到\n✻ Churned for 4s · done 12:26 PM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  }
+ ],
+ "browserConsoleErrors": []
+}

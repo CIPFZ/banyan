@@ -1,0 +1,31 @@
+节点 n_9bjh2da6fv 的屏幕（最后 60 行非空内容）
+
+      22 +
+      23 +// 按 CSV 规则转义单个字段：含逗号、双引号或换行时用双引号包裹，内部的双引号写成两个
+      24 +function csvField(value) {
+      25 +  const text = String(value ?? "");
+      26 +  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      27 +}
+      28 +
+      29 +// 把账号列表导出为 CSV 字符串：首行是表头，之后每个账号一行，每行以换行符结尾
+      30 +function exportAccounts() {
+      31 +  const rows = [
+      32 +    EXPORT_COLUMNS,
+      33 +    ...listAccounts().map((account) => EXPORT_COLUMNS.map((column) => account[column])),
+      34 +  ];
+      35 +  return rows.map((row) => `${row.map(csvField).join(",")}\n`).join("");
+      36 +}
+      37 +
+      38 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, exportAccounts, getAccount, listAccounts };
+  Thought for 9s, ran 2 shell commands
+● 已在 src/accounts.js 新增 exportAccounts()（表头为 name,token,expiresAt，每个账号一行、含标准 CSV 引号转义），在新建的
+  test/accounts.export.test.js 中补了 3 个测试，并把 DEFAULT_TTL_SECONDS 改为 7200，npm test 6
+  项全部通过，所有改动均未提交。
+  有两处是我自行选定的默认：
+  - 换行符：导出结果每行以 \n 结尾，包括最后一行。
+  - 过期时间：expiresAt 原样导出为毫秒时间戳，没有格式化成日期。
+✻ Crunched for 4m 3s · done 11:36 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,0 +1,26 @@
+节点 n_bl87jqjuo2 的屏幕（最后 60 行非空内容）
+
+● 变异检查结果符合预期：逐项破坏实现都有测试报错；唯一“漏掉”的两项是 repoBasename
+  里两个互相冗余的回退（单独去掉任一个行为不变，同时去掉会被抓住）。现在清理临时文件并只提交测试文件。
+  Ran 2 shell commands
+● 已完成：新建 workbench/test/git.test.ts（9 项测试），npm run typecheck 和 npm test 均通过（共 28 项），已提交
+  0b5c05b（仅此一个文件，未 push，未改 src 和其他文件）。以上只是自动化测试的结果，不涉及真实 Claude Code 会话的验收。
+  函数行为：没有发现会导致错误的缺陷，有几处值得你决定
+  这些行为都无害，测试里没有固定它们的具体结果，只断言了形态：
+  - branchSlug：词中带重音的字母会变成横杠。 例如 naïve 得到 nai-ve，İstanbul 得到 i-stanbul。词尾的重音不受影响，café
+    得到 cafe。
+  - branchSlug：ß 直接被丢弃。 straße 得到 stra-e。
+  - repoBasename：路径里的 # 或 ? 会截断名称。 /srv/repos/c#/tool.git 得到 c。这种字符在 Linux 文件名里是合法的。
+  - repoBasename：百分号编码不解码，只有主机的地址返回主机名。 my%20repo.git 得到 my%20repo，https://github.com 得到
+    github.com。
+  其他说明
+  - node_modules 符号链接其实没有被忽略。 workbench/.gitignore 写的是
+    node_modules/，只匹配目录，不匹配符号链接，所以它现在显示为未跟踪文件。提交时我只 add 了测试文件；在这个 worktree
+    里用 git add -A 会把它带进去。我没有改 .gitignore。
+  - repoBasename 里有冗余代码。 ?? "repo" 和 || "repo"
+    两个回退互为备份，去掉任何一个行为都不变。我在仓库外的副本上做了变异检查，确认这一点。
+✻ Baked for 5m 22s · done 12:13 PM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,0 +1,27 @@
+节点 n_5p73aleb77 的屏幕（最后 60 行非空内容）
+
+❯ 做两处修改，都不要提交：1）把 src/accounts.js 里的常量 DEFAULT_TTL_SECONDS 从 1800 改为 600；2）新建
+  notes.md，内容只有一行“续期备注”。完成后用一句话说明。
+  Thought for 9s
+● Update(src/accounts.js)
+  ⎿  Added 1 line, removed 1 line
+      1  // 账号池后端（示例仓库，仅用于 Banyan 验收）
+      2  const { randomBytes } = require("node:crypto");
+      3
+      4 -const DEFAULT_TTL_SECONDS = 1800;
+      4 +const DEFAULT_TTL_SECONDS = 600;
+      5
+      6  const accounts = new Map();
+      7
+● Write(notes.md)
+  ⎿  Wrote 1 line to notes.md
+      1 续期备注
+  Thought for 9s, ran 1 shell command
+● 两处修改均已完成且未提交：src/accounts.js 中的 DEFAULT_TTL_SECONDS 已由 1800 改为 600，notes.md
+  已新建且只有一行“续期备注”；另外，当前 HEAD 是 673b16d（“docs: 补充令牌续期说明”），这个提交不是我做的，之前的 README
+  改动已不在未提交列表中。
+✻ Baked for 26s · done 12:06 PM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
