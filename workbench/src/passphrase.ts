@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 const scryptAsync = (secret: string, salt: Buffer, keylen: number, options: ScryptOptions) =>
   new Promise<Buffer>((resolve, reject) => scrypt(secret, salt, keylen, options, (err, key) => (err ? reject(err) : resolve(key))));
 
-/** A passphrase shorter than this is refused when it is set: a page session is a shell on the machine. */
-export const PASSPHRASE_MIN = 8;
+/** The shortest passphrase accepted when it is set. Six characters (for example six digits) is the
+ *  owner's choice; guessing is held off by making an address wait after repeated failures, not by
+ *  the length alone. */
+export const PASSPHRASE_MIN = 6;
 const COST = { N: 16384, r: 8, p: 1, keylen: 64 };
 /** Above this, parameters from a tampered file could make one attempt cost seconds. */
 const MAX_WORK = 1 << 24;

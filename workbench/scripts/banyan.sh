@@ -153,7 +153,7 @@ set_passphrase() {
   # Asked for in the terminal and not shown there. From a pipe or a file it takes two lines,
   # so that the passphrase never appears in the arguments of a command.
   if [ -t 0 ]; then
-    printf '设置进入口令（至少 8 个字符，输入时不显示）：'
+    printf '设置进入口令（至少 6 个字符，输入时不显示）：'
     stty -echo 2>/dev/null || true
     IFS= read -r secret
     printf '\n再输入一次：'

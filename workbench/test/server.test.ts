@@ -57,8 +57,12 @@ test("a passphrase is stored as a scrypt hash, checked in constant time, and nev
   assert.equal(await checkPassphrase(stored, ""), false);
   assert.equal(await checkPassphrase("scrypt$999999999$8$1$00$00", PASSPHRASE), false, "parameters that would take seconds are not honoured");
   assert.equal(await checkPassphrase("not a hash", PASSPHRASE), false);
-  await assert.rejects(setPassphrase(file, "short"), /至少 8 个字符/);
-  assert.equal(PASSPHRASE_MIN, 8);
+  await assert.rejects(setPassphrase(file, "short"), /至少 6 个字符/);
+  assert.equal(PASSPHRASE_MIN, 6);
+  assert.equal(await checkPassphrase(readFileSync(file, "utf8"), "12345"), false);
+  const six = join(dir, "hash-six", "passphrase");
+  await setPassphrase(six, "246810");
+  assert.equal(await checkPassphrase(readFileSync(six, "utf8"), "246810"), true, "six digits are enough, as the owner asked");
   assert.equal(readFileSync(file, "utf8"), stored, "a refused passphrase does not replace the stored one");
   const again = join(dir, "hash-again", "passphrase");
   await setPassphrase(again, PASSPHRASE);
