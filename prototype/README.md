@@ -1,6 +1,8 @@
 # Banyan W-02 原型
 
-W-02 验证原型，使用 Node + TypeScript、node-pty、xterm.js 和 WebSocket。这里的运行步骤用于复现原型；正式应用的选型见[开发路线图](../docs/roadmap.md)。
+W-02 验证原型，使用 Node + TypeScript、node-pty、xterm.js 和 WebSocket。这里的运行步骤用于复现原型；原型保留原样，供复查 W-02 的实验。
+
+第一阶段的可用工作台在 [`workbench/`](../workbench/README.md)：它沿用这里验证过的终端链路，加入了项目、仓库、需求和功能 worktree 的管理。正式驱动与技术栈的选型见[开发路线图](../docs/roadmap.md)。
 
 ## 运行
 

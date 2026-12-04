@@ -9,9 +9,10 @@
 | 为什么做、用户怎样工作 | [产品需求](docs/product.md) |
 | 现在先做什么、何时可以自用 | [开发优先级](docs/roadmap.md) |
 | 怎样判断做成了 | [验收清单](docs/acceptance.md) |
-| 跑已有原型、看实测边界 | [运行原型](prototype/README.md) · [W-02 结论](docs/w02-report.md) · [Claude Code 配置](docs/setup.md) |
+| 启动第一阶段工作台 | [工作台说明](workbench/README.md) · [Claude Code 配置](docs/setup.md) |
+| 跑原型、看 M0 的实测边界 | [运行原型](prototype/README.md) · [W-02 结论](docs/w02-report.md) |
 
-目前完成了 M0 原型验证。首次自用仍待完成。最早的需求原稿和本次整理前的文档都可回查。[v0.1 原稿](docs/archive/agent-workbench-requirements-design-v0.1.md) · [整理前的 v0.8 文档快照](https://github.com/CIPFZ/banyan/tree/4640f5cd5f7d74a2005a150c99bf4b7461cc6f52/docs)
+目前：M0 原型验证了真实终端链路；第一阶段的工作台已经能走通“项目 → 仓库 → 需求 → 功能 worktree 里的真实 CC”，并与真实 Claude Code 核对过（[第一阶段核对记录](docs/acceptance.md#phase-1-record)）。最早的需求原稿和本次整理前的文档都可回查。[v0.1 原稿](docs/archive/agent-workbench-requirements-design-v0.1.md) · [整理前的 v0.8 文档快照](https://github.com/CIPFZ/banyan/tree/4640f5cd5f7d74a2005a150c99bf4b7461cc6f52/docs)
 
 ![Banyan 工作台概念图](assets/mockups/banyan-workbench-terminal-v1.png)
 

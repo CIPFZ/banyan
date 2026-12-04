@@ -7,7 +7,9 @@
 | 公司 tclaude | 用 `tclaude --version` 确认包装器。通过 `tclaude daemon status` 检查守护进程，需要登录时运行 `tclaude login`。已登录的包装器使用自己的网关。 | `tclaude -p 'hello'` |
 | 上游 Claude Code | 用 `claude --version` 确认程序。通过服务运行用户的 `ANTHROPIC_API_KEY` 或用户配置文件中的 `apiKeyHelper` 提供 Key。使用公司指定网关时同时设置 `ANTHROPIC_BASE_URL`。 | `claude -p 'hello'` |
 
-收到正常回复后用 `echo $?` 确认退出码为 0。记录程序版本、配置方式和结果；不要记录凭据值或含 Key 片段的终端画面。交互模式首次运行时，由人在节点终端完成必要的确认。随后按[原型运行说明](../prototype/README.md)核对真实终端输入输出。
+收到正常回复后用 `echo $?` 确认退出码为 0。记录程序版本、配置方式和结果；不要记录凭据值或含 Key 片段的终端画面。交互模式首次运行时，由人在节点终端完成必要的确认。
+
+第一阶段工作台默认启动 `tclaude`（找不到时用 `claude`），节点沿用这里的登录，启动方法见[工作台说明](../workbench/README.md)。复查 M0 原型的终端实测时，按[原型运行说明](../prototype/README.md)操作。
 
 ## 常见问题
 
