@@ -366,12 +366,19 @@ test("WebSocket handshakes are checked for Origin, Host and session", async () =
 test("the page and its assets are served from this server only, with a strict policy", async () => {
   const page = (await call("GET", "/")).body as string;
   assert.match(page, /<title>Banyan<\/title>/);
-  const script = await call("GET", "/app.js");
-  assert.equal(script.status, 200);
-  assert.match(script.body, /xterm/);
-  for (const file of ["/style.css", "/xterm.css", "/banyan-icon.png"]) assert.equal((await call("GET", file)).status, 200, file);
+  // The script and style files carry a hash in their names; the page says which ones exist.
+  const assets = [...page.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(assets.length >= 2, "the page refers to its script and its style");
+  for (const asset of assets) {
+    const served = await call("GET", asset);
+    assert.equal(served.status, 200, asset);
+    assert.ok(String(served.body).length > 1000, `${asset} has content`);
+  }
+  assert.equal((await call("GET", "/banyan-icon.png")).status, 200);
+  for (const file of ["/app.js", "/style.css", "/no-such-file", "/assets/", "/assets/..%2F..%2Fstate.json", "/src/index.css", "/package.json"]) {
+    assert.equal((await call("GET", file)).status, 404, file);
+  }
   const unknown = await call("GET", "/no-such-file");
-  assert.equal(unknown.status, 404);
   assert.equal(unknown.body.error, "not found");
   // The raw response headers, which the call helper does not expose.
   const headers = await new Promise<Record<string, string>>((resolve) => {

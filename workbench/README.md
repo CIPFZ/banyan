@@ -1,6 +1,6 @@
 # Banyan 工作台（第一阶段）
 
-本地 Web 工作台：登记项目和仓库，为每个需求打开真实的 Claude Code（下称 CC）会话。它沿用 W-02 原型验证过的终端链路（Node + TypeScript、node-pty、xterm.js、WebSocket），终端交互、hook 和访问控制的结论见 [W-02 报告](../docs/w02-report.md)；第一阶段的验收记录见 [验收清单](../docs/acceptance.md) 和 [实验目录](../experiments/phase1/README.md)。原型本身保留在 [`prototype/`](../prototype/README.md，用于复查 W-02 的实验）。
+本地 Web 工作台：登记项目和仓库，为每个需求打开真实的 Claude Code（下称 CC）会话。页面在 `web/`（React、Vite、Tailwind、shadcn/ui），界面约定见 [DESIGN.md](DESIGN.md)。终端链路沿用 W-02 原型验证过的实现（Node + TypeScript、node-pty、xterm.js、WebSocket），终端交互、hook 和访问控制的结论见 [W-02 报告](../docs/w02-report.md)；第一阶段的验收记录见 [验收清单](../docs/acceptance.md) 和 [实验目录](../experiments/phase1/README.md)。原型本身保留在 [`prototype/`](../prototype/README.md，用于复查 W-02 的实验）。
 
 ## 部署
 
@@ -84,6 +84,18 @@ Claude Code 按仓库的主目录记录“信任文件夹”，所以同一仓�
 ```
 
 一个数据目录同一时间只能由一个服务使用。
+
+## 开发页面
+
+`npm run build` 同时构建服务（`tsc`）和页面（Vite，输出到 `dist/public`）。改页面时用带即时刷新的开发服务，后台接任意一个运行中的工作台：
+
+```sh
+# 在 workbench 里；先在另一个端口启动一个工作台，例如 7682
+BANYAN_DEV_TARGET=http://127.0.0.1:7682 npm --prefix web run dev
+# 页面在 http://127.0.0.1:5173 ，接口和终端经开发服务转发到 7682
+```
+
+转发只在开发服务里进行，工作台自身的来源校验不变。
 
 ## 验证
 

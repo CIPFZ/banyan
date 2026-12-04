@@ -1,9 +1,12 @@
-// One xterm.js instance per viewed node, created once and kept for the life of the page: switching
-// or collapsing only hides it, so what the person typed, the scrollback and the node's process are
-// untouched. On reconnect the workbench replays the node's screen from its in-memory mirror.
+// One xterm.js instance per viewed session, created once and kept for the life of the page.
+// Switching or collapsing only hides it, so what the person typed, the scrollback and the node's
+// process are untouched. React never reconciles these elements: this class owns them, and only
+// reports whether a session has a screen to show.
+// Carried over from the phase-1 page, where it was verified with real Claude Code.
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { session, type NodeInfo } from "./api.ts";
+import "@xterm/xterm/css/xterm.css";
+import { session } from "@/lib/api";
 
 export interface Pane {
   id: string;
@@ -12,24 +15,33 @@ export interface Pane {
   fit: FitAddon;
   ws: WebSocket | null;
   size: { cols: number; rows: number };
+  /** Whether anything of this session is on screen: a replayed screen or output that arrived. */
+  screen: boolean;
 }
 
 const NOTE = "\x1b[33m";
 
-export class TermManager {
+export class Terminals {
+  private host: HTMLElement | null = null;
   private panes = new Map<string, Pane>();
   private active: string | null = null;
   private osc52Writes: { node: string; length: number }[] = [];
-  collapsed = false;
+  private listeners = new Set<() => void>();
   /** Set when the workbench stopped accepting this page: sockets are then no longer reopened. */
   stopped = false;
+  /** Lets the page keep some key chords for itself instead of the session's program. */
+  onKey: ((e: KeyboardEvent) => boolean) | null = null;
 
-  constructor(
-    private host: HTMLElement,
-    /** A line to print when the workbench has no screen to replay for a node. It receives the
-     *  node as the workbench reports it with the screen, not what this page showed before. */
-    private noteFor: (node: NodeInfo) => string | null,
-  ) {}
+  /** The element the sessions' terminals live in. Panes already open are moved into it. */
+  attach(host: HTMLElement): void {
+    this.host = host;
+    for (const p of this.panes.values()) host.append(p.root);
+    for (const p of this.panes.values()) if (p.id === this.active) this.refit(p);
+  }
+
+  detach(): void {
+    this.host = null;
+  }
 
   get(id: string): Pane | undefined {
     return this.panes.get(id);
@@ -39,26 +51,41 @@ export class TermManager {
     return this.active;
   }
 
+  hasScreen(id: string | null | undefined): boolean {
+    return (id && this.panes.get(id)?.screen) || false;
+  }
+
+  /** Tells when a session starts or stops having a screen (React reads hasScreen again). */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(): void {
+    for (const l of this.listeners) l();
+  }
+
   ensure(id: string): Pane {
     const existing = this.panes.get(id);
     if (existing) return existing;
+    if (!this.host) throw new Error("terminals have no host element yet");
 
     const root = document.createElement("div");
-    root.className = "pane";
+    root.className = "term-pane";
     root.dataset.node = id;
     this.host.append(root);
 
     const term = new Terminal({
       cursorBlink: true,
       scrollback: 5000,
-      fontFamily: 'Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace',
+      fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace',
       fontSize: 14,
       allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(root);
-    const p: Pane = { id, root, term, fit, ws: null, size: { cols: 0, rows: 0 } };
+    const p: Pane = { id, root, term, fit, ws: null, size: { cols: 0, rows: 0 }, screen: false };
     this.panes.set(id, p);
 
     term.onData((d) => {
@@ -66,6 +93,11 @@ export class TermManager {
     });
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
+      // Chords the page keeps for itself (switching sessions, opening panels).
+      if (this.onKey?.(e)) {
+        e.preventDefault();
+        return false;
+      }
       const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
       if (ctrl && e.shiftKey && e.code === "KeyC") {
         const sel = term.getSelection();
@@ -82,15 +114,15 @@ export class TermManager {
       // (Meta+Enter), which Claude Code treats as a newline.
       if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
-        if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\x1b\r" }));
+        if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\\x1b\\r" }));
         return false;
       }
       // Plain Ctrl+V: let the browser deliver a paste event (text only, via bracketed paste).
       if (ctrl && !e.shiftKey && e.code === "KeyV") return false;
       return true;
     });
-    // OSC 52: programs in the node may ask to set the clipboard (Claude Code does this for its own
-    // mouse selection). Writes are honoured; clipboard *reads* ("?") are always refused.
+    // OSC 52: programs in the session may ask to set the clipboard (Claude Code does this for its
+    // own mouse selection). Writes are honoured; clipboard *reads* ("?") are always refused.
     term.parser.registerOscHandler(52, (data) => {
       const payload = data.slice(data.indexOf(";") + 1);
       if (payload === "?") return true;
@@ -109,31 +141,38 @@ export class TermManager {
     return p;
   }
 
-  /** Shows one node's pane and hides the others without touching them. */
+  /** Shows one session's pane and hides the others without touching them. */
   select(id: string | null, focus: boolean): void {
     this.active = id;
     for (const p of this.panes.values()) p.root.classList.toggle("active", p.id === id);
-    const p = id ? this.panes.get(id) : undefined;
+    if (!id) return;
+    this.refit(this.panes.get(id));
+    if (focus) this.focus();
+  }
+
+  private refit(p: Pane | undefined): void {
     if (!p) return;
     requestAnimationFrame(() => {
       p.size = { cols: 0, rows: 0 };
       this.sendSize(p);
-      if (focus && !this.collapsed) p.term.focus();
     });
   }
 
-  focus(): void {
-    const p = this.active ? this.panes.get(this.active) : undefined;
-    if (p && !this.collapsed) p.term.focus();
+  /** The size of a pane changed while it was hidden (the layout moved): measure again. */
+  refitActive(): void {
+    if (this.active) this.refit(this.panes.get(this.active));
   }
 
-  refit(): void {
-    const p = this.active ? this.panes.get(this.active) : undefined;
-    if (p) requestAnimationFrame(() => this.sendSize(p));
+  focus(): void {
+    if (this.active) this.panes.get(this.active)?.term.focus();
+  }
+
+  focusedId(): string | null {
+    return (document.activeElement?.closest(".term-pane") as HTMLElement | null)?.dataset.node ?? null;
   }
 
   private sendSize(p: Pane): void {
-    if (!p.root.classList.contains("active") || this.collapsed) return;
+    if (!p.root.classList.contains("active")) return;
     const dims = p.fit.proposeDimensions();
     if (!dims || !dims.cols || !dims.rows) return;
     if (dims.cols === p.size.cols && dims.rows === p.size.rows) return;
@@ -155,18 +194,20 @@ export class TermManager {
       const msg = JSON.parse(String(ev.data));
       if (msg.t === "snapshot") {
         p.term.reset();
+        // The workbench has no screen for a session that has not run in it; the page then
+        // says so in its own words instead.
+        this.setScreen(p, !!msg.d);
         if (msg.d) p.term.write(msg.d);
-        else if (msg.node && msg.node.status !== "running") {
-          const note = this.noteFor(msg.node as NodeInfo);
-          if (note) p.term.write(`${NOTE}[Banyan] ${note}\x1b[0m\r\n`);
-        }
       } else if (msg.t === "out") {
+        this.setScreen(p, true);
         p.term.write(msg.d);
       } else if (msg.t === "reset") {
-        // A new run started in this node: its screen replaces what the previous run left.
+        // A new run started in this session: its screen replaces what the previous run left.
         p.term.reset();
+        this.setScreen(p, false);
       } else if (msg.t === "exit") {
-        p.term.write(`\r\n${NOTE}[Banyan] 本次运行已结束，记录和工作目录保留。\x1b[0m\r\n`);
+        p.term.write(`\\r\\n${NOTE}[Banyan] 本次运行已结束，记录和工作目录保留。\\x1b[0m\\r\\n`);
+        this.notify();
       }
     };
     ws.onclose = () => {
@@ -176,10 +217,18 @@ export class TermManager {
     };
   }
 
-  /** Reopens sockets after the person logged in again in this same page. */
+  private setScreen(p: Pane, value: boolean): void {
+    if (p.screen === value) return;
+    p.screen = value;
+    this.notify();
+  }
+
+  /** Reopens sockets after the person entered again in this same page. */
   resume(): void {
     this.stopped = false;
-    for (const p of this.panes.values()) if (!p.ws) this.connect(p);
+    for (const p of this.panes.values()) {
+      if (!p.ws) this.connect(p);
+    }
   }
 
   text(id: string): string {
@@ -188,10 +237,10 @@ export class TermManager {
     const b = p.term.buffer.active;
     const lines: string[] = [];
     for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
-    return lines.join("\n");
+    return lines.join("\\n");
   }
 
-  /** Read-only access for an automated browser driver; it never writes to a node. */
+  /** Read-only access for an automated browser driver and for troubleshooting. */
   inspect() {
     return {
       active: () => this.active,
@@ -203,8 +252,11 @@ export class TermManager {
       selection: (id: string) => this.panes.get(id)?.term.getSelection() ?? "",
       mouseMode: (id: string) => this.panes.get(id)?.term.modes.mouseTrackingMode ?? "none",
       size: (id: string) => ({ cols: this.panes.get(id)?.term.cols ?? 0, rows: this.panes.get(id)?.term.rows ?? 0 }),
-      focusedNode: () => (document.activeElement?.closest(".pane") as HTMLElement | null)?.dataset.node ?? null,
+      focusedNode: () => this.focusedId(),
+      hasScreen: (id: string) => this.hasScreen(id),
       osc52: () => this.osc52Writes,
     };
   }
 }
+
+export const terminals = new Terminals();

@@ -69,7 +69,8 @@ build() {
   mkdir -p "$DATA" && chmod 700 "$DATA"
   echo "构建工作台…"
   if [ ! -d node_modules/node-pty ]; then npm ci --no-audit --no-fund >"$DATA/build.log" 2>&1; fi
-  if ! npm run build >"$DATA/build.log" 2>&1; then
+  if [ ! -d web/node_modules ]; then npm --prefix web ci --no-audit --no-fund >>"$DATA/build.log" 2>&1; fi
+  if ! npm run build >>"$DATA/build.log" 2>&1; then
     cat "$DATA/build.log"
     echo "构建失败，原来的运行没有改动。" >&2
     exit 1

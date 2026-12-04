@@ -1,0 +1,164 @@
+// The bar across the top: how to show and hide the panels, where the person is, what waits for
+// them, and the way out. It stays clear of anything that belongs to the content below.
+import { useState, type ReactNode } from "react";
+import { ChevronRight, Columns2, EllipsisVertical, Keyboard, LogOut, Maximize2, Minimize2, PanelLeft, PanelRight } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/IconButton";
+import type { Layout } from "@/state/layout";
+import { navigate } from "@/state/route";
+import type { View } from "@/app/useView";
+
+const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
+
+const SHORTCUTS: [string, string][] = [
+  [`${mod} K`, "切换会话"],
+  [`${mod} 1–9 或 Alt 1–9`, "切到第几个标签页"],
+  [`${mod} B`, "显示或隐藏边栏"],
+  [`${mod} I`, "显示或隐藏检查器"],
+  ["Shift Enter", "在 Claude Code 的输入框里换行"],
+  ["Ctrl Shift C / V", "复制 / 粘贴"],
+];
+
+export function Toolbar({
+  view,
+  layout,
+  setLayout,
+  children,
+  onSwitch,
+  onLogout,
+}: {
+  view: View;
+  layout: Layout;
+  setLayout: (patch: Partial<Layout>) => void;
+  /** What waits for the person; sits at the trailing end. */
+  children: ReactNode;
+  onSwitch: () => void;
+  onLogout: () => void;
+}) {
+  const { project, requirement } = view;
+  const [keys, setKeys] = useState(false);
+  const inRequirement = !!requirement;
+
+  return (
+    <header data-slot="toolbar" className="flex h-12 shrink-0 items-center gap-0.5 border-b border-window-border bg-window px-2 select-none">
+      <img src="/banyan-icon.png" alt="" className="ml-1.5 size-6 rounded-md" />
+
+      <IconButton
+        label={layout.sidebar ? "隐藏边栏" : "显示边栏"}
+        on={layout.sidebar}
+        data-action="toggle-sidebar"
+        className="ml-1.5"
+        onClick={() => setLayout({ sidebar: !layout.sidebar })}
+      >
+        <PanelLeft />
+      </IconButton>
+
+      <nav aria-label="当前位置" className="ml-1 flex min-w-0 items-center gap-0.5 text-[13px]">
+        {project ? (
+          <>
+            <button
+              type="button"
+              data-action="open-project"
+              className="max-w-48 truncate rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-foreground/5"
+              onClick={() => navigate({ projectId: project.id, requirementId: null, nodeId: null })}
+            >
+              {project.name}
+            </button>
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+            {requirement ? (
+              <span className="max-w-64 truncate px-1 py-0.5 text-secondary-foreground">{requirement.title}</span>
+            ) : (
+              <span className="px-1 py-0.5 text-muted-foreground">概览</span>
+            )}
+          </>
+        ) : (
+          <span className="px-1.5 py-0.5 font-medium">项目</span>
+        )}
+      </nav>
+
+      <div className="ml-auto flex items-center gap-0.5">
+        {children}
+        {inRequirement ? (
+          <>
+            <IconButton
+              label={layout.focus ? "退出专注模式" : "专注模式：只留终端"}
+              on={layout.focus}
+              data-action="toggle-focus"
+              className="ml-1"
+              onClick={() => setLayout({ focus: !layout.focus })}
+            >
+              {layout.focus ? <Minimize2 /> : <Maximize2 />}
+            </IconButton>
+            <IconButton
+              label={layout.sessions ? "隐藏会话列表" : "显示会话列表"}
+              on={layout.sessions && !layout.focus}
+              disabled={layout.focus}
+              data-action="toggle-sessions"
+              onClick={() => setLayout({ sessions: !layout.sessions })}
+            >
+              <Columns2 />
+            </IconButton>
+            <IconButton
+              label={layout.inspector ? "隐藏检查器" : "显示检查器"}
+              on={layout.inspector && !layout.focus}
+              disabled={layout.focus}
+              data-action="toggle-inspector"
+              onClick={() => setLayout({ inspector: !layout.inspector })}
+            >
+              <PanelRight />
+            </IconButton>
+          </>
+        ) : null}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton label="更多" data-action="more" className="ml-1">
+              <EllipsisVertical />
+            </IconButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={4} className="w-52">
+            {inRequirement ? (
+              <>
+                <DropdownMenuItem onSelect={onSwitch} data-action="switcher">
+                  切换会话…
+                  <span className="ml-auto pl-4 text-xs text-muted-foreground">{mod} K</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={() => setKeys(true)} data-action="shortcuts">
+              快捷键
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onLogout} data-action="logout">
+              <LogOut />
+              退出登录
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <Dialog open={keys} onOpenChange={setKeys}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[15px]">
+              <Keyboard className="size-4 text-muted-foreground" />
+              快捷键
+            </DialogTitle>
+            <DialogDescription className="text-[13px]">在终端里输入时同样有效。</DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-[13px]">
+            {SHORTCUTS.map(([key, what]) => (
+              <div key={key} className="contents">
+                <dt>
+                  <kbd className="kbd">{key}</kbd>
+                </dt>
+                <dd className="text-secondary-foreground">{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+    </header>
+  );
+}

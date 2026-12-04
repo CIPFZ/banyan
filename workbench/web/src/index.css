@@ -1,0 +1,325 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+  Colours and sizes follow a small set of ideas taken from Apple's Human Interface Guidelines,
+  adapted to a web page: one accent, used for the one main action and for what is selected;
+  neutrals for everything else; the system font; status never shown by colour alone.
+  (workbench/DESIGN.md lists the rules and where they come from.)
+*/
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  /* The chrome around the content: toolbar, sidebar, session list. */
+  --color-window: var(--window);
+  --color-window-foreground: var(--window-foreground);
+  --color-window-border: var(--window-border);
+  /* What a session is doing right now. */
+  --color-live: var(--live);
+  --color-unread: var(--unread);
+  --color-attention: var(--attention);
+  --color-off: var(--off);
+  --color-terminal: var(--terminal);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-foreground: #1d1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1f;
+  /* Banyan's green: the main action, links, what is selected. */
+  --primary: #1e6b4b;
+  --primary-foreground: #ffffff;
+  --secondary: #f0f0f3;
+  --secondary-foreground: #3a3a3c;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --accent: #e8f1ec;
+  --accent-foreground: #174d35;
+  --destructive: #d70015;
+  --border: #e2e2e7;
+  --input: #cfcfd4;
+  --ring: #1e6b4b;
+  --chart-1: #34c759;
+  --chart-2: #0a84ff;
+  --chart-3: #ff9500;
+  --chart-4: #8e8e93;
+  --chart-5: #1e6b4b;
+  --radius: 0.5rem;
+  --sidebar: #f3f3f5;
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #1e6b4b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e4efe8;
+  --sidebar-accent-foreground: #174d35;
+  --sidebar-border: #d9d9de;
+  --sidebar-ring: #1e6b4b;
+  --window: #f3f3f5;
+  --window-foreground: #1d1d1f;
+  --window-border: #d9d9de;
+  --live: #34c759;
+  --unread: #0a84ff;
+  --attention: #ff9500;
+  --off: #a1a1aa;
+  --terminal: #1b1d1c;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow: hidden;
+  }
+  button,
+  [role="tab"],
+  [role="treeitem"],
+  [role="option"] {
+    cursor: default;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c8c8cd;
+    border: 3px solid transparent;
+    border-radius: 6px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #a8a8ae;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  kbd {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+}
+
+@layer components {
+  /* The terminals live outside React. One element per viewed session, only the shown one displayed. */
+  .term-host {
+    position: absolute;
+    inset: 0;
+  }
+  .term-pane {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: 6px 2px 0 8px;
+  }
+  .term-pane.active {
+    display: block;
+  }
+}
+
+/* Rows of the sidebar and the session list. */
+@layer components {
+  .row {
+    @apply flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground/90 transition-colors outline-none select-none;
+  }
+  .row:hover {
+    @apply bg-foreground/[0.05];
+  }
+  .row[data-selected="true"],
+  .row[data-selected="true"]:hover {
+    @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground;
+  }
+  .row:focus-visible {
+    @apply ring-2 ring-ring/40;
+  }
+  .row:disabled {
+    @apply pointer-events-none opacity-50;
+  }
+  .section-title {
+    @apply px-2 pt-4 pb-1 text-[11px] font-medium text-muted-foreground select-none;
+  }
+  /* A session's status: a mark that differs in shape as well as colour, and a label. */
+  .status-mark {
+    @apply size-2 shrink-0 rounded-full;
+  }
+  .status-mark.working {
+    border: 2px solid var(--live);
+    border-right-color: transparent;
+    animation: status-spin 0.8s linear infinite;
+  }
+  .status-mark.idle {
+    border: 2px solid color-mix(in srgb, var(--live) 60%, transparent);
+  }
+  .status-mark.unread {
+    background: var(--unread);
+  }
+  .status-mark.attention {
+    background: var(--attention);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--attention) 24%, transparent);
+  }
+  .status-mark.off {
+    border: 2px solid var(--off);
+  }
+  @keyframes status-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .status-label {
+    @apply text-[11px] font-medium whitespace-nowrap;
+  }
+  .status-label.working {
+    color: #187a3f;
+  }
+  .status-label.idle,
+  .status-label.off {
+    color: var(--muted-foreground);
+  }
+  .status-label.unread {
+    color: #0b5cdb;
+  }
+  .status-label.attention {
+    color: #9a4d00;
+  }
+  /* Only what waits for the person gets a tinted chip; other states stay plain. */
+  .status-chip {
+    @apply inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium whitespace-nowrap;
+  }
+  .status-chip.attention {
+    background: #fff1e0;
+    color: #9a4d00;
+    box-shadow: inset 0 0 0 1px #ffd6a1;
+  }
+  .status-chip.unread {
+    background: #e8f1fe;
+    color: #0b5cdb;
+  }
+  .status-chip.off {
+    background: var(--muted);
+    color: var(--muted-foreground);
+  }
+  .status-chip.idle {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+  /* A session in the list: two lines, roomy enough to read at a glance. */
+  .srow {
+    @apply relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none select-none;
+  }
+  .srow:hover {
+    @apply bg-foreground/5;
+  }
+  .srow[data-selected="true"],
+  .srow[data-selected="true"]:hover {
+    @apply bg-sidebar-accent;
+  }
+  .srow:focus-visible {
+    @apply ring-2 ring-ring/40;
+  }
+  /* A tab above the terminal. The selected one takes the terminal's colour and joins it. */
+  .tab {
+    @apply relative flex h-8 min-w-24 max-w-60 flex-1 shrink cursor-default items-center gap-1.5 rounded-md px-2.5 text-[12px] text-window-foreground/85 transition-colors outline-none select-none;
+  }
+  .tab:hover {
+    @apply bg-foreground/[0.06] text-foreground;
+  }
+  .tab[data-selected="true"],
+  .tab[data-selected="true"]:hover {
+    background: var(--terminal);
+    color: #f4f6f4;
+  }
+  .tab:focus-visible {
+    @apply ring-2 ring-ring/50;
+  }
+  .tab .tab-close {
+    @apply hidden size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors;
+  }
+  .tab:hover .tab-close,
+  .tab[data-selected="true"] .tab-close {
+    @apply flex;
+  }
+  .tab .tab-close:hover {
+    @apply bg-foreground/10 text-foreground;
+  }
+  .tab[data-selected="true"] .tab-close {
+    color: #9aa59f;
+  }
+  .tab[data-selected="true"] .tab-close:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+  }
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 text-[11px] text-muted-foreground;
+  }
+  .tree-line {
+    @apply absolute w-px bg-border;
+  }
+  .fact-label {
+    @apply text-[12px] text-muted-foreground;
+  }
+  .fact-value {
+    @apply flex min-w-0 items-center gap-1 text-[12px];
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

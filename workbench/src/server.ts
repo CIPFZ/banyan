@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Duplex } from "node:stream";
@@ -33,14 +33,32 @@ import {
 } from "./git.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+/** The page, built by Vite into `dist/public`. Its script and style files carry a hash in their
+ *  names, so the server looks them up by extension instead of by name. */
 const publicDir = join(here, "..", "public");
-const STATIC: Record<string, [string, string]> = {
-  "/": ["index.html", "text/html; charset=utf-8"],
-  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/style.css": ["style.css", "text/css; charset=utf-8"],
-  "/xterm.css": ["xterm.css", "text/css; charset=utf-8"],
-  "/banyan-icon.png": ["banyan-icon.png", "image/png"],
+const PAGE_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
 };
+
+/** The file of the page that a request path names, or null: only these types, only below the page's directory. */
+function pageFile(path: string): { file: string; type: string } | null {
+  const relative = path === "/" ? "index.html" : path.slice(1);
+  const parts = relative.split("/");
+  if (!relative || parts.some((part) => !part || part === "." || part === ".." || !/^[A-Za-z0-9_.-]+$/.test(part))) return null;
+  const type = PAGE_TYPES[extname(relative)];
+  if (!type) return null;
+  const file = join(publicDir, relative);
+  if (!existsSync(file) || !statSync(file).isFile()) return null;
+  return { file, type };
+}
 const STOP_METHODS: StopMethod[] = ["esc", "ctrl-c", "sigint", "sigterm", "sigkill", "terminate"];
 const SUMMARY_INTERVAL_MS = 8000;
 
@@ -436,11 +454,11 @@ export async function startServer(cfg: Config): Promise<Running> {
     const hostBad = auth.checkHost(req);
     if (hostBad) return reject(res, hostBad, req);
 
-    if (req.method === "GET" && STATIC[path]) {
+    const page = req.method === "GET" ? pageFile(path) : null;
+    if (page) {
       const originBad = auth.checkOrigin(req, false);
       if (originBad) return reject(res, originBad, req);
-      const [file, type] = STATIC[path]!;
-      return reply(req, res, 200, { "content-type": type, ...securityHeaders }, readFileSync(join(publicDir, file)));
+      return reply(req, res, 200, { "content-type": page.type, ...securityHeaders }, readFileSync(page.file));
     }
     if (!path.startsWith("/api/")) return reject(res, { status: 404, reason: "not found" }, req);
 
@@ -766,6 +784,7 @@ export async function startServer(cfg: Config): Promise<Running> {
   log(`listening on ${cfg.host}:${cfg.port} (holder=${cfg.holder}); the page is at ${openAt}`);
   log(`node program=${cfg.claudeCommand} data=${cfg.dataDir} nodes=${nodes.size}`);
   log(`code ${codeVersion()} · node ${process.version}`);
+  if (!pageFile("/")) log("warning: the page is not built; run `npm run build` in workbench and start again");
 
   return {
     cfg,
