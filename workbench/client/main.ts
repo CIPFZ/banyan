@@ -759,14 +759,36 @@ function showLoginNeeded(): void {
   term.stopped = true;
   control?.close();
   control = null;
+  $("stage").classList.add("plain");
   const head = $("stage-head");
   clear(head);
   signatures.head = "login";
+  // The link names this machine's address. When the page is reached another way (a forwarded
+  // port with another number, another host name), pasting it here takes only its token.
+  const link = h("input", { name: "login", autocomplete: "off", spellcheck: false, placeholder: "把 login-url 里的整条链接粘贴到这里", "aria-label": "登录链接" });
+  const error = h("div", { class: "form-error", role: "alert" });
+  const form = h("form", { class: "login-form" }, link, h("button", { type: "submit", class: "primary" }, "登录"), error);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const m = /login=([A-Za-z0-9_-]+)/.exec(link.value);
+    if (!m) {
+      error.textContent = "粘贴的内容里没有登录令牌。请复制 login-url 文件里的整行。";
+      return;
+    }
+    error.textContent = "";
+    if (!(await exchange(m[1]!))) {
+      error.textContent = "这个链接无效或已经被用过。请重新取一次（链接用一次即换新）。";
+      return;
+    }
+    await entered();
+  });
   head.append(
     h("div", { class: "overview" },
       h("h1", {}, "需要登录"),
-      h("p", {}, "在启动 Banyan 的终端查看一次性登录链接：", h("code", {}, "cat ~/.banyan/login-url"), "（默认数据目录 ~/.banyan），用浏览器打开其中的链接。"),
-      h("p", { class: "muted" }, "也可以把新链接直接粘贴到本页地址栏，页面会就地重新登录。Banyan 服务重启后需要重新登录。"),
+      h("p", {}, "在启动 Banyan 的终端取一次性登录链接，把它粘贴到下面。"),
+      h("p", {}, h("code", {}, "sh workbench/scripts/banyan.sh login-url"), "　或　", h("code", {}, "cat ~/.banyan/login-url")),
+      form,
+      h("p", { class: "muted" }, "链接用一次即换新。也可以直接在地址栏打开它，或把新链接粘贴到本页地址栏。Banyan 服务重启后需要重新登录。"),
     ),
   );
   patch($("notices"), "notices", "", () => buildNotices(noticeItems()));
@@ -778,12 +800,23 @@ async function exchange(token: string): Promise<boolean> {
     const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
     if (!res.ok) return false;
     localStorage.setItem("banyan.session", (await res.json()).session);
+    // A link opened in the address bar replaces the place in the address bar; logging in again
+    // on a page that already shows one keeps it.
+    const keep = location.hash && !/login=/.test(location.hash) ? location.hash : null;
     const saved = localStorage.getItem(ROUTE_KEY);
-    history.replaceState(null, "", saved && saved !== location.hash ? saved : "#/");
+    history.replaceState(null, "", keep ?? saved ?? "#/");
     return true;
   } catch {
     return false;
   }
+}
+
+/** After a login in this page: it keeps its panes, only the sockets are reopened. */
+async function entered(): Promise<void> {
+  loggedOut = false;
+  route = parseHash(location.hash);
+  term.resume();
+  connectControl();
 }
 
 function connectControl(attempt = 0): void {
@@ -822,11 +855,7 @@ async function onHashChange(first: boolean): Promise<void> {
       history.replaceState(null, "", hashOf(HOME));
       toast("登录链接无效或已被使用，请打开 login-url 文件里最新的链接");
     }
-    // The page keeps its panes: only the sockets are reopened.
-    loggedOut = false;
-    route = parseHash(location.hash);
-    term.resume();
-    connectControl();
+    await entered();
     return;
   }
   if (!session()) return showLoginNeeded();

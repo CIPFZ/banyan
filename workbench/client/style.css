@@ -112,6 +112,9 @@ aside#tree { width: 304px; flex: none; padding: 12px; background: #fbfcfa; borde
 .overview { max-width: 860px; padding: 18px 4px 40px; }
 .overview > p { margin: 6px 0 0; }
 .ov-actions { display: flex; gap: 8px; margin: 14px 0 4px; }
+.login-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+.login-form input { flex: 1; min-width: 260px; font-family: Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace; }
+.login-form .form-error { flex-basis: 100%; }
 .list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .list-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
