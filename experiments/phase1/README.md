@@ -26,12 +26,18 @@ cd workbench && npm run build
 node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --listen 127.0.0.1 &
 cd ..
 
-# 3. 真实仓库的候选克隆（步骤 s 在它的 worktree 里修改并测试工作台自身）
+# 3. 给这个验证实例设进入口令（它只监听本机；下面用的是示例口令，换成自己的也可以）
+printf 'verify-only-7690\nverify-only-7690\n' | sh workbench/scripts/banyan.sh passwd   # 需 BANYAN_DATA=~/.banyan-verify
+export BANYAN_PASSPHRASE=verify-only-7690
+
+# 4. 真实仓库的候选克隆（步骤 s 在它的 worktree 里修改并测试工作台自身）
 sh experiments/phase1/make-candidate.sh
 
-# 4. 整段场景：按 a～m、z、s、o 的顺序，用真实 Claude Code 做完第一阶段的验收路径
+# 5. 整段场景：按 a～m、z、s、o 的顺序，用真实 Claude Code 做完第一阶段的验收路径
 BANYAN_DATA=~/.banyan-verify node experiments/phase1/acceptance.mjs
 ```
+
+驱动脚本用 `BANYAN_PASSPHRASE` 里的口令进入页面，和人在页面上输入一样。
 
 场景从空的数据目录开始，依次创建项目、仓库、需求、功能，让每个会话做一件小事，并把页面状态、git 输出和屏幕文本写进 `evidence/`。它会在步骤 l 里强行终止并重启这个工作台实例（只对由它管理的端口 7690 有效）。
 
@@ -58,6 +64,6 @@ BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=c,y,s,o
 - 输入都是真实的键盘事件、输入法合成和点击，和人在页面上的操作走同一条路。
 - `default` 权限模式下，Claude Code 的工具授权框由脚本在节点终端里回应（选择“是”，或“本次会话不再询问”）；需要先观察提示的步骤（g、h、i）不自动回应。
 - 不注入终端输出，不伪造回复。节点状态由页面自己的只读接口读出（`window.__banyan`），它不能写任何东西。
-- 登录链接里的一次性令牌不进日志：驱动脚本输出路由时会把 `login=` 后面的内容遮掉。
+- 进入口令只从环境变量 `BANYAN_PASSPHRASE` 读取，不写进记录、截图和终端文本。
 
 AT-36 一步需要一个候选克隆：`banyan-candidate` 是真实仓库的本地克隆，候选代码提交在它的 `candidate/phase1` 分支上，由 `make-candidate.sh` 建立。功能 worktree 从仓库当前提交建立，所以未提交的代码不会出现在 worktree 里——这是第一次自用尝试失败的原因，见核对记录。

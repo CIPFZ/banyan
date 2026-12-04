@@ -716,11 +716,12 @@ const flows = {
     // The workbench service restarts: sessions end with it; records and worktrees do not.
     await stopServer();
     await startServer();
-    await page.waitForFunction(() => document.body.innerText.includes("需要登录") || document.querySelector("#conn")?.textContent?.includes("断开"), null, { timeout: 20_000 }).catch(() => undefined);
-    await save("17a-login-needed-after-restart");
-    await page.goto(readFileSync(`${DATA}/login-url`, "utf8").trim()); // only the fragment changes: the page logs in again in place
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常") && window.__banyan.state()?.nodes.length > 0, null, { timeout: 20_000 });
+    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("断开"), null, { timeout: 20_000 }).catch(() => undefined);
+    await save("17a-while-the-server-is-down");
+    // Nothing is typed: the session the page holds outlives the restart, so it reconnects by itself.
+    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常") && window.__banyan.state()?.nodes.length > 0, null, { timeout: 60_000 });
     await sleep(1500);
+    const reenteredWithoutPassphrase = (await state()).active !== null;
     const s = await state();
     assert(s.nodes.every((n) => ["exited", "none"].includes(n.status)), `重启后有会话被显示为运行中：${s.nodes.map((n) => `${n.name}:${n.status}`).join(", ")}`);
     const exited = s.nodes.filter((n) => n.exit);
@@ -748,6 +749,7 @@ const flows = {
     assert(!/README/.test(replyBlock(text)), "导出功能看到了别的功能的改动");
     return {
       url: s.url,
+      reenteredWithoutPassphrase,
       nodesAfterRestart: s.nodes.map((n) => ({ name: n.name, status: n.status, ...n.exit })),
       headOfFirstNode: head,
       paneWhenReopened: tails(paneBefore, 2),

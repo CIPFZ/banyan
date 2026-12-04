@@ -1,7 +1,7 @@
 // Browser side of the Banyan workbench: projects, repositories, requirements, their Claude Code
 // nodes, and the terminals. The page only shows state the workbench pushes; every action is an
 // authenticated API call, and keyboard input goes to one node's terminal and nowhere else.
-import { api, request, onAuthLost, session, type Feature, type NodeInfo, type Project, type Repo, type Requirement, type State, type TimelineEntry } from "./api.ts";
+import { api, request, onAuthLost, session, SESSION_KEY, type Feature, type NodeInfo, type Project, type Repo, type Requirement, type State, type TimelineEntry } from "./api.ts";
 import { h, clear, button, field } from "./dom.ts";
 import { TermManager } from "./term.ts";
 import { attentionText, chip, describe, endText, shortPath, shortTime, unconfirmedText } from "./status.ts";
@@ -753,68 +753,87 @@ function toggleCollapse(): void {
   if (!term.collapsed) term.focus();
 }
 
-function showLoginNeeded(): void {
+/**
+ * Shows the entry form. Without a session this page can do nothing: its sockets are closed and
+ * the panes stay as they are, for when the person has entered again.
+ */
+function showLoginNeeded(reason = ""): void {
   loggedOut = true;
   connected = false;
   term.stopped = true;
   control?.close();
   control = null;
+  $("logout").hidden = true;
   $("stage").classList.add("plain");
   const head = $("stage-head");
   clear(head);
   signatures.head = "login";
-  // The link names this machine's address. When the page is reached another way (a forwarded
-  // port with another number, another host name), pasting it here takes only its token.
-  const link = h("input", { name: "login", autocomplete: "off", spellcheck: false, placeholder: "把 login-url 里的整条链接粘贴到这里", "aria-label": "登录链接" });
-  const error = h("div", { class: "form-error", role: "alert" });
-  const form = h("form", { class: "login-form" }, link, h("button", { type: "submit", class: "primary" }, "登录"), error);
+  const passphrase = h("input", { type: "password", name: "passphrase", autocomplete: "current-password", placeholder: "进入口令", "aria-label": "进入口令" });
+  const error = h("div", { class: "form-error", role: "alert" }, reason);
+  const how = h("p", { class: "muted" }, "正在确认是否已设置进入口令…");
+  const form = h("form", { class: "login-form" }, passphrase, h("button", { type: "submit", class: "primary" }, "进入"), error);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const m = /login=([A-Za-z0-9_-]+)/.exec(link.value);
-    if (!m) {
-      error.textContent = "粘贴的内容里没有登录令牌。请复制 login-url 文件里的整行。";
-      return;
-    }
     error.textContent = "";
-    if (!(await exchange(m[1]!))) {
-      error.textContent = "这个链接无效或已经被用过。请重新取一次（链接用一次即换新）。";
-      return;
+    try {
+      const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passphrase: passphrase.value }) });
+      const data = (await res.json().catch(() => ({}))) as { session?: string; error?: string };
+      if (!res.ok || !data.session) throw new Error(data.error ?? (res.status === 429 ? "尝试次数过多，请稍后再试" : "进不去"));
+      localStorage.setItem(SESSION_KEY, data.session);
+      passphrase.value = "";
+      await entered();
+    } catch (e2) {
+      error.textContent = (e2 as Error).message;
+      passphrase.select();
     }
-    await entered();
   });
   head.append(
     h("div", { class: "overview" },
-      h("h1", {}, "需要登录"),
-      h("p", {}, "在启动 Banyan 的终端取一次性登录链接，把它粘贴到下面。"),
-      h("p", {}, h("code", {}, "sh workbench/scripts/banyan.sh login-url"), "　或　", h("code", {}, "cat ~/.banyan/login-url")),
+      h("h1", {}, "Banyan"),
+      h("p", {}, "输入进入口令。"),
       form,
-      h("p", { class: "muted" }, "链接用一次即换新。也可以直接在地址栏打开它，或把新链接粘贴到本页地址栏。Banyan 服务重启后需要重新登录。"),
+      how,
     ),
   );
+  // What there is to do depends on whether the owner has set a passphrase yet.
+  const setHere = h("code", {}, "sh workbench/scripts/banyan.sh passwd");
+  void fetch("/api/auth-status")
+    .then((r) => r.json() as Promise<{ configured?: boolean }>)
+    .then((status) => {
+      if (status.configured) {
+        how.textContent = "忘了口令或想换一个，在运行 Banyan 的终端里重新设置（已进入的浏览器都要重新输入）：";
+        how.append(setHere);
+      } else {
+        how.textContent = "还没有设置进入口令。在能运行 Banyan 的终端里执行下面这条命令，按提示输入（只需一次）：";
+        how.append(setHere);
+      }
+    })
+    .catch(() => (how.textContent = "无法连接 Banyan 服务。"));
   patch($("notices"), "notices", "", () => buildNotices(noticeItems()));
   term.select(null, false);
+  passphrase.focus();
 }
 
-async function exchange(token: string): Promise<boolean> {
+async function logout(): Promise<void> {
   try {
-    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
-    if (!res.ok) return false;
-    localStorage.setItem("banyan.session", (await res.json()).session);
-    // A link opened in the address bar replaces the place in the address bar; logging in again
-    // on a page that already shows one keeps it.
-    const keep = location.hash && !/login=/.test(location.hash) ? location.hash : null;
-    const saved = localStorage.getItem(ROUTE_KEY);
-    history.replaceState(null, "", keep ?? saved ?? "#/");
-    return true;
+    await api("/api/logout", {});
   } catch {
-    return false;
+    /* the session may already be gone */
   }
+  localStorage.removeItem(SESSION_KEY);
+  showLoginNeeded("已退出。");
 }
 
-/** After a login in this page: it keeps its panes, only the sockets are reopened. */
+/** After entering in this page: it keeps its panes, only the sockets are reopened. */
 async function entered(): Promise<void> {
   loggedOut = false;
+  // A page opened without a place in the address bar returns to where the person last was.
+  if (!location.hash || location.hash === "#") {
+    const saved = localStorage.getItem(ROUTE_KEY);
+    if (saved) history.replaceState(null, "", saved);
+  }
   route = parseHash(location.hash);
+  $("logout").hidden = false;
   term.resume();
   connectControl();
 }
@@ -848,16 +867,6 @@ function connectControl(attempt = 0): void {
 }
 
 async function onHashChange(first: boolean): Promise<void> {
-  const m = /[#&]login=([A-Za-z0-9_-]+)/.exec(location.hash);
-  if (m) {
-    const ok = await exchange(m[1]!);
-    if (!ok) {
-      history.replaceState(null, "", hashOf(HOME));
-      toast("登录链接无效或已被使用，请打开 login-url 文件里最新的链接");
-    }
-    await entered();
-    return;
-  }
   if (!session()) return showLoginNeeded();
   if (first) {
     // Without a place in the address bar, return to where the person last was.
@@ -868,6 +877,7 @@ async function onHashChange(first: boolean): Promise<void> {
         history.replaceState(null, "", hashOf(saved));
       }
     }
+    $("logout").hidden = false;
     connectControl();
   }
   route = parseHash(location.hash);
@@ -877,6 +887,7 @@ async function onHashChange(first: boolean): Promise<void> {
 async function main(): Promise<void> {
   onAuthLost(() => showLoginNeeded());
   $("toggle-collapse").addEventListener("click", toggleCollapse);
+  $("logout").addEventListener("click", () => void logout());
   $("events").addEventListener("toggle", watchEvents);
   $("events-refresh")?.addEventListener("click", () => void loadEvents());
   window.addEventListener("hashchange", () => void onHashChange(false));

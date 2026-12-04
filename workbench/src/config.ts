@@ -97,7 +97,10 @@ export function paths(cfg: Config) {
   const d = cfg.dataDir;
   return {
     state: join(d, "state.json"),
-    loginFile: join(d, "login-url"),
+    /** The hash of the entry passphrase; absent until the owner sets one. */
+    passphrase: join(d, "passphrase"),
+    /** Hashes of the browser sessions, so that entering is not needed again after a restart. */
+    sessions: join(d, "sessions.json"),
     lock: join(d, "server.pid"),
     nodes: join(d, "nodes"),
     projects: join(d, "projects"),

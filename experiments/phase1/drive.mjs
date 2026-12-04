@@ -1,16 +1,19 @@
 // Browser driver for the Banyan phase-1 acceptance run. It connects to an already running Chromium
 // (remote debugging) so that the page, its terminals and typed drafts persist between steps.
 //
-//   BANYAN_DATA=<workbench data dir> node experiments/phase1/drive.mjs <step> [args...]
+//   BANYAN_DATA=<workbench data dir> BANYAN_PASSPHRASE=<entry passphrase> \
+//     node experiments/phase1/drive.mjs <step> [args...]
 //
 // Steps only observe and send real input, the way a person would use the page. They never inject
 // terminal output or fake a reply. Import `connect`, `observe` and the `steps` when writing a
 // scenario that should run without a person between the steps.
 import { chromium } from "../../workbench/node_modules/playwright-core/index.mjs";
-import { readFileSync } from "node:fs";
 
 const CDP = process.env.BANYAN_CDP ?? "http://127.0.0.1:9222";
-const DATA = process.env.BANYAN_DATA ?? `${process.env.HOME}/.banyan-verify`;
+const PORT = process.env.BANYAN_PORT ?? "7690";
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+/** The entry passphrase of the verification instance, from BANYAN_PASSPHRASE in the environment. */
+const PASSPHRASE = process.env.BANYAN_PASSPHRASE ?? "";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
@@ -21,7 +24,7 @@ export const consoleLog = [];
 export async function connect() {
   const browser = await chromium.connectOverCDP(CDP);
   const context = browser.contexts()[0] ?? (await browser.newContext());
-  const origin = new URL(readFileSync(`${DATA}/login-url`, "utf8").trim()).origin;
+  const origin = ORIGIN;
   let page = context.pages().find((p) => p.url().startsWith(origin));
   if (!page) {
     page = await context.newPage();
@@ -81,11 +84,23 @@ export async function observe(page) {
 }
 
 export const steps = {
+  /** Opens the verification instance and enters it with its passphrase, as a person would. */
   async login({ page, origin }) {
-    const url = readFileSync(`${DATA}/login-url`, "utf8").trim();
-    await page.goto("about:blank");
-    await page.goto(url);
-    await sleep(1500);
+    if (!PASSPHRASE) throw new Error("BANYAN_PASSPHRASE is not set: the entry passphrase of the verification instance");
+    await page.goto("about:blank"); // a hash-only change would not reload the app
+    await page.goto(`${origin}/`);
+    await page.waitForFunction(
+      () => document.querySelector(".login-form input") || document.querySelector("#conn")?.textContent?.includes("连接正常"),
+      null,
+      { timeout: 15000 },
+    );
+    // A page that still holds a session enters by itself; sessions outlive a restart.
+    if (await page.$(".login-form input")) {
+      await page.fill(".login-form input", PASSPHRASE);
+      await page.click(".login-form button");
+    }
+    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常") && window.__banyan?.state?.(), null, { timeout: 15000 });
+    await sleep(800);
     return observe(page);
   },
   async goto({ page }, hash) {

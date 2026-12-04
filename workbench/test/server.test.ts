@@ -13,6 +13,7 @@ import WebSocket from "ws";
 import { startServer, type Running } from "../src/server.js";
 import { loadConfig } from "../src/config.js";
 import { procStart } from "../src/nodes.js";
+import { PASSPHRASE_MIN, checkPassphrase, setPassphrase } from "../src/passphrase.js";
 import type { Run } from "../src/store.js";
 
 let srv: Running;
@@ -35,9 +36,34 @@ const commit = (cwd: string, msg: string) => {
 const realpath = (p: string) => execFileSync("realpath", [p], { encoding: "utf8" }).trim();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function loginToken(): string {
-  return readFileSync(join(srv.cfg.dataDir, "login-url"), "utf8").trim().split("#login=")[1]!;
+const PASSPHRASE = "correct horse battery staple";
+const passphraseFile = () => join(srv.cfg.dataDir, "passphrase");
+const sessionsFile = () => join(srv.cfg.dataDir, "sessions.json");
+const authStatus = async () => ((await call("GET", "/api/auth-status")).body as { configured: boolean }).configured;
+
+/** Waits until the server has taken notice of the passphrase file. */
+async function waitConfigured(): Promise<void> {
+  for (let i = 0; i < 100 && !(await authStatus()); i++) await sleep(50);
 }
+
+test("a passphrase is stored as a scrypt hash, checked in constant time, and never too short", async () => {
+  const file = join(dir, "hash", "passphrase");
+  await setPassphrase(file, PASSPHRASE);
+  const stored = readFileSync(file, "utf8");
+  assert.match(stored, /^scrypt\$16384\$8\$1\$[0-9a-f]{32}\$[0-9a-f]{128}\n$/);
+  assert.ok(!stored.includes(PASSPHRASE));
+  assert.equal(await checkPassphrase(stored, PASSPHRASE), true);
+  assert.equal(await checkPassphrase(stored, `${PASSPHRASE} `), false, "an exact match is needed");
+  assert.equal(await checkPassphrase(stored, ""), false);
+  assert.equal(await checkPassphrase("scrypt$999999999$8$1$00$00", PASSPHRASE), false, "parameters that would take seconds are not honoured");
+  assert.equal(await checkPassphrase("not a hash", PASSPHRASE), false);
+  await assert.rejects(setPassphrase(file, "short"), /至少 8 个字符/);
+  assert.equal(PASSPHRASE_MIN, 8);
+  assert.equal(readFileSync(file, "utf8"), stored, "a refused passphrase does not replace the stored one");
+  const again = join(dir, "hash-again", "passphrase");
+  await setPassphrase(again, PASSPHRASE);
+  assert.notEqual(readFileSync(again, "utf8"), stored, "every setting has its own salt");
+});
 
 function call(method: string, path: string, headers: Record<string, string> = {}, body?: unknown) {
   return new Promise<{ status: number; body: any }>((resolve, reject) => {
@@ -223,26 +249,6 @@ function reach(host: string, port: number, path: string, headers: Record<string,
   });
 }
 
-test("by default the page is reached as this machine's own address, and by nothing else", async () => {
-  assert.equal(srv.address.address, "0.0.0.0");
-  const external = externalAddress();
-  if (external) {
-    // The same port reached through this machine's address, naming it in Host.
-    assert.equal(statusOf(await reach(external, srv.address.port, "/")), 200, `the page must be served on ${external}`);
-    assert.equal(statusOf(await reach(external, srv.address.port, "/api/state")), 401, "reached by address, the API still needs a session");
-    const foreign = statusOf(await reach(external, srv.address.port, "/", { host: `evil.example:${srv.address.port}` }));
-    assert.equal(foreign, 421, "another name in Host is refused, whichever address carried it");
-    // Logging in from the page served at that address.
-    const token = loginToken();
-    const origin = `http://${external}:${srv.address.port}`;
-    const login = await reach(external, srv.address.port, "/api/login", { origin, "content-type": "application/json" }, "POST", JSON.stringify({ token }));
-    assert.equal(statusOf(login), 200);
-    session = login === "refused" ? session : login.body.session;
-    assert.equal((await call("GET", "/api/state", auth())).status, 200);
-  }
-  assert.equal(srv.cfg.host, "0.0.0.0");
-});
-
 test("--listen 127.0.0.1 keeps the workbench to this machine", async () => {
   const external = externalAddress();
   const port = srv.address.port + 3;
@@ -256,16 +262,72 @@ test("--listen 127.0.0.1 keeps the workbench to this machine", async () => {
   }
 });
 
-test("login requires Origin, rejects bad tokens and is single-use", async () => {
-  const token = loginToken();
-  assert.equal((await call("POST", "/api/login", {}, { token })).status, 403);
-  assert.equal((await call("POST", "/api/login", { origin: "http://evil.example" }, { token })).status, 403);
-  assert.equal((await call("POST", "/api/login", { origin }, { token: "nope" })).status, 401);
-  const ok = await call("POST", "/api/login", { origin }, { token });
-  assert.equal(ok.status, 200);
+test("before the owner sets an entry passphrase, nobody can enter", async () => {
+  assert.deepEqual((await call("GET", "/api/auth-status")).body, { configured: false });
+  assert.equal((await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE })).status, 403, "no passphrase has been set, so none can match");
+  assert.equal((await call("POST", "/api/login", { origin }, { passphrase: "" })).status, 403);
+  assert.equal((await call("GET", "/api/state", { authorization: "Bearer forged" })).status, 401);
+  assert.equal(existsSync(sessionsFile()), false);
+});
+
+test("entering requires Origin and the passphrase; it is not spent by use; only hashes are written down", async () => {
+  await setPassphrase(passphraseFile(), PASSPHRASE);
+  await waitConfigured();
+  assert.equal((await call("POST", "/api/login", { origin: "http://evil.example" }, { passphrase: PASSPHRASE })).status, 403);
+  assert.equal((await call("POST", "/api/login", { origin }, { passphrase: "not the passphrase" })).status, 401);
+  assert.equal((await call("POST", "/api/login", { origin }, { token: PASSPHRASE })).status, 401, "a field of another name is not a passphrase");
+  const first = await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE });
+  assert.equal(first.status, 200);
+  session = first.body.session;
+  const second = await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE });
+  assert.equal(second.status, 200, "another browser enters with the same passphrase");
+  assert.notEqual(second.body.session, session);
+  assert.equal((await call("GET", "/api/state", { origin, authorization: `Bearer ${second.body.session}` })).status, 200);
+  await sleep(2300);
+  const written = readFileSync(sessionsFile(), "utf8");
+  assert.ok(!written.includes(session) && !written.includes(second.body.session), "the sessions file holds hashes, not tokens");
+  assert.equal(JSON.parse(written).format, "banyan-sessions/1");
+  assert.ok(!readFileSync(passphraseFile(), "utf8").includes(PASSPHRASE), "the passphrase file holds a hash, not the passphrase");
+  assert.equal((await call("POST", "/api/logout", { origin, authorization: `Bearer ${second.body.session}` })).status, 200);
+  assert.equal((await call("GET", "/api/state", { origin, authorization: `Bearer ${second.body.session}` })).status, 401, "leaving ends that session");
+  assert.equal((await call("GET", "/api/state", auth())).status, 200, "and only that one");
+});
+
+test("an address that keeps guessing the passphrase is made to wait", async () => {
+  const wrong = () => call("POST", "/api/login", { origin }, { passphrase: "not the passphrase" });
+  for (let i = 0; i < 6; i++) assert.equal((await wrong()).status, 401, `attempt ${i + 1}`);
+  const blocked = await wrong();
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.body.retryAfterSeconds >= 1, "the reply says how long to wait");
+  assert.equal((await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE })).status, 429, "even the right passphrase waits while the address is blocked");
+  await sleep(1300);
+  const ok = await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE });
+  assert.equal(ok.status, 200, "after the wait the right passphrase enters");
   session = ok.body.session;
-  assert.equal((await call("POST", "/api/login", { origin }, { token })).status, 401, "token reused");
-  assert.notEqual(loginToken(), token, "a fresh login link is issued");
+  // Entering resets the count: five failures are tolerated again before waiting starts.
+  for (let i = 0; i < 5; i++) assert.equal((await wrong()).status, 401);
+  const again = await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE });
+  assert.equal(again.status, 200);
+  session = again.body.session;
+});
+
+test("by default the page is reached as this machine's own address, and by nothing else", async () => {
+  assert.equal(srv.address.address, "0.0.0.0");
+  const external = externalAddress();
+  if (external) {
+    // The same port reached through this machine's address, naming it in Host.
+    assert.equal(statusOf(await reach(external, srv.address.port, "/")), 200, `the page must be served on ${external}`);
+    assert.equal(statusOf(await reach(external, srv.address.port, "/api/state")), 401, "reached by address, the API still needs a session");
+    const foreign = statusOf(await reach(external, srv.address.port, "/", { host: `evil.example:${srv.address.port}` }));
+    assert.equal(foreign, 421, "another name in Host is refused, whichever address carried it");
+    // Entering from the page served at that address.
+    const origin = `http://${external}:${srv.address.port}`;
+    const login = await reach(external, srv.address.port, "/api/login", { origin, "content-type": "application/json" }, "POST", JSON.stringify({ passphrase: PASSPHRASE }));
+    assert.equal(statusOf(login), 200);
+    session = login === "refused" ? session : login.body.session;
+    assert.equal((await call("GET", "/api/state", { host: `${external}:${srv.address.port}`, origin, authorization: `Bearer ${session}` })).status, 200, "the session works through that address too");
+  }
+  assert.equal(srv.cfg.host, "0.0.0.0");
 });
 
 test("API rejects missing session, wrong Host and untrusted Origin before acting", async () => {
@@ -782,7 +844,15 @@ test("records survive a restart: projects and worktrees are found again; ended r
   agent.destroy();
   assert.equal(existsSync(join(dataDir, "server.pid")), false, "the lock is released on a clean stop");
   srv = await startServer(cfg);
-  session = (await call("POST", "/api/login", { origin }, { token: loginToken() })).body.session;
+  // Entering is not needed again after a restart: the session the browser holds still works.
+  assert.equal((await call("GET", "/api/state", auth())).status, 200, "sessions outlive a restart");
+  // Setting the passphrase again ends every session.
+  await setPassphrase(passphraseFile(), "another passphrase entirely");
+  assert.equal((await call("GET", "/api/state", auth())).status, 401, "the old passphrase's sessions end when a new passphrase is set");
+  assert.equal((await call("POST", "/api/login", { origin }, { passphrase: PASSPHRASE })).status, 401);
+  const again = await call("POST", "/api/login", { origin }, { passphrase: "another passphrase entirely" });
+  assert.equal(again.status, 200);
+  session = again.body.session;
   const after = (await call("GET", "/api/state", auth())).body;
   assert.deepEqual(after.projects.map((p: any) => p.id), before.projects.map((p: any) => p.id));
   assert.deepEqual(after.repos.map((r: any) => [r.id, r.name, r.cloneStatus]), before.repos.map((r: any) => [r.id, r.name, r.cloneStatus]));

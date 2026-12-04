@@ -6,7 +6,7 @@
 #   sh workbench/scripts/banyan.sh restart      build, stop, start
 #   sh workbench/scripts/banyan.sh status       whether it runs, where, from which code
 #   sh workbench/scripts/banyan.sh log          the last lines of its log
-#   sh workbench/scripts/banyan.sh login-url    the one-time link that opens the page
+#   sh workbench/scripts/banyan.sh passwd       set or change the entry passphrase (asked for, not given)
 #
 # BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_LISTEN is the
 # address to listen on (default 0.0.0.0, this machine's address included; 127.0.0.1 keeps the
@@ -21,6 +21,7 @@ PORT=${BANYAN_PORT:-7680}
 DATA=${BANYAN_DATA:-"$HOME/.banyan"}
 LOG="$DATA/server.log"
 PIDFILE="$DATA/server.pid"
+PASSPHRASE="$DATA/passphrase"
 URL="http://127.0.0.1:$PORT/"
 KEEP="HOME USER LOGNAME SHELL TZ LANG LC_ALL SSH_AUTH_SOCK GIT_SSH GIT_SSH_COMMAND GIT_ASKPASS http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"
 KEEP="$KEEP${BANYAN_PASS_ENV:+ $BANYAN_PASS_ENV}"
@@ -47,16 +48,20 @@ show_addresses() {
   esac
 }
 
+show_entering() {
+  if [ -f "$PASSPHRASE" ]; then
+    echo "打开上面的地址，输入进入口令。忘了口令或想换一个：sh $0 passwd"
+  else
+    echo "还没有设置进入口令，现在谁也进不去。在终端里设置（只需一次，按提示输入）："
+    echo "  sh $0 passwd"
+  fi
+}
+
 running_pid() {
   [ -f "$PIDFILE" ] || return 1
   pid=$(cut -d' ' -f1 "$PIDFILE" 2>/dev/null) || return 1
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   printf '%s\n' "$pid"
-}
-
-show_login() {
-  echo "打开页面前先取一次性登录链接（用一次即换新）："
-  echo "  sh $0 login-url"
 }
 
 build() {
@@ -74,7 +79,8 @@ build() {
 start() {
   if pid=$(running_pid); then
     echo "Banyan 已在运行（pid $pid）：$URL"
-    show_login
+    show_addresses
+    show_entering
     return
   fi
   mkdir -p "$DATA" && chmod 700 "$DATA"
@@ -88,10 +94,10 @@ start() {
       [ -n "$value" ] && set -- "$@" "$name=$value"
     done
     [ -n "$LOGIN_PATH" ] && set -- "$@" "PATH=$LOGIN_PATH"
-    [ -n "$LISTEN" ] && set -- "$@" "--listen=$LISTEN"
-    # ARGS is meant to be several arguments.
+    # ARGS is meant to be several arguments. LISTEN goes on the command line, not into the
+    # environment list: env would take "--listen=…" for a variable of that name.
     # shellcheck disable=SC2086
-    exec env -i "$@" TERM=dumb setsid nohup node dist/src/server.js --port "$PORT" --data "$DATA" $ARGS >>"$LOG" 2>&1 </dev/null &
+    exec env -i "$@" TERM=dumb setsid nohup node dist/src/server.js --port "$PORT" --data "$DATA" ${LISTEN:+--listen="$LISTEN"} $ARGS >>"$LOG" 2>&1 </dev/null &
   )
   for _ in $(seq 1 60); do
     [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL" 2>/dev/null)" = 200 ] && break
@@ -103,7 +109,7 @@ start() {
     echo "  数据 $DATA"
     echo "  日志 $LOG"
     grep -E 'code ' "$LOG" | tail -n 1 | sed 's/^/  /'
-    show_login
+    show_entering
   else
     echo "工作台没有起来，日志的最后几行：" >&2
     tail -n 20 "$LOG" >&2 2>/dev/null || true
@@ -140,6 +146,35 @@ status() {
     echo "没有在运行。"
     echo "  数据 $DATA"
   fi
+  if [ -f "$PASSPHRASE" ]; then echo "  进入口令 已设置"; else echo "  进入口令 未设置（sh $0 passwd）"; fi
+}
+
+set_passphrase() {
+  # Asked for in the terminal and not shown there. From a pipe or a file it takes two lines,
+  # so that the passphrase never appears in the arguments of a command.
+  if [ -t 0 ]; then
+    printf '设置进入口令（至少 8 个字符，输入时不显示）：'
+    stty -echo 2>/dev/null || true
+    IFS= read -r secret
+    printf '\n再输入一次：'
+    IFS= read -r again
+    stty echo 2>/dev/null || true
+    printf '\n'
+  else
+    IFS= read -r secret
+    IFS= read -r again
+  fi
+  if [ -z "$secret" ]; then
+    echo "口令不能为空，没有改动。" >&2
+    return 1
+  fi
+  if [ "$secret" != "$again" ]; then
+    echo "两次输入不一致，没有改动。" >&2
+    return 1
+  fi
+  mkdir -p "$DATA" && chmod 700 "$DATA"
+  # shellcheck disable=SC2030 # a subshell keeps this shell's variables
+  (cd "$WORKBENCH" && printf '%s\n' "$secret" | node dist/src/passphrase.js set "$PASSPHRASE")
 }
 
 case "${1:-}" in
@@ -151,16 +186,7 @@ case "${1:-}" in
     ;;
   status) status ;;
   log) tail -n "${BANYAN_LOG_LINES:-40}" "$LOG" ;;
-  login-url)
-    if running_pid >/dev/null; then
-      link=$(cat "$DATA/login-url")
-      echo "$link"
-      for ip in $(addresses); do echo "http://$ip:$PORT/#${link#*#}"; done
-    else
-      echo "Banyan 没有在运行。" >&2
-      exit 1
-    fi
-    ;;
+  passwd) set_passphrase ;;
   *)
     sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 1

@@ -8,10 +8,10 @@
 
 ```sh
 sh workbench/scripts/banyan.sh start        # 构建，然后作为后台进程启动（已在运行时不重复启动）
-sh workbench/scripts/banyan.sh login-url    # 一次性登录链接，用浏览器打开
 sh workbench/scripts/banyan.sh status       # 是否在运行、数据在哪、运行的是哪个提交
 sh workbench/scripts/banyan.sh log          # 日志的最后几行
 sh workbench/scripts/banyan.sh restart      # 重新构建并重启；运行中的 Claude Code 会话会结束
+sh workbench/scripts/banyan.sh passwd       # 设置或修改进入口令（按提示输入，只需设置一次）
 sh workbench/scripts/banyan.sh stop
 ```
 
@@ -20,15 +20,13 @@ sh workbench/scripts/banyan.sh stop
 打开页面：
 
 1. 在浏览器打开 `http://<本机 IP>:7680/`。启动和 `status` 会列出这个地址。
-2. 取一次性登录链接，把整条链接粘贴到页面的输入框里（`login-url` 会同时给出本机 IP 的链接，在浏览器里直接打开也行）：
+2. 输入进入口令。
 
-   ```sh
-   sh workbench/scripts/banyan.sh login-url
-   ```
+进入口令用 `banyan.sh passwd` 设置（第一次必须先做，否则谁也进不去），至少 8 个字符。每个浏览器输一次即可：会话在 Banyan 重启后仍然有效，30 天没有使用才过期。页面右上角的“退出”结束当前浏览器的会话；重新设置口令会让所有已进入的浏览器退出。
 
-登录链接用一次即换新。Banyan 服务重启后，取新链接粘贴回同一个页面（或它的地址栏）即可就地重新登录，页面里已有的终端不会重建。页面只接受本机地址和 `localhost` 作为访问地址；要用别的名字访问，用 `BANYAN_ARGS="--allow-host <地址>"` 启动来放行它。
+页面只接受本机地址和 `localhost` 作为访问地址；要用别的名字访问，用 `BANYAN_ARGS="--allow-host <地址>"` 启动来放行它。
 
-**这样暴露在哪里。** 监听本机所有地址，意味着网络上能连到本机这个端口的人都能打开登录页；进入仍然需要一次性登录链接（在只有服务用户能读的文件里）或一个已登录的页面会话，而一个页面会话等于能在本机以服务用户的身份执行命令。流量是不加密的 HTTP：登录链接、页面会话和终端内容在网络上是明文。这是负责人在 2026-12-04 的决定（用 IP:端口 直接访问）。想只让本机访问，用 `BANYAN_LISTEN=127.0.0.1` 启动。
+**这样暴露在哪里。** 监听本机所有地址，意味着网络上能连到本机这个端口的人都能打开进入页；进入需要进入口令，或者一个仍有效的页面会话，而一个页面会话等于能在本机以服务用户的身份执行命令。口令可以被人猜，所以同一地址连续输错 5 次后每次都要等更久（从 1 秒起翻倍，最长 1 小时）。数据目录里只保存口令和会话令牌的哈希。流量是不加密的 HTTP：口令、会话和终端内容在网络上是明文。这两点（用 IP:端口 直接访问、以口令进入）是负责人在 2026-12-04 的决定。想只让本机访问，用 `BANYAN_LISTEN=127.0.0.1` 启动。
 
 **替换在用的实例之前。** 实例一旦用来做真实的工作，重启或换成新版本之前按 [AT-33](../docs/acceptance.md) 核对：先在数据目录的副本上试升级并演练退回，再替换。
 
@@ -40,7 +38,7 @@ sh workbench/scripts/banyan.sh stop
 | --- | --- |
 | `--port <端口>` | 监听端口，默认 `7680` |
 | `--listen <地址>` | 监听地址，默认 `0.0.0.0`（本机所有地址）；`127.0.0.1` 只让本机访问 |
-| `--data <目录>` | 数据目录，默认 `~/.banyan`。记录、克隆、功能 worktree 和登录链接都在这里 |
+| `--data <目录>` | 数据目录，默认 `~/.banyan`。记录、克隆、功能 worktree、进入口令的哈希都在这里 |
 | `--claude <程序>` | 节点启动的程序，默认优先 `tclaude`，其次是 `claude` |
 | `--permission-mode <模式>` | 传给 CC 的 `--permission-mode`。留空沿用你自己的 Claude Code 设置；W-02 和第一阶段验收用的是 `default`，这样会出现工具授权提示 |
 | `--pass-env A,B` | 额外传给节点的环境变量**名称**，例如 `SSH_AUTH_SOCK`。其余变量不继承，节点使用 tclaude 的已有登录 |
@@ -76,7 +74,8 @@ Claude Code 按仓库的主目录记录“信任文件夹”，所以同一仓�
 ```
 ~/.banyan/
   state.json       项目、仓库、需求、功能、节点和运行记录（格式标识 banyan/1；不含终端内容和凭据）
-  login-url        一次性登录链接
+  passphrase       进入口令的 scrypt 哈希
+  sessions.json    页面会话的哈希
   server.pid       正在使用该目录的服务进程
   nodes/<节点>/    该节点的 hook 套接字和注入 hook 的 settings 文件
   projects/<项目>/ 项目级 CC 的工作目录（未指定目录时）

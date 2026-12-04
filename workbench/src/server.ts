@@ -140,14 +140,28 @@ export async function startServer(cfg: Config): Promise<Running> {
 
   const store = new Store(p.state);
   const url = `http://127.0.0.1:${cfg.port}/`;
-  // The one-time login link goes to a file only this user can read, never to logs or the terminal.
-  const auth = new Auth(
-    cfg.port,
-    (token) => {
-      writeFileSync(p.loginFile, `${url}#login=${token}\n`, { mode: 0o600 });
-    },
-    furtherHosts(cfg),
-  );
+  // Entering is by the passphrase the owner set, kept in the data directory as a hash only.
+  const auth = new Auth(cfg.port, { passphrase: p.passphrase, sessions: p.sessions }, furtherHosts(cfg));
+  if (auth.warning) log(`warning: ${auth.warning}`);
+  /** Failed attempts to enter, by address. A passphrase can be guessed, so guessing is slowed down. */
+  const entryAttempts = new Map<string, { failures: number; last: number; blockedUntil: number }>();
+  const ENTRY_FREE = 5;
+  const ENTRY_MAX_BLOCK_MS = 60 * 60 * 1000;
+  const addressOf = (req: IncomingMessage) => req.socket.remoteAddress ?? "unknown";
+  const entryWaitMs = (req: IncomingMessage) => Math.max(0, (entryAttempts.get(addressOf(req))?.blockedUntil ?? 0) - Date.now());
+  const entryFailed = (req: IncomingMessage) => {
+    const key = addressOf(req);
+    const now = Date.now();
+    // An hour after its last failure an address starts over.
+    if (entryAttempts.size > 1000) for (const [k, a] of entryAttempts) if (now - a.last > 3_600_000) entryAttempts.delete(k);
+    const a = entryAttempts.get(key) ?? { failures: 0, last: 0, blockedUntil: 0 };
+    if (now - a.last > 3_600_000) a.failures = 0;
+    a.failures += 1;
+    a.last = now;
+    if (a.failures > ENTRY_FREE) a.blockedUntil = now + Math.min(1000 * 2 ** (a.failures - ENTRY_FREE - 1), ENTRY_MAX_BLOCK_MS);
+    entryAttempts.set(key, a);
+  };
+  const entrySucceeded = (req: IncomingMessage) => entryAttempts.delete(addressOf(req));
   const holder: Holder = cfg.holder === "tmux" ? new TmuxHolder(cfg.dataDir) : new DirectHolder();
   const baseEnv = buildBaseEnv(cfg.passEnv);
   const nodes = new Map<string, NodeRuntime>();
@@ -434,17 +448,31 @@ export async function startServer(cfg: Config): Promise<Running> {
     if (originBad) return reject(res, originBad, req);
 
     if (path === "/api/login" && req.method === "POST") {
+      if (!auth.configured) return reject(res, { status: 403, reason: "尚未设置进入口令" }, req);
+      // A passphrase can be guessed, so an address that keeps failing waits longer each time.
+      const wait = entryWaitMs(req);
+      if (wait > 0) {
+        log(`entry attempt refused: too many failures from ${addressOf(req)}`);
+        return json(req, res, 429, { error: `尝试次数过多，请 ${Math.ceil(wait / 1000)} 秒后再试`, retryAfterSeconds: Math.ceil(wait / 1000) });
+      }
       let body: unknown;
       try {
         body = await readBody(req);
       } catch (e) {
         return reject(res, { status: (e as HttpError).status, reason: (e as HttpError).message }, req);
       }
-      const session = auth.login((body as { token?: unknown }).token);
-      if (!session) return reject(res, { status: 401, reason: "invalid login token" }, req);
-      log("workbench session created");
+      const session = await auth.login((body as { passphrase?: unknown }).passphrase);
+      if (!session) {
+        entryFailed(req);
+        log(`entry refused: wrong passphrase from ${addressOf(req)}`);
+        return json(req, res, 401, { error: "进入口令不正确" });
+      }
+      entrySucceeded(req);
+      log(`workbench session created for ${addressOf(req)}`);
       return json(req, res, 200, { session });
     }
+    // Whether the owner has set an entry passphrase; the page says what to do when none is set.
+    if (path === "/api/auth-status" && req.method === "GET") return json(req, res, 200, { configured: auth.configured });
 
     const sessionBad = auth.checkSession(req);
     if (sessionBad) return reject(res, sessionBad, req);
@@ -735,7 +763,7 @@ export async function startServer(cfg: Config): Promise<Running> {
 
   await new Promise<void>((r) => server.listen(cfg.port, cfg.host, r));
   const openAt = [...auth.allowedHosts].map((h) => `http://${h}/`).join("  ");
-  log(`listening on ${cfg.host}:${cfg.port} (holder=${cfg.holder}); the page is at ${openAt}; login link written to ${p.loginFile}`);
+  log(`listening on ${cfg.host}:${cfg.port} (holder=${cfg.holder}); the page is at ${openAt}`);
   log(`node program=${cfg.claudeCommand} data=${cfg.dataDir} nodes=${nodes.size}`);
   log(`code ${codeVersion()} · node ${process.version}`);
 
@@ -756,6 +784,7 @@ export async function startServer(cfg: Config): Promise<Running> {
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((r) => server.close(() => r()));
       for (const n of nodes.values()) n.close();
+      auth.close();
       try {
         if (readFileSync(p.lock, "utf8").trim() === identity) unlinkSync(p.lock);
       } catch {
