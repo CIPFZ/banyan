@@ -1,0 +1,702 @@
+// Banyan workbench server. Loopback only; every API request and WebSocket handshake is checked
+// for Host, Origin and a workbench session before any data is read or any action is taken.
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+import type { Duplex } from "node:stream";
+import { WebSocketServer, type WebSocket } from "ws";
+import { Auth, WS_PROTOCOL, type Rejection } from "./auth.js";
+import { loadConfig, paths, type Config } from "./config.js";
+import { buildBaseEnv } from "./env.js";
+import { DirectHolder, TmuxHolder, type Holder } from "./holders.js";
+import { NodeRuntime, procStart, type StopMethod } from "./nodes.js";
+import { Store, newId, type Feature, type Node, type Repo } from "./store.js";
+import {
+  GitError,
+  addWorktree,
+  branchExists,
+  branchSlug,
+  checkBranchName,
+  checkoutWorktree,
+  clone,
+  headCommit,
+  repoBasename,
+  repoRoot,
+  worktreeInfo,
+  type WorktreeInfo,
+} from "./git.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const publicDir = join(here, "..", "public");
+const STATIC: Record<string, [string, string]> = {
+  "/": ["index.html", "text/html; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/style.css": ["style.css", "text/css; charset=utf-8"],
+  "/xterm.css": ["xterm.css", "text/css; charset=utf-8"],
+  "/banyan-icon.png": ["banyan-icon.png", "image/png"],
+};
+const STOP_METHODS: StopMethod[] = ["esc", "ctrl-c", "sigint", "sigterm", "sigkill", "terminate"];
+const SUMMARY_INTERVAL_MS = 8000;
+
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export interface Running {
+  cfg: Config;
+  store: Store;
+  nodes: Map<string, NodeRuntime>;
+  close(): Promise<void>;
+  url: string;
+  address: { address: string; port: number };
+}
+
+function log(msg: string): void {
+  process.stdout.write(`[banyan] ${new Date().toISOString()} ${msg}\n`);
+}
+
+function text(v: unknown, max: number): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+/** `~` at the start stands for the home directory; the path must then be absolute. */
+function expandPath(v: unknown): string {
+  const s = text(v, 4096);
+  if (s === "~") return homedir();
+  if (s.startsWith("~/")) return join(homedir(), s.slice(2));
+  return s;
+}
+
+function sameError(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export async function startServer(cfg: Config): Promise<Running> {
+  const p = paths(cfg);
+  let staleLock = false;
+  mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
+  chmodSync(cfg.dataDir, 0o700);
+  // One workbench per data directory: two servers would share sockets and overwrite each other's
+  // records. The lock names the holding process and its start time, so a lock left by a process
+  // that is gone (even if its pid was since reused) is recognised as stale.
+  const identity = `${process.pid} ${procStart(process.pid) ?? "-"}`;
+  if (existsSync(p.lock)) {
+    const [pidText, start] = readFileSync(p.lock, "utf8").trim().split(/\s+/);
+    const other = Number(pidText);
+    let alive = false;
+    try {
+      process.kill(other, 0);
+      alive = Number.isInteger(other) && other > 0 && (start === undefined || start === "-" || procStart(other) === Number(start));
+    } catch {
+      alive = false;
+    }
+    if (alive) throw new Error(`已有 Banyan 服务（pid ${other}）正在使用数据目录 ${cfg.dataDir}；换一个 --data 目录，或先停止那个服务`);
+    staleLock = true;
+  }
+  writeFileSync(p.lock, `${identity}\n`, { mode: 0o600, flag: staleLock ? "w" : "wx" });
+  for (const d of [p.nodes, p.projects, p.clones, p.worktrees]) mkdirSync(d, { recursive: true, mode: 0o700 });
+
+  const store = new Store(p.state);
+  const url = `http://127.0.0.1:${cfg.port}/`;
+  // The one-time login link goes to a file only this user can read, never to logs or the terminal.
+  const auth = new Auth(
+    cfg.port,
+    (token) => {
+      writeFileSync(p.loginFile, `${url}#login=${token}\n`, { mode: 0o600 });
+    },
+    cfg.extraHosts,
+  );
+  const holder: Holder = cfg.holder === "tmux" ? new TmuxHolder(cfg.dataDir) : new DirectHolder();
+  const baseEnv = buildBaseEnv(cfg.passEnv);
+  const nodes = new Map<string, NodeRuntime>();
+  const controlClients = new Set<WebSocket>();
+  const cloning = new Set<string>();
+  /** Last known state of each feature worktree (see git.worktreeInfo). */
+  const worktrees = new Map<string, WorktreeInfo | null>();
+
+  let timer: NodeJS.Timeout | null = null;
+  /** The whole workbench state; small enough to send in full on every change. */
+  const stateMessage = () => ({
+    t: "state",
+    projects: store.data.projects,
+    repos: store.data.repos,
+    requirements: store.data.requirements,
+    features: store.data.features.map((f) => ({ ...f, worktree: worktrees.get(f.id) ?? null })),
+    nodes: [...nodes.values()].map((n) => n.toJSON()),
+  });
+  const broadcast = () => {
+    const msg = JSON.stringify(stateMessage());
+    for (const c of controlClients) if (c.readyState === c.OPEN) c.send(msg);
+  };
+  /** Coalesces bursts of hook events into one state push. */
+  const schedule = (): void => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      broadcast();
+    }, 40);
+    timer.unref();
+  };
+
+  const repoDir = (repo: Repo): string => (repo.kind === "local" ? repo.location : join(p.clones, repo.id));
+
+  async function cloneRepo(repo: Repo): Promise<void> {
+    if (cloning.has(repo.id)) return;
+    cloning.add(repo.id);
+    repo.cloneStatus = "pending";
+    repo.cloneError = null;
+    store.save();
+    schedule();
+    const dir = join(p.clones, repo.id);
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      await clone(repo.location, dir);
+      repo.cloneStatus = "ready";
+      log(`repo ${repo.id}: cloned ${repo.name}`);
+    } catch (e) {
+      repo.cloneStatus = "error";
+      repo.cloneError = sameError(e);
+      log(`repo ${repo.id}: clone failed (${repo.cloneError})`);
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* a partial clone that cannot be removed now; the next attempt removes it */
+      }
+    } finally {
+      cloning.delete(repo.id);
+      store.save();
+      schedule();
+    }
+  }
+
+  let refreshing = false;
+  /** Re-reads feature worktrees (branch, commits, uncommitted changes). */
+  async function refreshWorktrees(only?: Set<string>): Promise<void> {
+    if (refreshing) return;
+    refreshing = true;
+    let changed = false;
+    try {
+      for (const f of store.data.features) {
+        if (only && !only.has(f.id)) continue;
+        const info = await worktreeInfo(f.path, f.baseCommit);
+        if (JSON.stringify(info) !== JSON.stringify(worktrees.get(f.id) ?? null)) {
+          worktrees.set(f.id, info);
+          changed = true;
+        }
+      }
+    } finally {
+      refreshing = false;
+    }
+    if (changed) schedule();
+  }
+  const summaryTimer = setInterval(() => {
+    if (controlClients.size && store.data.features.length) void refreshWorktrees();
+  }, SUMMARY_INTERVAL_MS);
+  summaryTimer.unref();
+
+  const addNode = async (node: Node): Promise<NodeRuntime> => {
+    const refresh = () => {
+      const featureId = node.featureId;
+      if (featureId) setTimeout(() => void refreshWorktrees(new Set([featureId])), 1500).unref();
+    };
+    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, refresh);
+    await n.listen();
+    nodes.set(node.id, n);
+    return n;
+  };
+
+  for (const node of store.data.nodes) {
+    const n = await addNode(node);
+    await n.reconcile();
+  }
+  for (const repo of store.data.repos) if (repo.kind === "git" && repo.cloneStatus === "pending") void cloneRepo(repo);
+
+  /**
+   * A node whose directory is gone can start again: a project directory is created empty, and a
+   * feature worktree is checked out again from its branch. Uncommitted work that was in the
+   * removed directory cannot be brought back.
+   */
+  async function restoreDirectory(n: NodeRuntime): Promise<string | undefined> {
+    const feature = n.node.featureId ? store.feature(n.node.featureId) : undefined;
+    const repo = feature ? store.repo(feature.repoId) : undefined;
+    if (!feature || !repo) {
+      mkdirSync(n.node.cwd, { recursive: true, mode: 0o700 });
+      log(`node ${n.node.id}: recreated its empty working directory ${n.node.cwd}`);
+      return undefined;
+    }
+    const dir = repoDir(repo);
+    if (!existsSync(dir)) throw new HttpError(409, `工作目录不存在，仓库目录也不存在：${dir}`);
+    if (!(await branchExists(dir, feature.branch))) {
+      throw new HttpError(409, `工作目录不存在（${n.node.cwd}），分支 ${feature.branch} 也不存在，无法重建`);
+    }
+    await checkoutWorktree(dir, feature.path, feature.branch);
+    log(`feature ${feature.id}: worktree ${feature.path} checked out again from ${feature.branch}`);
+    return `工作目录曾被删除，已按分支 ${feature.branch} 重建；原目录里未提交的改动无法找回。`;
+  }
+
+  const node = (id: string): NodeRuntime => {
+    const n = nodes.get(id);
+    if (!n) throw new HttpError(404, "节点不存在");
+    return n;
+  };
+  const featureOf = (repoId: string): Feature | undefined => store.data.features.find((f) => f.repoId === repoId);
+
+  /** POST /api/requirements/:id/features — a feature gets its own worktree and branch, and a node. */
+  const createFeature = async (requirementId: string, body: { repoId?: unknown; title?: unknown; branch?: unknown }) => {
+    const req = store.requirement(requirementId);
+    if (!req) throw new HttpError(404, "需求不存在");
+    const repo = typeof body.repoId === "string" ? store.repo(body.repoId) : undefined;
+    if (!repo || repo.projectId !== req.projectId) throw new HttpError(400, "请选择本项目中的一个仓库");
+    if (repo.kind === "git" && repo.cloneStatus !== "ready") {
+      throw new HttpError(409, repo.cloneStatus === "pending" ? "仓库还在克隆，请稍后再试" : `仓库尚未克隆成功：${repo.cloneError ?? "未知原因"}`);
+    }
+    const title = text(body.title, 120);
+    if (!title) throw new HttpError(400, "功能名称不能为空");
+    const id = newId("f");
+    const slug = branchSlug(title);
+    let branch = text(body.branch, 200) || `banyan/${slug ? `${slug}-${id.slice(2, 8)}` : id.slice(2)}`;
+    const bad = await checkBranchName(branch);
+    if (bad) throw new HttpError(400, bad);
+    const dir = repoDir(repo);
+    if (!existsSync(dir)) throw new HttpError(409, `仓库目录不存在：${dir}`);
+    const base = await headCommit(dir);
+    let name = branch;
+    for (let n = 2; await branchExists(dir, name); n++) name = `${branch}-${n}`;
+    branch = name;
+    const path = join(p.worktrees, req.projectId, id);
+    if (existsSync(path)) throw new HttpError(409, `功能目录已存在：${path}`);
+    await addWorktree(dir, path, branch);
+    const now = new Date().toISOString();
+    const feature: Feature = { id, requirementId: req.id, repoId: repo.id, title, branch, path, baseCommit: base, createdAt: now };
+    const repoNode: Node = {
+      id: newId("n"),
+      requirementId: req.id,
+      kind: "repo",
+      name: title,
+      parentId: store.root(req.id)?.id ?? null,
+      featureId: id,
+      repoId: repo.id,
+      cwd: path,
+      createdAt: now,
+    };
+    store.data.features.push(feature);
+    store.data.nodes.push(repoNode);
+    store.save();
+    try {
+      await addNode(repoNode);
+    } catch (e) {
+      // Without its runtime the node could not be reached; leave no half-made feature behind.
+      store.data.features.pop();
+      store.data.nodes.pop();
+      store.save();
+      rmSync(path, { recursive: true, force: true });
+      throw e;
+    }
+    worktrees.set(id, { branch, commit: base, commits: 0, staged: 0, unstaged: 0, untracked: 0, dirty: false });
+    log(`feature ${id}: worktree ${path} on branch ${branch} (repo ${repo.id}, requirement ${req.id})`);
+    schedule();
+    return repoNode;
+  };
+
+  /** A request that is answered without its body being read would leave bytes in a keep-alive connection; drain it first. */
+  const reply = (req: IncomingMessage, res: ServerResponse, status: number, headers: Record<string, string>, body: string | Buffer) => {
+    req.resume();
+    res.writeHead(status, headers);
+    res.end(body);
+  };
+  const reject = (res: ServerResponse, r: Rejection, req: IncomingMessage) => {
+    log(`reject ${req.method} ${(req.url ?? "").split("?")[0]} ${r.status} ${r.reason}`);
+    reply(req, res, r.status, { "content-security-policy": "default-src 'none'", "content-type": "application/json", "cache-control": "no-store" }, JSON.stringify({ error: r.reason }));
+  };
+
+  const readBody = (req: IncomingMessage): Promise<unknown> =>
+    new Promise((resolveBody, rejectBody) => {
+      let size = 0;
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size > 256 * 1024) {
+          rejectBody(new HttpError(413, "请求内容过大"));
+          req.destroy();
+        } else chunks.push(c);
+      });
+      req.on("end", () => {
+        if (size === 0) return resolveBody({});
+        try {
+          resolveBody(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        } catch {
+          rejectBody(new HttpError(400, "请求内容不是有效的 JSON"));
+        }
+      });
+      req.on("error", () => rejectBody(new HttpError(400, "请求中断")));
+    });
+
+  const json = (req: IncomingMessage, res: ServerResponse, status: number, body: unknown) => {
+    reply(req, res, status, { "content-type": "application/json", "cache-control": "no-store" }, JSON.stringify(body));
+  };
+
+  const wsHosts = [...auth.allowedHosts].flatMap((h) => [`ws://${h}`]).join(" ");
+  const securityHeaders = {
+    "content-security-policy": `default-src 'self'; connect-src 'self' ${wsHosts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+  };
+
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const path = (req.url ?? "/").split("?")[0]!;
+    const hostBad = auth.checkHost(req);
+    if (hostBad) return reject(res, hostBad, req);
+
+    if (req.method === "GET" && STATIC[path]) {
+      const originBad = auth.checkOrigin(req, false);
+      if (originBad) return reject(res, originBad, req);
+      const [file, type] = STATIC[path]!;
+      return reply(req, res, 200, { "content-type": type, ...securityHeaders }, readFileSync(join(publicDir, file)));
+    }
+    if (!path.startsWith("/api/")) return reject(res, { status: 404, reason: "not found" }, req);
+
+    const originBad = auth.checkOrigin(req, req.method !== "GET");
+    if (originBad) return reject(res, originBad, req);
+
+    if (path === "/api/login" && req.method === "POST") {
+      let body: unknown;
+      try {
+        body = await readBody(req);
+      } catch (e) {
+        return reject(res, { status: (e as HttpError).status, reason: (e as HttpError).message }, req);
+      }
+      const session = auth.login((body as { token?: unknown }).token);
+      if (!session) return reject(res, { status: 401, reason: "invalid login token" }, req);
+      log("workbench session created");
+      return json(req, res, 200, { session });
+    }
+
+    const sessionBad = auth.checkSession(req);
+    if (sessionBad) return reject(res, sessionBad, req);
+
+    try {
+      if (path === "/api/logout" && req.method === "POST") {
+        auth.logout(auth.sessionFromHeader(req)!);
+        return json(req, res, 200, { ok: true });
+      }
+      if (path === "/api/state" && req.method === "GET") {
+        return json(req, res, 200, stateMessage());
+      }
+
+      if (path === "/api/projects" && req.method === "POST") {
+        const body = (await readBody(req)) as { name?: unknown; dir?: unknown };
+        const name = text(body.name, 80);
+        if (!name) throw new HttpError(400, "项目名称不能为空");
+        const id = newId("p");
+        let dir: string;
+        const given = expandPath(body.dir);
+        if (given) {
+          dir = given;
+          if (!isAbsolute(dir)) throw new HttpError(400, "项目目录请填写绝对路径，或留空使用默认目录");
+          try {
+            dir = realpathSync(dir);
+          } catch {
+            throw new HttpError(400, `项目目录不存在：${dir}`);
+          }
+          if (!statSync(dir).isDirectory()) throw new HttpError(400, `项目目录不是目录：${dir}`);
+        } else {
+          dir = join(p.projects, id);
+          mkdirSync(dir, { recursive: true, mode: 0o700 });
+        }
+        const project = { id, name, dir, createdAt: new Date().toISOString() };
+        store.data.projects.push(project);
+        store.save();
+        log(`project ${id}: ${name} (dir ${dir})`);
+        schedule();
+        return json(req, res, 200, { project });
+      }
+
+      let m = /^\/api\/projects\/([a-z0-9_]+)\/repos$/.exec(path);
+      if (m && req.method === "POST") {
+        const project = store.project(m[1]!);
+        if (!project) throw new HttpError(404, "项目不存在");
+        const body = (await readBody(req)) as { kind?: unknown; location?: unknown; name?: unknown; note?: unknown };
+        const kind = body.kind === "git" ? "git" : body.kind === "local" ? "local" : null;
+        if (!kind) throw new HttpError(400, "请选择仓库类型：本地路径或 Git 地址");
+        let location = expandPath(body.location);
+        if (!location) throw new HttpError(400, kind === "local" ? "请填写本地仓库路径" : "请填写 Git 地址");
+        if (kind === "local") {
+          if (!isAbsolute(location)) throw new HttpError(400, "本地仓库路径请填写绝对路径");
+          try {
+            location = await repoRoot(location);
+          } catch (e) {
+            throw new HttpError(400, sameError(e));
+          }
+        }
+        if (store.data.repos.some((r) => r.projectId === project.id && r.kind === kind && r.location === location)) {
+          throw new HttpError(409, "这个仓库已经在项目里了");
+        }
+        const repo: Repo = {
+          id: newId("r"),
+          projectId: project.id,
+          name: text(body.name, 80) || (kind === "local" ? basename(location) : repoBasename(location)),
+          kind,
+          location,
+          note: text(body.note, 500),
+          cloneStatus: "none",
+          cloneError: null,
+          addedAt: new Date().toISOString(),
+        };
+        store.data.repos.push(repo);
+        store.save();
+        log(`repo ${repo.id}: ${repo.name} (${kind}: ${location})`);
+        if (kind === "git") void cloneRepo(repo);
+        schedule();
+        return json(req, res, 200, { repo });
+      }
+
+      m = /^\/api\/repos\/([a-z0-9_]+)(?:\/(clone))?$/.exec(path);
+      if (m) {
+        const repo = store.repo(m[1]!);
+        if (!repo) throw new HttpError(404, "仓库不存在");
+        if (req.method === "PATCH") {
+          const body = (await readBody(req)) as { name?: unknown; note?: unknown };
+          const name = text(body.name, 80);
+          if (!name) throw new HttpError(400, "仓库名称不能为空");
+          repo.name = name;
+          repo.note = text(body.note, 500);
+          store.save();
+          schedule();
+          return json(req, res, 200, { repo });
+        }
+        if (req.method === "DELETE") {
+          if (featureOf(repo.id)) throw new HttpError(409, "这个仓库下已有功能在开发，不能移除");
+          if (cloning.has(repo.id)) throw new HttpError(409, "仓库正在克隆，请稍后再试");
+          store.data.repos = store.data.repos.filter((r) => r.id !== repo.id);
+          store.save();
+          if (repo.kind === "git") rmSync(join(p.clones, repo.id), { recursive: true, force: true });
+          log(`repo ${repo.id}: removed`);
+          schedule();
+          return json(req, res, 200, { ok: true });
+        }
+        if (m[2] === "clone" && req.method === "POST") {
+          if (repo.kind !== "git") throw new HttpError(400, "只有按 Git 地址登记的仓库需要克隆");
+          if (featureOf(repo.id)) throw new HttpError(409, "这个仓库下已有功能在开发，不能重新克隆");
+          void cloneRepo(repo);
+          return json(req, res, 202, { ok: true });
+        }
+      }
+
+      if (path === "/api/requirements" && req.method === "POST") {
+        const body = (await readBody(req)) as { projectId?: unknown; title?: unknown; brief?: unknown };
+        const project = typeof body.projectId === "string" ? store.project(body.projectId) : undefined;
+        if (!project) throw new HttpError(404, "项目不存在");
+        const title = text(body.title, 120);
+        if (!title) throw new HttpError(400, "需求名称不能为空");
+        const now = new Date().toISOString();
+        const requirement = { id: newId("q"), projectId: project.id, title, brief: text(body.brief, 4000), createdAt: now };
+        // The entry node exists from the start, so the simplest requirement keeps the entry-to-repository link.
+        const root: Node = {
+          id: newId("n"),
+          requirementId: requirement.id,
+          kind: "project",
+          name: "项目 CC",
+          parentId: null,
+          featureId: null,
+          repoId: null,
+          cwd: project.dir,
+          createdAt: now,
+        };
+        store.data.requirements.push(requirement);
+        store.data.nodes.push(root);
+        store.save();
+        await addNode(root);
+        log(`requirement ${requirement.id}: ${title} (project ${project.id}), entry node ${root.id}`);
+        schedule();
+        return json(req, res, 200, { requirement, root: nodes.get(root.id)!.toJSON() });
+      }
+
+      m = /^\/api\/requirements\/([a-z0-9_]+)\/features$/.exec(path);
+      if (m && req.method === "POST") {
+        const repoNode = await createFeature(m[1]!, (await readBody(req)) as { repoId?: unknown; title?: unknown; branch?: unknown });
+        const feature = store.feature(repoNode.featureId!)!;
+        return json(req, res, 200, { feature, node: nodes.get(repoNode.id)!.toJSON() });
+      }
+
+      // Removing a feature takes its session node and the feature's record out of the workbench.
+      // The worktree, the branch and their commits stay: cleaning them up is a separate decision.
+      m = /^\/api\/features\/([a-z0-9_]+)$/.exec(path);
+      if (m && req.method === "DELETE") {
+        const feature = store.feature(m[1]!);
+        const rt = feature ? [...nodes.values()].find((x) => x.node.featureId === feature.id) : undefined;
+        if (!feature || !rt) throw new HttpError(404, "功能不存在");
+        if (rt.status === "running" || rt.status === "unverified") throw new HttpError(409, "这个功能的会话还在运行，先结束会话再移除");
+        const summary = await worktreeInfo(feature.path, feature.baseCommit);
+        const lastSession = rt.lastRun?.sessionId ?? null;
+        store.data.features = store.data.features.filter((f) => f.id !== feature.id);
+        store.data.nodes = store.data.nodes.filter((n) => n.id !== rt.node.id);
+        delete store.data.runs[rt.node.id];
+        store.save();
+        rt.close();
+        nodes.delete(rt.node.id);
+        worktrees.delete(feature.id);
+        log(`feature ${feature.id}: removed from the workbench (worktree ${feature.path} and branch ${feature.branch} kept)`);
+        schedule();
+        return json(req, res, 200, { removed: feature.id, kept: { path: feature.path, branch: feature.branch, summary }, lastSession });
+      }
+
+      m = /^\/api\/nodes\/([a-z0-9_]+)\/(start|resume|stop|seen|release|timeline)$/.exec(path);
+      if (m) {
+        const n = node(m[1]!);
+        if (m[2] === "timeline" && req.method === "GET") return json(req, res, 200, { timeline: n.timeline });
+        if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+        if (m[2] === "seen") {
+          n.markSeen();
+          return json(req, res, 200, { ok: true });
+        }
+        if (m[2] === "release") {
+          n.release();
+          return json(req, res, 200, { node: n.toJSON() });
+        }
+        const body = (await readBody(req)) as { mode?: string; method?: string };
+        if (m[2] === "start" || m[2] === "resume") {
+          const resume = m[2] === "resume" || body.mode === "resume";
+          const restored = n.cwdExists ? undefined : await restoreDirectory(n);
+          const run = await n.start({ resume });
+          log(`node ${n.node.id}: ${resume ? "resume" : "new"} run ${run.runId.slice(0, 8)}`);
+          return json(req, res, 200, { node: n.toJSON(), restored });
+        }
+        const method = body.method as StopMethod;
+        if (!STOP_METHODS.includes(method)) throw new HttpError(400, "unknown stop method");
+        await n.stop(method);
+        return json(req, res, 200, { ok: true });
+      }
+      throw new HttpError(404, "not found");
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : e instanceof GitError ? 400 : 409;
+      if (status >= 500) log(`error ${(req.url ?? "").split("?")[0]}: ${sameError(e)}`);
+      return json(req, res, status, { error: sameError(e) });
+    }
+  };
+  // A failure in one request must never end the sessions the workbench is holding for the others.
+  const server = createServer((req, res) => {
+    handle(req, res).catch((e: unknown) => {
+      log(`error ${(req.url ?? "").split("?")[0]}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+      if (res.headersSent) return void res.end();
+      reply(req, res, 500, { "content-type": "application/json", "cache-control": "no-store" }, JSON.stringify({ error: "工作台内部错误，详见服务日志" }));
+    });
+  });
+
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 1024 * 1024,
+    handleProtocols: (protocols) => (protocols.has(WS_PROTOCOL) ? WS_PROTOCOL : false),
+  });
+
+  server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    try {
+      const path = (req.url ?? "/").split("?")[0]!;
+      const deny = (r: Rejection) => {
+        log(`reject WS ${path} ${r.status} ${r.reason}`);
+        socket.write(`HTTP/1.1 ${r.status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        socket.destroy();
+      };
+      const bad = auth.checkHost(req) ?? auth.checkOrigin(req, true) ?? auth.checkWebSocket(req);
+      if (bad) return deny(bad);
+      const term = /^\/ws\/term\/([a-z0-9_]+)$/.exec(path);
+      const n = term ? nodes.get(term[1]!) : undefined;
+      if (path !== "/ws/control" && !n) return deny({ status: 404, reason: "not found" });
+
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        if (!n) {
+          controlClients.add(ws);
+          ws.on("close", () => controlClients.delete(ws));
+          ws.send(JSON.stringify(stateMessage()));
+          void refreshWorktrees();
+          return;
+        }
+        // Subscribe first so nothing the node writes is missed, then wait until the mirror has parsed
+        // everything written so far. That snapshot already contains the output buffered meanwhile,
+        // so only other events (such as the run ending) are sent after it.
+        const buffered: { t?: string }[] = [];
+        let waiting = true;
+        const send = (msg: object) => {
+          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+        };
+        const off = n.subscribe((msg) => {
+          if (waiting) buffered.push(msg);
+          else send(msg);
+        });
+        void n.whenSettled().then(() => {
+          waiting = false;
+          send({ t: "snapshot", d: n.snapshot(), node: n.toJSON() });
+          for (const msg of buffered) if (msg.t !== "out") send(msg);
+          buffered.length = 0;
+        });
+        ws.on("message", (raw) => {
+          let msg: { t?: string; d?: unknown; cols?: unknown; rows?: unknown };
+          try {
+            msg = JSON.parse(String(raw));
+          } catch {
+            return;
+          }
+          if (msg.t === "in" && typeof msg.d === "string") n.input(msg.d);
+          else if (msg.t === "resize") n.resize(Number(msg.cols), Number(msg.rows));
+        });
+        ws.on("close", off);
+      });
+    } catch (e) {
+      log(`error WS ${(req.url ?? "").split("?")[0]}: ${sameError(e)}`);
+      socket.destroy();
+    }
+  });
+
+  await new Promise<void>((r) => server.listen(cfg.port, cfg.host, r));
+  log(`listening on ${url} (holder=${cfg.holder}); login link written to ${p.loginFile}`);
+  log(`node program=${cfg.claudeCommand} data=${cfg.dataDir} nodes=${nodes.size}`);
+
+  return {
+    cfg,
+    store,
+    nodes,
+    url,
+    address: server.address() as { address: string; port: number },
+    async close() {
+      if (timer) clearTimeout(timer);
+      clearInterval(summaryTimer);
+      for (const n of nodes.values()) await n.shutdown();
+      // Give ending nodes a moment to report their exit, so the records say how the run ended.
+      for (let i = 0; i < 40 && [...nodes.values()].some((n) => n.status === "running"); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      for (const c of wss.clients) c.terminate();
+      await new Promise<void>((r) => server.close(() => r()));
+      for (const n of nodes.values()) n.close();
+      try {
+        if (readFileSync(p.lock, "utf8").trim() === identity) unlinkSync(p.lock);
+      } catch {
+        /* lock already gone */
+      }
+    },
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const cfg = loadConfig();
+  const running = await startServer(cfg);
+  let stopping = false;
+  const shutdown = async (sig: string) => {
+    if (stopping) return;
+    stopping = true;
+    log(`${sig}: shutting down (holder=${cfg.holder})`);
+    await running.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  // This process holds the terminals of every running Claude Code. An unexpected error is logged
+  // loudly instead of ending them all; restart at the next convenient moment.
+  process.on("unhandledRejection", (reason) => log(`unhandled rejection: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`));
+  process.on("uncaughtException", (err) => log(`uncaught exception (workbench keeps running): ${err.stack ?? err.message}`));
+}

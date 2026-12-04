@@ -1,0 +1,103 @@
+// Workbench configuration. Values come from CLI flags.
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export type HolderKind = "direct" | "tmux";
+
+export interface Config {
+  port: number;
+  /** Fixed loopback bind address. Not configurable on purpose (AT-27). */
+  host: "127.0.0.1";
+  holder: HolderKind;
+  /** Where Banyan keeps its records, node sockets, clones and feature worktrees. */
+  dataDir: string;
+  claudeCommand: string;
+  claudeArgs: string[];
+  /** Extra environment variable NAMES copied from the server environment into nodes. */
+  passEnv: string[];
+  /** Passed to Claude Code as `--permission-mode`; null keeps the user's own setting. */
+  permissionMode: string | null;
+  /** Interpreter that runs the hook relay inside nodes. */
+  python: string;
+  /** Additional Host header values the workbench answers to (e.g. a forwarded address). */
+  extraHosts: string[];
+  kitDir: string;
+}
+
+function flag(argv: string[], name: string): string | undefined {
+  const i = argv.indexOf(`--${name}`);
+  if (i >= 0 && i + 1 < argv.length) return argv[i + 1];
+  const prefixed = argv.find((a) => a.startsWith(`--${name}=`));
+  return prefixed?.slice(name.length + 3);
+}
+
+function flags(argv: string[], name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === `--${name}` && i + 1 < argv.length) out.push(argv[++i]!);
+    else if (argv[i]!.startsWith(`--${name}=`)) out.push(argv[i]!.slice(name.length + 3));
+  }
+  return out;
+}
+
+function onPath(command: string): boolean {
+  if (command.includes("/")) return existsSync(command);
+  try {
+    execFileSync("sh", ["-c", `command -v -- ${JSON.stringify(command)}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Default node program: the company wrapper when it is installed, otherwise upstream Claude Code. */
+export function defaultClaude(): string {
+  if (onPath("tclaude")) return "tclaude";
+  if (onPath("claude")) return "claude";
+  throw new Error("找不到 tclaude 或 claude，请用 --claude <程序路径> 指定 Claude Code");
+}
+
+export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
+  const port = Number(flag(argv, "port") ?? 7680);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("invalid --port");
+  const holder = (flag(argv, "holder") ?? "direct") as HolderKind;
+  if (holder !== "direct" && holder !== "tmux") throw new Error("--holder must be direct or tmux");
+  const passEnv = (flag(argv, "pass-env") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const extra = flag(argv, "claude-args");
+  // dist/src/config.js -> workbench/kit
+  const kitDefault = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "kit");
+  const cfg: Config = {
+    port,
+    host: "127.0.0.1",
+    holder,
+    dataDir: resolve(flag(argv, "data") ?? join(homedir(), ".banyan")),
+    claudeCommand: flag(argv, "claude") ?? defaultClaude(),
+    claudeArgs: extra ? extra.split(" ").filter(Boolean) : [],
+    passEnv,
+    permissionMode: flag(argv, "permission-mode") ?? null,
+    python: flag(argv, "python") ?? "/usr/bin/python3",
+    extraHosts: flags(argv, "allow-host"),
+    kitDir: resolve(flag(argv, "kit") ?? kitDefault),
+  };
+  if (!onPath(cfg.claudeCommand)) throw new Error(`找不到节点程序 ${cfg.claudeCommand}（--claude）`);
+  if (!existsSync(cfg.python)) throw new Error(`找不到 hook 用的 Python：${cfg.python}（--python）`);
+  if (!existsSync(join(cfg.kitDir, "hook-relay.py"))) throw new Error(`找不到 hook-relay.py：${cfg.kitDir}（--kit）`);
+  return cfg;
+}
+
+/** Directories Banyan uses inside the data directory. */
+export function paths(cfg: Config) {
+  const d = cfg.dataDir;
+  return {
+    state: join(d, "state.json"),
+    loginFile: join(d, "login-url"),
+    lock: join(d, "server.pid"),
+    nodes: join(d, "nodes"),
+    projects: join(d, "projects"),
+    clones: join(d, "repos"),
+    worktrees: join(d, "worktrees"),
+  };
+}

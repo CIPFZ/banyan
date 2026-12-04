@@ -1,0 +1,700 @@
+// Workbench tests with a stand-in node command (a shell script, not Claude Code). They cover the
+// server's own behaviour: access checks, records, worktrees and the terminal stream. Runs with
+// real Claude Code are recorded separately, under experiments/.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { Agent, request } from "node:http";
+import { execFileSync } from "node:child_process";
+import { connect } from "node:net";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, chmodSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import WebSocket from "ws";
+import { startServer, type Running } from "../src/server.js";
+import { loadConfig } from "../src/config.js";
+import { procStart } from "../src/nodes.js";
+import type { Run } from "../src/store.js";
+
+let srv: Running;
+let base: string;
+let origin: string;
+let host: string;
+let session = "";
+let dir: string;
+let echo: string;
+let pwdEcho: string;
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+/** `git status --porcelain` lines begin with a space that must survive. */
+const status = (cwd: string) => execFileSync("git", ["-C", cwd, "status", "--porcelain"], { encoding: "utf8" }).replace(/\n$/, "");
+/** Commits everything currently changed in the worktree. */
+const commit = (cwd: string, msg: string) => {
+  git(cwd, "add", "-A");
+  execFileSync("git", ["-C", cwd, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", msg]);
+};
+const realpath = (p: string) => execFileSync("realpath", [p], { encoding: "utf8" }).trim();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function loginToken(): string {
+  return readFileSync(join(srv.cfg.dataDir, "login-url"), "utf8").trim().split("#login=")[1]!;
+}
+
+function call(method: string, path: string, headers: Record<string, string> = {}, body?: unknown) {
+  return new Promise<{ status: number; body: any }>((resolve, reject) => {
+    // A body is sent with an explicit length, as browsers do (Node's client would use chunked encoding).
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    if (payload !== undefined) headers = { "content-length": String(Buffer.byteLength(payload)), ...headers };
+    const r = request({ host: "127.0.0.1", port: Number(host.split(":")[1]), method, path, headers, agent }, (res) => {
+      let data = "";
+      res.on("data", (d) => (data += d));
+      res.on("end", () => {
+        let parsed: unknown = data;
+        try {
+          parsed = JSON.parse(data);
+        } catch {
+          /* html */
+        }
+        resolve({ status: res.statusCode!, body: parsed });
+      });
+    });
+    r.on("error", reject);
+    if (payload !== undefined) r.end(payload);
+    else r.end();
+  });
+}
+const auth = () => ({ authorization: `Bearer ${session}`, origin });
+/** One connection pool for the tests; it is dropped when the workbench under test restarts. */
+const agent = new Agent({ keepAlive: true });
+const protocols = () => ["banyan.v1", `banyan.auth.${session}`];
+
+interface SocketResult {
+  ok: boolean;
+  status?: number;
+  socket: WebSocket;
+  first: any;
+  /** The next message, whether it already arrived or is still to come. */
+  next: () => Promise<any>;
+}
+
+/**
+ * Opens a socket and keeps every message from the start. Two messages that arrive in one read
+ * would otherwise be lost between resolving on the first and listening for the second.
+ */
+function ws(path: string, opts: { origin?: string; protocols?: string[]; host?: string }): Promise<SocketResult> {
+  return new Promise((resolve) => {
+    const headers: Record<string, string> = { host: opts.host ?? host };
+    if (opts.origin) headers.origin = opts.origin;
+    const s = new WebSocket(`${base.replace("http", "ws")}${path}`, opts.protocols ?? [], { headers });
+    const queue: any[] = [];
+    const waiters: ((m: any) => void)[] = [];
+    let opened = false;
+    const next = () => (queue.length ? Promise.resolve(queue.shift()) : new Promise((r) => waiters.push(r)));
+    s.on("unexpected-response", (_req, res) => {
+      if (!opened) resolve({ ok: false, status: res.statusCode } as SocketResult);
+    });
+    s.on("error", () => {
+      if (!opened) resolve({ ok: false } as SocketResult);
+    });
+    s.on("message", (m) => {
+      const msg = JSON.parse(String(m));
+      if (!opened) {
+        opened = true;
+        resolve({ ok: true, socket: s, first: msg, next });
+        return;
+      }
+      const waiter = waiters.shift();
+      if (waiter) waiter(msg);
+      else queue.push(msg);
+    });
+  });
+}
+
+async function waitFor<T>(read: () => T | undefined | null | false, what: string, ms = 15_000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = read();
+    if (value !== undefined && value !== null && value !== false) return value;
+    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+/** Reads state pushes until one satisfies the predicate. */
+async function stateWhere(read: () => Promise<any>, pred: (s: any) => boolean, what: string, ms = 20_000): Promise<any> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
+  try {
+    for (;;) {
+      const msg = await Promise.race([read(), deadline]);
+      if (msg === null) break;
+      if (pred(msg)) return msg;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error(`timed out waiting for state: ${what}`);
+}
+
+/** A fresh repository with one commit. */
+function makeRepo(path: string, files: Record<string, string> = { "README.md": "# sample\n" }): string {
+  mkdirSync(path, { recursive: true });
+  git(path, "init", "-q");
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(path, name)), { recursive: true });
+    writeFileSync(join(path, name), content);
+  }
+  git(path, "add", "-A");
+  commit(path, "initial");
+  return path;
+}
+
+interface Sample {
+  project: any;
+  repo: any;
+  repoPath: string;
+  requirement: any;
+  root: any;
+  a: { feature: any; node: any };
+  b: { feature: any; node: any };
+}
+let sample: Sample | null = null;
+
+/** The running example: one local repository, one requirement, two features in that repository. */
+async function getSample(): Promise<Sample> {
+  if (sample) return sample;
+  const repoPath = makeRepo(join(dir, "sample-backend"), { "README.md": "# backend\n", "src/index.js": "module.exports = 1;\n" });
+  const project = (await call("POST", "/api/projects", auth(), { name: "账号池" })).body.project;
+  const repo = (await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "local", location: repoPath, note: "后端服务" })).body.repo;
+  const created = await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "授权续期", brief: "访问令牌到期后自动续期" });
+  const requirement = created.body.requirement;
+  const root = created.body.root;
+  const a = (await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "Add export" })).body;
+  const b = (await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "Add export" })).body;
+  sample = { project, repo, repoPath, requirement, root, a, b };
+  return sample;
+}
+
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), "banyan-test-"));
+  echo = join(dir, "stand-in-node.sh");
+  writeFileSync(echo, "#!/bin/sh\nexec cat\n");
+  chmodSync(echo, 0o755);
+  pwdEcho = join(dir, "stand-in-pwd.sh");
+  writeFileSync(pwdEcho, '#!/bin/sh\nprintf "cwd=%s\\n" "$PWD"\nexec cat\n');
+  chmodSync(pwdEcho, 0o755);
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const cfg = loadConfig(["--port", String(port), "--data", join(dir, "data"), "--claude", echo]);
+  srv = await startServer(cfg);
+  base = `http://127.0.0.1:${port}`;
+  origin = base;
+  host = `127.0.0.1:${port}`;
+});
+
+after(async () => {
+  await srv.close();
+});
+
+test("listens on loopback only", async () => {
+  assert.equal(srv.address.address, "127.0.0.1");
+  const { networkInterfaces } = await import("node:os");
+  const external = Object.values(networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal);
+  if (!external) return;
+  const net = await import("node:net");
+  const refused = await new Promise<boolean>((resolve) => {
+    const s = net.connect(srv.address.port, external.address);
+    s.on("connect", () => (s.destroy(), resolve(false)));
+    s.on("error", () => resolve(true));
+  });
+  assert.ok(refused, `port must not accept connections on ${external.address}`);
+});
+
+test("login requires Origin, rejects bad tokens and is single-use", async () => {
+  const token = loginToken();
+  assert.equal((await call("POST", "/api/login", {}, { token })).status, 403);
+  assert.equal((await call("POST", "/api/login", { origin: "http://evil.example" }, { token })).status, 403);
+  assert.equal((await call("POST", "/api/login", { origin }, { token: "nope" })).status, 401);
+  const ok = await call("POST", "/api/login", { origin }, { token });
+  assert.equal(ok.status, 200);
+  session = ok.body.session;
+  assert.equal((await call("POST", "/api/login", { origin }, { token })).status, 401, "token reused");
+  assert.notEqual(loginToken(), token, "a fresh login link is issued");
+});
+
+test("API rejects missing session, wrong Host and untrusted Origin before acting", async () => {
+  assert.equal((await call("GET", "/api/state")).status, 401);
+  assert.equal((await call("GET", "/api/state", { ...auth(), host: "evil.example:80" })).status, 421);
+  assert.equal((await call("GET", "/api/state", { ...auth(), origin: "http://evil.example" })).status, 403);
+  assert.equal((await call("GET", "/api/state", { authorization: `Bearer ${session}`, "sec-fetch-site": "cross-site" })).status, 403, "a cross-site GET is refused even without an Origin header");
+  assert.equal((await call("POST", "/api/projects", {}, { name: "x" })).status, 403, "POST without Origin");
+  assert.equal((await call("POST", "/api/projects", { origin }, { name: "x" })).status, 401, "POST without session");
+  assert.equal((await call("DELETE", "/api/repos/r_none", {}, {})).status, 403, "DELETE without Origin");
+  const state = await call("GET", "/api/state", auth());
+  assert.equal(state.body.t, "state");
+  assert.deepEqual(state.body.projects, [], "no rejected request created anything");
+});
+
+test("WebSocket handshakes are checked for Origin, Host and session", async () => {
+  const good = protocols();
+  assert.equal((await ws("/ws/term/n_none", { origin, protocols: good })).status, 404, "unknown node");
+  assert.equal((await ws("/ws/control", { protocols: good })).status, 403, "missing Origin");
+  assert.equal((await ws("/ws/control", { origin: "http://evil.example", protocols: good })).status, 403);
+  assert.equal((await ws("/ws/control", { origin, protocols: good, host: "evil.example:80" })).status, 421);
+  assert.equal((await ws("/ws/control", { origin, protocols: ["banyan.v1"] })).status, 401);
+  assert.equal((await ws("/ws/control", { origin, protocols: ["banyan.v1", "banyan.auth.forged"] })).status, 401);
+  const denied = await ws("/ws/term/n_none", { origin, protocols: good });
+  assert.equal(denied.ok, false);
+  const ok = await ws("/ws/control", { origin, protocols: good });
+  assert.ok(ok.ok);
+  assert.equal(ok.first.t, "state");
+  ok.socket!.close();
+});
+
+test("the page and its assets are served from this server only, with a strict policy", async () => {
+  const page = (await call("GET", "/")).body as string;
+  assert.match(page, /<title>Banyan<\/title>/);
+  const script = await call("GET", "/app.js");
+  assert.equal(script.status, 200);
+  assert.match(script.body, /xterm/);
+  for (const file of ["/style.css", "/xterm.css", "/banyan-icon.png"]) assert.equal((await call("GET", file)).status, 200, file);
+  const unknown = await call("GET", "/no-such-file");
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.body.error, "not found");
+  // The raw response headers, which the call helper does not expose.
+  const headers = await new Promise<Record<string, string>>((resolve) => {
+    request({ host: "127.0.0.1", port: Number(host.split(":")[1]), path: "/", agent }, (res) => {
+      res.resume();
+      resolve(res.headers as unknown as Record<string, string>);
+    }).end();
+  });
+  assert.match(headers["content-security-policy"] ?? "", /default-src 'self'/);
+  assert.equal(headers["cache-control"], "no-store");
+  assert.equal(headers["x-frame-options"], "DENY");
+});
+
+test("validation: names and paths are required; non-repositories and relative paths are refused", async () => {
+  assert.equal((await call("POST", "/api/projects", auth(), { name: "  " })).status, 400);
+  assert.equal((await call("POST", "/api/projects", auth(), { name: "x", dir: "relative/dir" })).status, 400);
+  assert.equal((await call("POST", "/api/projects", auth(), { name: "x", dir: join(dir, "missing") })).status, 400);
+  const empty = mkdtempSync(join(tmpdir(), "banyan-not-a-repo-"));
+  assert.equal((await call("POST", "/api/projects/p_none/repos", auth(), { kind: "local", location: empty })).status, 404);
+  const project = (await call("POST", "/api/projects", auth(), { name: "校验" })).body.project;
+  assert.ok(existsSync(project.dir), "a project without a given directory gets one in the data directory");
+  const notRepo = await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "local", location: empty });
+  assert.equal(notRepo.status, 400);
+  assert.match(notRepo.body.error, /不是 Git 仓库/);
+  assert.equal((await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "local", location: "" })).status, 400);
+  assert.equal((await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "nope", location: "/x" })).status, 400);
+  assert.equal((await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "" })).status, 400);
+  assert.equal((await call("POST", "/api/requirements", auth(), { projectId: "p_none", title: "x" })).status, 404);
+  assert.equal((await call("POST", "/api/nodes/n_none/start", auth(), {})).status, 404);
+});
+
+test("a project keeps a custom directory; a requirement always has its entry node", async () => {
+  const custom = mkdtempSync(join(tmpdir(), "banyan-project-dir-"));
+  const project = (await call("POST", "/api/projects", auth(), { name: "自定义目录", dir: custom })).body.project;
+  assert.equal(project.dir, realpath(custom));
+  const requirement = (await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "带目录的需求" })).body;
+  assert.equal(requirement.root.kind, "project");
+  assert.equal(requirement.root.parentId, null);
+  assert.equal(requirement.root.cwd, project.dir);
+  assert.equal(requirement.root.requirementId, requirement.requirement.id);
+  assert.equal(requirement.root.status, "none");
+  const state = (await call("GET", "/api/state", auth())).body;
+  assert.equal(state.nodes.filter((n: any) => n.requirementId === requirement.requirement.id).length, 1, "no repository session is invented");
+});
+
+test("project, repository, requirement, feature: each feature gets its own worktree and branch", async () => {
+  const s = await getSample();
+  const { project, repo, repoPath, requirement, root, a, b } = s;
+  assert.equal(repo.location, realpath(repoPath), "the repository root is registered");
+  assert.equal(repo.name, "sample-backend");
+  assert.equal(repo.note, "后端服务");
+  assert.equal(repo.kind, "local");
+
+  const again = await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "local", location: repoPath });
+  assert.equal(again.status, 409, "the same repository is not registered twice");
+
+  const head = git(repoPath, "rev-parse", "HEAD");
+  assert.match(a.feature.branch, /^banyan\/add-export-[a-z0-9]{6}$/);
+  assert.equal(a.feature.baseCommit, head);
+  assert.equal(a.node.kind, "repo");
+  assert.equal(a.node.parentId, root.id, "the repository session hangs under the requirement's entry node");
+  assert.equal(a.node.requirementId, requirement.id);
+  assert.equal(a.node.cwd, a.feature.path);
+  assert.ok(a.feature.path.startsWith(join(srv.cfg.dataDir, "worktrees", project.id)), "worktrees live in the data directory");
+  assert.equal(existsSync(join(a.feature.path, ".git")), true);
+  assert.equal(git(a.feature.path, "rev-parse", "--abbrev-ref", "HEAD"), a.feature.branch);
+  assert.equal(status(a.feature.path), "", "the new worktree is clean");
+
+  assert.notEqual(b.feature.branch, a.feature.branch, "a second feature with the same name gets its own branch");
+  assert.notEqual(b.feature.path, a.feature.path);
+  assert.equal(git(b.feature.path, "rev-parse", "--abbrev-ref", "HEAD"), b.feature.branch);
+
+  const custom = await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "自定义", branch: "feature/custom-name" });
+  assert.equal(custom.status, 200, JSON.stringify(custom.body));
+  assert.equal(custom.body.feature.branch, "feature/custom-name");
+  const taken = await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "再次自定义", branch: "feature/custom-name" });
+  assert.equal(taken.status, 200);
+  assert.equal(taken.body.feature.branch, "feature/custom-name-2", "an existing branch name gets a number; nothing is checked out over it");
+  assert.equal((await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "x", branch: "bad..name" })).status, 400);
+  assert.equal((await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: "r_none", title: "x" })).status, 400);
+
+  // Uncommitted work in one feature never shows up in the other or in the original checkout.
+  const fileA = join(a.feature.path, "src/index.js");
+  const fileB = join(b.feature.path, "src/index.js");
+  writeFileSync(fileA, "// feature A\n");
+  writeFileSync(fileB, "// feature B\n");
+  git(a.feature.path, "add", "src/index.js");
+  writeFileSync(join(a.feature.path, "untracked-a.txt"), "a");
+  assert.equal(readFileSync(fileB, "utf8"), "// feature B\n");
+  assert.equal(existsSync(join(b.feature.path, "untracked-a.txt")), false);
+  assert.equal(status(b.feature.path), " M src/index.js", "B only sees its own change, unstaged");
+  assert.equal(status(a.feature.path), "M  src/index.js\n?? untracked-a.txt", "A's staged file stays staged, and only in A");
+  assert.equal(readFileSync(join(repoPath, "src/index.js"), "utf8"), "module.exports = 1;\n", "the original checkout is untouched");
+  assert.equal(status(repoPath), "");
+  assert.equal(git(repoPath, "rev-parse", "--abbrev-ref", "HEAD"), git(repoPath, "symbolic-ref", "--short", "HEAD"), "the original checkout keeps its branch");
+});
+
+test("the page sees each feature's branch, commits and uncommitted changes", async () => {
+  const s = await getSample();
+  const control = await ws("/ws/control", { origin, protocols: protocols() });
+  const withA = (f: any) => f.worktree?.staged === 1 && f.worktree?.untracked === 1;
+  const first = await stateWhere(control.next!, (m) => m.features.some((f: any) => f.id === s.a.feature.id && withA(f)), "A's summary");
+  const fb = first.features.find((f: any) => f.id === s.b.feature.id);
+  control.socket!.close();
+  assert.equal(fb.branch, s.b.feature.branch);
+  assert.deepEqual([fb.worktree.staged, fb.worktree.unstaged, fb.worktree.untracked, fb.worktree.commits, fb.worktree.dirty], [0, 1, 0, 0, true]);
+
+  commit(s.a.feature.path, "feature A");
+  assert.equal(git(s.b.feature.path, "log", "--format=%s", "-1"), "initial", "A's commit is not in B");
+  const control2 = await ws("/ws/control", { origin, protocols: protocols() });
+  const committed = await stateWhere(
+    control2.next!,
+    (m) => m.features.some((f: any) => f.id === s.a.feature.id && f.worktree?.commits === 1),
+    "A's commit",
+  );
+  control2.socket!.close();
+  const fa = committed.features.find((f: any) => f.id === s.a.feature.id).worktree;
+  assert.deepEqual([fa.commits, fa.staged, fa.dirty], [1, 0, false], "A: one commit, the staged file is now committed");
+});
+
+test("a repository in use cannot be removed; names and notes can be edited; an unused one can", async () => {
+  const s = await getSample();
+  const removed = await call("DELETE", `/api/repos/${s.repo.id}`, auth());
+  assert.equal(removed.status, 409);
+  assert.match(removed.body.error, /已有功能在开发/);
+  const edited = await call("PATCH", `/api/repos/${s.repo.id}`, auth(), { name: "后端", note: "订单与账号" });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.repo.name, "后端");
+  assert.equal(edited.body.repo.note, "订单与账号");
+  assert.equal((await call("PATCH", `/api/repos/${s.repo.id}`, auth(), { name: "" })).status, 400);
+  const spare = makeRepo(join(dir, "spare"));
+  const added = (await call("POST", `/api/projects/${s.project.id}/repos`, auth(), { kind: "local", location: spare })).body.repo;
+  assert.equal((await call("DELETE", `/api/repos/${added.id}`, auth())).status, 200);
+  assert.equal((await call("DELETE", `/api/repos/${added.id}`, auth())).status, 404);
+  assert.equal(existsSync(spare), true, "removing a local repository only forgets it; the checkout stays");
+  assert.equal((await call("GET", "/api/state", auth())).body.repos.some((r: any) => r.id === added.id), false);
+});
+
+test("a Git address is cloned into the data directory before features can use it", async () => {
+  const source = makeRepo(join(dir, "remote-source"), { "README.md": "# remote\n" });
+  const bare = join(dir, "remote.git");
+  execFileSync("git", ["clone", "-q", "--bare", source, bare]);
+  const project = (await call("POST", "/api/projects", auth(), { name: "克隆项目" })).body.project;
+  const repo = (await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "git", location: `file://${bare}`, note: "远端示例" })).body.repo;
+  assert.equal(repo.name, "remote");
+  assert.equal(repo.cloneStatus, "pending", "registration returns at once; the clone runs in the background");
+  await waitFor(() => (srv.store.repo(repo.id)!.cloneStatus === "ready" ? true : undefined), "clone");
+  assert.equal(existsSync(join(srv.cfg.dataDir, "repos", repo.id, ".git")), true);
+
+  const requirement = (await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "远端功能" })).body.requirement;
+  const feature = await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "Remote change" });
+  assert.equal(feature.status, 200, JSON.stringify(feature.body));
+  const plain = await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "接口约定" });
+  assert.equal(plain.body.feature.branch, `banyan/${plain.body.feature.id.slice(2)}`, "a title without Latin letters still gets a valid branch");
+  writeFileSync(join(feature.body.feature.path, "README.md"), "# changed\n");
+  commit(feature.body.feature.path, "remote feature");
+  assert.equal(status(source), "", "the source behind the address is not touched");
+
+  const broken = (await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "git", location: `file://${join(dir, "no-such-repo.git")}` })).body.repo;
+  const failed = await waitFor(() => (srv.store.repo(broken.id)!.cloneStatus === "error" ? srv.store.repo(broken.id) : undefined), "failed clone");
+  assert.match(failed.cloneError!, /克隆失败/);
+  assert.equal(existsSync(join(srv.cfg.dataDir, "repos", broken.id)), false, "a failed clone leaves no directory behind");
+  const req2 = (await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "不能建功能" })).body.requirement;
+  const refused = await call("POST", `/api/requirements/${req2.id}/features`, auth(), { repoId: broken.id, title: "x" });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /尚未克隆成功/);
+  assert.equal((await call("POST", `/api/repos/${repo.id}/clone`, auth(), {})).status, 409, "a clone that features were built on is not replaced");
+  assert.equal((await call("POST", `/api/repos/${broken.id}/clone`, auth(), {})).status, 202, "a failed clone can be retried");
+  await sleep(500);
+  // An unused Git repository takes its clone with it.
+  assert.equal((await call("DELETE", `/api/repos/${broken.id}`, auth())).status, 200);
+});
+
+test("terminal stream: the node runs in its worktree; input reaches the PTY; reconnect replays the screen with the same process", async () => {
+  const s = await getSample();
+  srv.cfg.claudeCommand = pwdEcho;
+  try {
+    const node = s.a.node;
+    assert.equal(node.status, "none");
+    const started = await call("POST", `/api/nodes/${node.id}/start`, auth(), {});
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const pid = started.body.node.run.pid;
+    assert.equal(started.body.node.status, "running");
+
+    const first = await ws(`/ws/term/${node.id}`, { origin, protocols: protocols() });
+    assert.ok(first.ok);
+    assert.equal(first.first!.node.run.pid, pid);
+    // The node's opening line is in the replayed screen or in the first output messages.
+    let screen: string = first.first!.d;
+    const until = async (needle: string, what: string) => {
+      const deadline = Date.now() + 10_000;
+      while (!screen.includes(needle)) {
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}; screen=${JSON.stringify(screen.slice(0, 200))}`);
+        const msg = await Promise.race([first.next!(), sleep(1000).then(() => null)]);
+        if (msg?.t === "out") screen += msg.d;
+      }
+    };
+    await until(`cwd=${node.cwd}`, "the node's opening line");
+    first.socket!.send(JSON.stringify({ t: "in", d: "中文草稿" }));
+    await until("中文草稿", "the echo of what was typed");
+    first.socket!.close();
+    await sleep(50);
+
+    const second = await ws(`/ws/term/${node.id}`, { origin, protocols: protocols() });
+    assert.equal(second.first!.t, "snapshot");
+    assert.ok(second.first!.d.includes(`cwd=${node.cwd}`), "the replayed screen shows the node ran in the feature's worktree");
+    assert.ok(second.first!.d.includes("中文草稿"), "and the visible draft");
+    assert.equal(second.first!.node.run.pid, pid, "reconnecting does not start a new process");
+    second.socket!.send(JSON.stringify({ t: "resize", cols: 100, rows: 30 }));
+    await sleep(100);
+    assert.deepEqual(srv.nodes.get(node.id)!.terminalSize, { cols: 100, rows: 30 }, "the node's terminal is resized to the page's");
+
+    assert.equal((await call("POST", `/api/nodes/${node.id}/start`, auth(), {})).status, 409, "a node with a running session does not start a second one");
+    assert.equal((await call("POST", `/api/nodes/${node.id}/stop`, auth(), { method: "nope" })).status, 400);
+    assert.equal((await call("POST", `/api/nodes/${node.id}/stop`, auth(), { method: "sigterm" })).status, 200);
+    const exited = await waitFor(() => (srv.nodes.get(node.id)!.status === "exited" ? srv.nodes.get(node.id)!.toJSON() : undefined), "exit");
+    assert.equal(exited.run!.pid, pid);
+    assert.equal(exited.run!.signal, 15);
+    assert.equal(exited.run!.endReason, "observed");
+    assert.equal(exited.agentState, "unknown");
+    assert.equal(exited.attention, null);
+    assert.equal(srv.nodes.get(node.id)!.lastRun!.prompts, 0);
+    second.socket!.close();
+    assert.equal((await call("POST", `/api/nodes/${node.id}/resume`, auth(), {})).status, 409, "a run without any submitted prompt has no conversation to resume");
+    assert.equal(existsSync(join(s.a.feature.path, "untracked-a.txt")), true, "ending the session keeps the worktree and its files");
+  } finally {
+    srv.cfg.claudeCommand = echo;
+  }
+});
+
+test("seen and release: opening a node clears the unseen flag; an unverified run is closed without signalling", async () => {
+  const s = await getSample();
+  const rt = srv.nodes.get(s.root.id)!;
+  assert.equal((await call("POST", `/api/nodes/${s.root.id}/release`, auth(), {})).status, 409, "nothing to release");
+  // A run record left open by a server that went away, pointing at this test process.
+  const run: Run = { runId: "r-open", sessionId: "s-open", holder: "direct", pid: process.pid, pidStart: procStart(process.pid), startedAt: new Date().toISOString(), prompts: 0 };
+  srv.store.runs(s.root.id).push(run);
+  srv.store.save();
+  await rt.reconcile();
+  assert.equal(rt.status, "unverified", "the same live process is reported as unverified, not as running");
+  assert.equal((await call("POST", `/api/nodes/${s.root.id}/start`, auth(), {})).status, 409);
+  const released = await call("POST", `/api/nodes/${s.root.id}/release`, auth(), {});
+  assert.equal(released.status, 200);
+  assert.equal(released.body.node.status, "exited");
+  assert.equal(released.body.node.run.endReason, "released");
+  assert.equal(released.body.node.run.exitCode, null, "no exit code is invented for a process the workbench did not watch");
+
+  run.pidStart = 1; // the pid now belongs to a different process
+  delete run.endedAt;
+  delete run.endReason;
+  srv.store.save();
+  await rt.reconcile();
+  assert.equal(rt.status, "exited", "a reused pid is not mistaken for the run");
+  assert.equal(rt.lastRun!.endReason, "previous-server");
+  assert.equal(rt.lastRun!.exitCode, null);
+});
+
+test("hook events: a matching prompt raises a notice, a foreign session is ignored, answering clears it", async () => {
+  const s = await getSample();
+  const node = srv.nodes.get(s.root.id)!;
+  // Through a function, so that type narrowing after an assertion does not hide later values.
+  const att = () => node.attention;
+  const hook = (payload: object, runId?: string) =>
+    new Promise<void>((resolve) => {
+      const sock = connect(node.hookSocket, () => {
+        sock.end(JSON.stringify({ node: node.node.id, run: runId ?? node.lastRun!.runId, payload }) + "\n");
+      });
+      sock.on("close", () => resolve());
+      sock.on("error", () => resolve());
+    });
+  await node.start();
+  const run = node.lastRun!;
+  await hook({ hook_event_name: "PermissionRequest", session_id: "forged", tool_name: "Bash", tool_input: { command: "rm -rf x" } });
+  assert.equal(node.attention, null, "a foreign session id is ignored");
+  assert.equal(node.timeline.at(-1)!.effect, "ignored");
+  await hook({ hook_event_name: "PermissionRequest", session_id: run.sessionId }, "another-run");
+  assert.equal(node.attention, null, "another run of the same node is ignored too");
+
+  await hook({ hook_event_name: "UserPromptSubmit", session_id: run.sessionId });
+  assert.equal(node.agentState, "working");
+  assert.equal(srv.store.lastRun(node.node.id)!.prompts, 1, "the prompt count is recorded for resume");
+
+  await hook({ hook_event_name: "PermissionRequest", session_id: run.sessionId, tool_name: "Bash", tool_input: { command: "date > b-time.txt" } });
+  assert.equal(att()?.kind, "permission");
+  assert.match(att()!.summary, /date > b-time\.txt/);
+  assert.equal(node.toJSON().unseen, true, "the person has not opened this node since the prompt appeared");
+  assert.equal((await call("POST", `/api/nodes/${node.node.id}/seen`, auth(), {})).status, 200);
+  assert.equal(node.toJSON().unseen, false);
+
+  await hook({ hook_event_name: "PreToolUse", session_id: run.sessionId, tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "续期失败后允许重试吗？" }] } });
+  assert.equal(att()?.kind, "question");
+  assert.match(att()!.summary, /重试/);
+  await hook({ hook_event_name: "PostToolUse", session_id: run.sessionId, tool_name: "AskUserQuestion" });
+  assert.equal(node.attention, null, "answering clears the notice, confirmed by the event");
+  assert.equal(node.lastClear?.confirmed, true);
+
+  // An interrupt sent from the workbench leaves no event to say whether the turn really ended.
+  await hook({ hook_event_name: "UserPromptSubmit", session_id: run.sessionId });
+  assert.equal(node.agentState, "working");
+  await node.stop("esc");
+  assert.equal(node.agentState, "unknown", "the node is no longer reported as working after an interrupt");
+  node.input("x");
+  assert.equal(node.agentState, "unknown");
+
+  await hook({ hook_event_name: "Stop", session_id: run.sessionId });
+  assert.equal(node.agentState, "waiting");
+  assert.ok(node.lastStopAt);
+  assert.equal(node.toJSON().unseen, true, "a finished reply counts as waiting for the person");
+  const timeline = (await call("GET", `/api/nodes/${node.node.id}/timeline`, auth())).body.timeline;
+  assert.equal(timeline.length, node.timeline.length);
+  assert.ok(timeline.some((e: any) => e.event === "PermissionRequest" && e.effect === "raise"));
+
+  await hook({ hook_event_name: "PermissionRequest", session_id: run.sessionId, tool_name: "Bash", tool_input: { command: "ls" } });
+  assert.ok(node.attention);
+  await node.stop("sigkill");
+  await waitFor(() => (node.status === "exited" ? node : undefined), "exit");
+  assert.equal(node.attention, null, "a notice does not outlive its run");
+  assert.equal(node.agentState, "unknown");
+  assert.equal(node.lastRun!.signal, 9);
+
+  // A page attached across runs is told to drop the old screen before the new run's output.
+  const viewer = await ws(`/ws/term/${node.node.id}`, { origin, protocols: protocols() });
+  assert.ok(viewer.first!.d.includes("run marked ended") || typeof viewer.first!.d === "string");
+  await node.start({ resume: true });
+  const reset = await Promise.race([viewer.next!(), sleep(2000).then(() => null)]);
+  assert.equal(reset?.t, "reset", "the new run announces itself before any of its output");
+  assert.equal(reset.run, node.lastRun!.runId);
+  viewer.socket!.close();
+  assert.equal(node.lastRun!.resumedFrom, run.runId);
+  assert.equal(node.lastRun!.sessionId, run.sessionId, "resuming continues the same conversation");
+  await node.stop("terminate");
+  await waitFor(() => (node.status === "exited" ? node : undefined), "exit");
+});
+
+test("state pushes reach the page's control socket", async () => {
+  const control = await ws("/ws/control", { origin, protocols: protocols() });
+  assert.equal(control.first!.t, "state");
+  const created = await call("POST", "/api/projects", auth(), { name: "推送" });
+  const found = await stateWhere(control.next!, (m) => m.projects.some((p: any) => p.id === created.body.project.id), "a push carrying the new project");
+  control.socket!.close();
+  assert.ok(found, "a push carries the new project");
+});
+
+test("a feature whose worktree directory was removed starts again from its branch; a missing branch is reported", async () => {
+  const s = await getSample();
+  const node = s.b.node;
+  const gone = s.b.feature.path;
+  rmSync(gone, { recursive: true, force: true });
+  execFileSync("git", ["-C", s.repoPath, "worktree", "prune"]);
+  assert.equal(existsSync(gone), false);
+  const started = await call("POST", `/api/nodes/${node.id}/start`, auth(), {});
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.node.status, "running");
+  assert.match(started.body.restored, /按分支 .* 重建/);
+  assert.equal(existsSync(join(gone, ".git")), true, "the worktree is back");
+  assert.equal(git(gone, "rev-parse", "--abbrev-ref", "HEAD"), s.b.feature.branch);
+  assert.equal(readFileSync(join(gone, "src/index.js"), "utf8"), "module.exports = 1;\n", "only what was committed is back; uncommitted work is not invented");
+  await srv.nodes.get(node.id)!.stop("terminate");
+  await waitFor(() => (srv.nodes.get(node.id)!.status === "exited" ? true : undefined), "exit");
+  git(s.repoPath, "worktree", "remove", "--force", gone);
+  git(s.repoPath, "branch", "-D", s.b.feature.branch);
+  const refused = await call("POST", `/api/nodes/${node.id}/start`, auth(), {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /分支 .* 也不存在/);
+  // A project directory that was removed is created again, empty.
+  const projectDir = join(dir, "removed-project-dir");
+  mkdirSync(projectDir);
+  const custom = (await call("POST", "/api/projects", auth(), { name: "目录被删", dir: projectDir })).body.project;
+  const req = (await call("POST", "/api/requirements", auth(), { projectId: custom.id, title: "x" })).body;
+  rmSync(custom.dir, { recursive: true, force: true });
+  const again = await call("POST", `/api/nodes/${req.root.id}/start`, auth(), {});
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(existsSync(custom.dir), true);
+  assert.equal(again.body.restored, undefined, "nothing is claimed about an empty directory");
+  await srv.nodes.get(req.root.id)!.stop("terminate");
+});
+
+test("a feature is removed from the workbench only after its session ended; its worktree, branch and commits stay", async () => {
+  const s = await getSample();
+  const state = () => call("GET", "/api/state", auth()).then((r) => r.body);
+  const custom = (await state()).features.find((f: any) => f.title === "自定义");
+  const node = (await state()).nodes.find((n: any) => n.featureId === custom.id);
+  const counts = async () => [((await state()).features as any[]).length, ((await state()).nodes as any[]).length] as const;
+  srv.cfg.claudeCommand = echo;
+  await call("POST", `/api/nodes/${node.id}/start`, auth(), {});
+  const busy = await call("DELETE", `/api/features/${custom.id}`, auth());
+  assert.equal(busy.status, 409, "a feature with a running session is not removed");
+  assert.match(busy.body.error, /先结束会话/);
+  await srv.nodes.get(node.id)!.stop("terminate");
+  await waitFor(() => (srv.nodes.get(node.id)!.status === "exited" ? true : undefined), "exit");
+  const before = await counts();
+  writeFileSync(join(custom.path, "left-uncommitted.txt"), "kept\n");
+  const removed = await call("DELETE", `/api/features/${custom.id}`, auth());
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.removed, custom.id);
+  assert.equal(removed.body.kept.branch, custom.branch);
+  assert.equal(removed.body.kept.summary.untracked, 1, "the reply says what is still uncommitted in the kept worktree");
+  assert.deepEqual(await counts(), [before[0]! - 1, before[1]! - 1], "one feature and one node fewer");
+  assert.equal((await state()).features.some((f: any) => f.id === custom.id), false);
+  assert.equal((await state()).nodes.some((n: any) => n.id === node.id), false);
+  assert.equal(srv.nodes.has(node.id), false, "the node's sockets are closed with it");
+  assert.equal(existsSync(custom.path), true, "the worktree is kept");
+  assert.equal(readFileSync(join(custom.path, "left-uncommitted.txt"), "utf8"), "kept\n", "with what was uncommitted in it");
+  assert.equal(git(s.repoPath, "rev-parse", "--verify", `refs/heads/${custom.branch}`), git(custom.path, "rev-parse", custom.branch), "the branch is kept");
+  assert.equal((await call("DELETE", `/api/features/${custom.id}`, auth())).status, 404);
+  assert.equal((await call("POST", `/api/nodes/${node.id}/start`, auth(), {})).status, 404, "the removed node can no longer be started");
+});
+
+test("a second workbench on the same data directory is refused", async () => {
+  const cfg = loadConfig(["--port", String(srv.address.port + 7), "--data", srv.cfg.dataDir, "--claude", echo]);
+  await assert.rejects(startServer(cfg), /已有 Banyan 服务/);
+});
+
+test("records survive a restart: projects and worktrees are found again; ended runs are not shown as running", async () => {
+  const s = await getSample();
+  const before = (await call("GET", "/api/state", auth())).body;
+  const cfg = srv.cfg;
+  const dataDir = cfg.dataDir;
+  await srv.close();
+  agent.destroy();
+  assert.equal(existsSync(join(dataDir, "server.pid")), false, "the lock is released on a clean stop");
+  srv = await startServer(cfg);
+  session = (await call("POST", "/api/login", { origin }, { token: loginToken() })).body.session;
+  const after = (await call("GET", "/api/state", auth())).body;
+  assert.deepEqual(after.projects.map((p: any) => p.id), before.projects.map((p: any) => p.id));
+  assert.deepEqual(after.repos.map((r: any) => [r.id, r.name, r.cloneStatus]), before.repos.map((r: any) => [r.id, r.name, r.cloneStatus]));
+  assert.deepEqual(after.requirements.map((r: any) => r.id), before.requirements.map((r: any) => r.id));
+  assert.deepEqual(after.features.map((f: any) => [f.id, f.branch, f.path]), before.features.map((f: any) => [f.id, f.branch, f.path]));
+  assert.deepEqual(after.nodes.map((n: any) => [n.id, n.parentId, n.cwd]), before.nodes.map((n: any) => [n.id, n.parentId, n.cwd]));
+  for (const n of after.nodes) assert.ok(["none", "exited"].includes(n.status), `${n.id} is ${n.status} after a restart`);
+  const ran = after.nodes.filter((n: any) => n.run);
+  assert.ok(ran.length >= 2);
+  for (const n of ran) {
+    assert.equal(n.status, "exited");
+    assert.ok(n.run.endedAt);
+  }
+  assert.ok(ran.some((n: any) => n.run.endReason === "observed" && n.run.signal), "a run ended by the previous server's shutdown keeps its real signal");
+  assert.equal(existsSync(join(s.a.feature.path, ".git")), true, "the worktree is still there");
+  assert.equal(readFileSync(join(s.a.feature.path, "untracked-a.txt"), "utf8"), "a", "so is the uncommitted work");
+});

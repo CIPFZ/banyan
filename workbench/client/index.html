@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banyan</title>
+  <link rel="icon" href="/banyan-icon.png">
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <img class="logo" src="/banyan-icon.png" alt="">
+    <strong>Banyan</strong>
+    <span id="crumb"></span>
+    <span id="conn" role="status"></span>
+    <button id="toggle-collapse" type="button" hidden>收起终端</button>
+  </header>
+  <div id="notices" aria-live="polite"></div>
+  <main>
+    <nav id="nav" aria-label="项目与需求"></nav>
+    <aside id="tree" aria-label="会话树" hidden></aside>
+    <section id="stage">
+      <div id="stage-head"></div>
+      <div id="terminals"></div>
+      <details id="events" hidden>
+        <summary>事件记录 <span class="muted">（Claude Code hook 事件）</span></summary>
+        <div class="ev-bar"><button id="events-refresh" type="button" class="link">刷新</button></div>
+        <div id="events-body"></div>
+      </details>
+    </section>
+  </main>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
