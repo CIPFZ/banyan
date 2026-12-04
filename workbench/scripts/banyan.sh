@@ -8,8 +8,10 @@
 #   sh workbench/scripts/banyan.sh log          the last lines of its log
 #   sh workbench/scripts/banyan.sh login-url    the one-time link that opens the page
 #
-# BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_ARGS holds
-# further arguments of the server, for example "--permission-mode default". The server starts
+# BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_LISTEN is the
+# address to listen on (default 0.0.0.0, this machine's address included; 127.0.0.1 keeps the
+# page to this machine). BANYAN_ARGS holds further arguments of the server, for example
+# "--permission-mode default". The server starts
 # with the PATH of a login shell and the names in KEEP below, not with whatever the calling
 # terminal (or an agent session inside it) happens to carry; BANYAN_PASS_ENV adds names to KEEP.
 set -eu
@@ -23,7 +25,27 @@ URL="http://127.0.0.1:$PORT/"
 KEEP="HOME USER LOGNAME SHELL TZ LANG LC_ALL SSH_AUTH_SOCK GIT_SSH GIT_SSH_COMMAND GIT_ASKPASS http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"
 KEEP="$KEEP${BANYAN_PASS_ENV:+ $BANYAN_PASS_ENV}"
 ARGS=${BANYAN_ARGS:-}
+LISTEN=${BANYAN_LISTEN:-}
 LOGIN_PATH=$(bash -lc 'printf %s "$PATH"' 2>/dev/null || true)
+
+addresses() {
+  if command -v ip >/dev/null 2>&1; then
+    ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); if (a[1] !~ /^127\./) print a[1]}'
+  else
+    hostname -I 2>/dev/null | tr ' ' '\n' | grep -v '^127\.' | grep -v ':'
+  fi
+}
+
+show_addresses() {
+  # From the log of the running instance: only an instance that listens on every address is
+  # reached by the machine's own addresses.
+  on=$(grep -o 'listening on [^ ]*' "$LOG" 2>/dev/null | tail -n 1 | cut -d' ' -f3 | cut -d: -f1)
+  case "$on" in
+    0.0.0.0 | ::)
+      for ip in $(addresses); do echo "  http://$ip:$PORT/"; done
+      ;;
+  esac
+}
 
 running_pid() {
   [ -f "$PIDFILE" ] || return 1
@@ -66,6 +88,7 @@ start() {
       [ -n "$value" ] && set -- "$@" "$name=$value"
     done
     [ -n "$LOGIN_PATH" ] && set -- "$@" "PATH=$LOGIN_PATH"
+    [ -n "$LISTEN" ] && set -- "$@" "--listen=$LISTEN"
     # ARGS is meant to be several arguments.
     # shellcheck disable=SC2086
     exec env -i "$@" TERM=dumb setsid nohup node dist/src/server.js --port "$PORT" --data "$DATA" $ARGS >>"$LOG" 2>&1 </dev/null &
@@ -76,6 +99,7 @@ start() {
   done
   if pid=$(running_pid); then
     echo "Banyan 已启动（pid $pid）：$URL"
+    show_addresses
     echo "  数据 $DATA"
     echo "  日志 $LOG"
     grep -E 'code ' "$LOG" | tail -n 1 | sed 's/^/  /'
@@ -108,6 +132,7 @@ status() {
   if pid=$(running_pid); then
     echo "运行中，pid $pid"
     echo "  地址 $URL"
+    show_addresses
     echo "  数据 $DATA"
     echo "  日志 $LOG"
     grep -E 'code ' "$LOG" | tail -n 1 | sed 's/^/  /'
@@ -127,7 +152,14 @@ case "${1:-}" in
   status) status ;;
   log) tail -n "${BANYAN_LOG_LINES:-40}" "$LOG" ;;
   login-url)
-    if running_pid >/dev/null; then cat "$DATA/login-url"; else echo "Banyan 没有在运行。" >&2; exit 1; fi
+    if running_pid >/dev/null; then
+      link=$(cat "$DATA/login-url")
+      echo "$link"
+      for ip in $(addresses); do echo "http://$ip:$PORT/#${link#*#}"; done
+    else
+      echo "Banyan 没有在运行。" >&2
+      exit 1
+    fi
     ;;
   *)
     sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'

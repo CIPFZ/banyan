@@ -7,7 +7,7 @@ import { Agent, request } from "node:http";
 import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, chmodSync, mkdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
 import { startServer, type Running } from "../src/server.js";
@@ -194,18 +194,66 @@ after(async () => {
   await srv.close();
 });
 
-test("listens on loopback only", async () => {
-  assert.equal(srv.address.address, "127.0.0.1");
-  const { networkInterfaces } = await import("node:os");
-  const external = Object.values(networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal);
-  if (!external) return;
-  const net = await import("node:net");
-  const refused = await new Promise<boolean>((resolve) => {
-    const s = net.connect(srv.address.port, external.address);
-    s.on("connect", () => (s.destroy(), resolve(false)));
-    s.on("error", () => resolve(true));
+type Reached = { status: number; body: any } | "refused";
+const statusOf = (r: Reached) => (r === "refused" ? "refused" : r.status);
+
+/** This machine's address other than loopback, when it has one. */
+function externalAddress(): string | null {
+  return (Object.values(networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? null);
+}
+
+/** One raw request to a host, with the Host header the browser would send for it. */
+function reach(host: string, port: number, path: string, headers: Record<string, string> = {}, method = "GET", body?: string) {
+  return new Promise<Reached>((resolve, reject) => {
+    const r = request({ host, port, method, path, agent, headers: { host: `${host}:${port}`, ...headers } }, (res) => {
+      let data = "";
+      res.on("data", (d) => (data += d));
+      res.on("end", () => {
+        let parsed: unknown = data;
+        try {
+          parsed = JSON.parse(data);
+        } catch {
+          /* html */
+        }
+        resolve({ status: res.statusCode!, body: parsed });
+      });
+    });
+    r.on("error", (e) => ((e as NodeJS.ErrnoException).code === "ECONNREFUSED" ? resolve("refused") : reject(e)));
+    r.end(body);
   });
-  assert.ok(refused, `port must not accept connections on ${external.address}`);
+}
+
+test("by default the page is reached as this machine's own address, and by nothing else", async () => {
+  assert.equal(srv.address.address, "0.0.0.0");
+  const external = externalAddress();
+  if (external) {
+    // The same port reached through this machine's address, naming it in Host.
+    assert.equal(statusOf(await reach(external, srv.address.port, "/")), 200, `the page must be served on ${external}`);
+    assert.equal(statusOf(await reach(external, srv.address.port, "/api/state")), 401, "reached by address, the API still needs a session");
+    const foreign = statusOf(await reach(external, srv.address.port, "/", { host: `evil.example:${srv.address.port}` }));
+    assert.equal(foreign, 421, "another name in Host is refused, whichever address carried it");
+    // Logging in from the page served at that address.
+    const token = loginToken();
+    const origin = `http://${external}:${srv.address.port}`;
+    const login = await reach(external, srv.address.port, "/api/login", { origin, "content-type": "application/json" }, "POST", JSON.stringify({ token }));
+    assert.equal(statusOf(login), 200);
+    session = login === "refused" ? session : login.body.session;
+    assert.equal((await call("GET", "/api/state", auth())).status, 200);
+  }
+  assert.equal(srv.cfg.host, "0.0.0.0");
+});
+
+test("--listen 127.0.0.1 keeps the workbench to this machine", async () => {
+  const external = externalAddress();
+  const port = srv.address.port + 3;
+  const local = await startServer(loadConfig(["--port", String(port), "--data", join(dir, "data-loopback"), "--claude", echo, "--listen", "127.0.0.1"]));
+  try {
+    assert.equal(local.address.address, "127.0.0.1");
+    assert.equal(statusOf(await reach("127.0.0.1", port, "/")), 200);
+    if (external) assert.equal(await reach(external, port, "/"), "refused", `nothing listens on ${external}:${port}`);
+  } finally {
+    await local.close();
+  }
 });
 
 test("login requires Origin, rejects bad tokens and is single-use", async () => {

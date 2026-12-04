@@ -321,7 +321,8 @@ async function stopServer() {
 }
 async function startServer() {
   const out = openSync(`${DATA}/server.log`, "a");
-  const child = spawn("node", ["dist/src/server.js", "--port", String(PORT), "--data", DATA, "--permission-mode", "default"], {
+  // The verification instance stays on this machine's loopback address; the owner's instance listens more widely.
+  const child = spawn("node", ["dist/src/server.js", "--port", String(PORT), "--data", DATA, "--permission-mode", "default", "--listen", "127.0.0.1"], {
     cwd: WORKBENCH,
     detached: true,
     stdio: ["ignore", out, out],

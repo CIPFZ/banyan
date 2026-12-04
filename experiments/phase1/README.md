@@ -23,7 +23,7 @@ sh experiments/phase1/make-samples.sh ~/.banyan-verify-samples
 
 # 2. 一个与工作数据分开的工作台实例。default 权限模式让真实的工具授权提示出现。
 cd workbench && npm run build
-node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default &
+node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --listen 127.0.0.1 &
 cd ..
 
 # 3. 真实仓库的候选克隆（步骤 s 在它的 worktree 里修改并测试工作台自身）

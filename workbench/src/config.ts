@@ -1,6 +1,7 @@
 // Workbench configuration. Values come from CLI flags.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { isIP } from "node:net";
 import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +10,9 @@ export type HolderKind = "direct" | "tmux";
 
 export interface Config {
   port: number;
-  /** Fixed loopback bind address. Not configurable on purpose (AT-27). */
-  host: "127.0.0.1";
+  /** Address the workbench listens on. All addresses by default, so that the page is reached as
+   *  this machine's address (the owner's decision, 2026-12-04); `127.0.0.1` keeps it to this machine. */
+  host: string;
   holder: HolderKind;
   /** Where Banyan keeps its records, node sockets, clones and feature worktrees. */
   dataDir: string;
@@ -22,7 +24,7 @@ export interface Config {
   permissionMode: string | null;
   /** Interpreter that runs the hook relay inside nodes. */
   python: string;
-  /** Additional Host header values the workbench answers to (e.g. a forwarded address). */
+  /** Other Host header values the workbench answers to, besides its own addresses. */
   extraHosts: string[];
   kitDir: string;
 }
@@ -65,13 +67,15 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("invalid --port");
   const holder = (flag(argv, "holder") ?? "direct") as HolderKind;
   if (holder !== "direct" && holder !== "tmux") throw new Error("--holder must be direct or tmux");
+  const host = flag(argv, "listen") ?? "0.0.0.0";
+  if (!isIP(host)) throw new Error("--listen must be an IP address, for example 127.0.0.1 or 0.0.0.0");
   const passEnv = (flag(argv, "pass-env") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const extra = flag(argv, "claude-args");
   // dist/src/config.js -> workbench/kit
   const kitDefault = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "kit");
   const cfg: Config = {
     port,
-    host: "127.0.0.1",
+    host,
     holder,
     dataDir: resolve(flag(argv, "data") ?? join(homedir(), ".banyan")),
     claudeCommand: flag(argv, "claude") ?? defaultClaude(),

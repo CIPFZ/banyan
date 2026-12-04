@@ -15,19 +15,20 @@ sh workbench/scripts/banyan.sh restart      # 重新构建并重启；运行中�
 sh workbench/scripts/banyan.sh stop
 ```
 
-实例默认在 `127.0.0.1:7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA` 改这两项，`BANYAN_ARGS` 带上服务的其他参数（例如 `--permission-mode default`）。服务以登录 shell 的 `PATH` 和少数几个变量启动，不继承调用它的终端里的其他变量；需要额外继承的用 `BANYAN_PASS_ENV` 写变量名。
+实例默认监听本机所有地址（`0.0.0.0`），端口 `7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA`、`BANYAN_LISTEN` 改端口、数据目录和监听地址，`BANYAN_ARGS` 带上服务的其他参数（例如 `--permission-mode default`）。服务以登录 shell 的 `PATH` 和少数几个变量启动，不继承调用它的终端里的其他变量；需要额外继承的用 `BANYAN_PASS_ENV` 写变量名。
 
-打开页面的步骤：
+打开页面：
 
-1. 在编辑器的“端口”面板里转发 7680（VS Code 的自动端口转发关着时要手动转一次），或自己建 SSH 端口转发。本地的端口要保持一样：页面只接受 `Host` 为 `127.0.0.1:端口` 或 `localhost:端口` 的请求。
-2. 在浏览器打开 `http://127.0.0.1:7680/`。
-3. 取一次性登录链接，把整条链接粘贴到页面的输入框里：
+1. 在浏览器打开 `http://<本机 IP>:7680/`。启动和 `status` 会列出这个地址。
+2. 取一次性登录链接，把整条链接粘贴到页面的输入框里（`login-url` 会同时给出本机 IP 的链接，在浏览器里直接打开也行）：
 
    ```sh
    sh workbench/scripts/banyan.sh login-url
    ```
 
-登录链接用一次即换新。Banyan 服务重启后，取新链接粘贴回同一个页面（或它的地址栏）即可就地重新登录，页面里已有的终端不会重建。通过别的地址访问时（例如网页版编辑器的代理地址），用 `BANYAN_ARGS="--allow-host <地址>"` 启动来放行它。
+登录链接用一次即换新。Banyan 服务重启后，取新链接粘贴回同一个页面（或它的地址栏）即可就地重新登录，页面里已有的终端不会重建。页面只接受本机地址和 `localhost` 作为访问地址；要用别的名字访问，用 `BANYAN_ARGS="--allow-host <地址>"` 启动来放行它。
+
+**这样暴露在哪里。** 监听本机所有地址，意味着网络上能连到本机这个端口的人都能打开登录页；进入仍然需要一次性登录链接（在只有服务用户能读的文件里）或一个已登录的页面会话，而一个页面会话等于能在本机以服务用户的身份执行命令。流量是不加密的 HTTP：登录链接、页面会话和终端内容在网络上是明文。这是负责人在 2026-12-04 的决定（用 IP:端口 直接访问）。想只让本机访问，用 `BANYAN_LISTEN=127.0.0.1` 启动。
 
 **替换在用的实例之前。** 实例一旦用来做真实的工作，重启或换成新版本之前按 [AT-33](../docs/acceptance.md) 核对：先在数据目录的副本上试升级并演练退回，再替换。
 
@@ -38,6 +39,7 @@ sh workbench/scripts/banyan.sh stop
 | 参数 | 作用 |
 | --- | --- |
 | `--port <端口>` | 监听端口，默认 `7680` |
+| `--listen <地址>` | 监听地址，默认 `0.0.0.0`（本机所有地址）；`127.0.0.1` 只让本机访问 |
 | `--data <目录>` | 数据目录，默认 `~/.banyan`。记录、克隆、功能 worktree 和登录链接都在这里 |
 | `--claude <程序>` | 节点启动的程序，默认优先 `tclaude`，其次是 `claude` |
 | `--permission-mode <模式>` | 传给 CC 的 `--permission-mode`。留空沿用你自己的 Claude Code 设置；W-02 和第一阶段验收用的是 `default`，这样会出现工具授权提示 |

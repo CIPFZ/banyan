@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -75,6 +75,28 @@ function expandPath(v: unknown): string {
   return s;
 }
 
+/**
+ * What a browser may write in `Host`, besides the loopback names: the addresses of this machine
+ * that the chosen listen address covers, and whatever the operator allowed with `--allow-host`.
+ * Anything else is refused (DNS-rebinding defence).
+ */
+function furtherHosts(cfg: Config): string[] {
+  const hosts = new Set<string>(cfg.extraHosts);
+  const loopbackOnly = cfg.host === "127.0.0.1" || cfg.host === "::1";
+  if (loopbackOnly) return [...hosts];
+  const anyAddress = cfg.host === "0.0.0.0" || cfg.host === "::";
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const i of addresses ?? []) {
+      if (i.internal) continue;
+      // IPv6 addresses are served only when listening on `::`.
+      if (i.family === "IPv6" && cfg.host !== "::") continue;
+      if (i.family === "IPv4" && !anyAddress && cfg.host !== i.address) continue;
+      hosts.add(i.family === "IPv6" ? `[${i.address}]:${cfg.port}` : `${i.address}:${cfg.port}`);
+    }
+  }
+  return [...hosts];
+}
+
 /** The commit the workbench's sources are at, and whether they differ from it. */
 function codeVersion(): string {
   try {
@@ -124,7 +146,7 @@ export async function startServer(cfg: Config): Promise<Running> {
     (token) => {
       writeFileSync(p.loginFile, `${url}#login=${token}\n`, { mode: 0o600 });
     },
-    cfg.extraHosts,
+    furtherHosts(cfg),
   );
   const holder: Holder = cfg.holder === "tmux" ? new TmuxHolder(cfg.dataDir) : new DirectHolder();
   const baseEnv = buildBaseEnv(cfg.passEnv);
@@ -712,7 +734,8 @@ export async function startServer(cfg: Config): Promise<Running> {
   });
 
   await new Promise<void>((r) => server.listen(cfg.port, cfg.host, r));
-  log(`listening on ${url} (holder=${cfg.holder}); login link written to ${p.loginFile}`);
+  const openAt = [...auth.allowedHosts].map((h) => `http://${h}/`).join("  ");
+  log(`listening on ${cfg.host}:${cfg.port} (holder=${cfg.holder}); the page is at ${openAt}; login link written to ${p.loginFile}`);
   log(`node program=${cfg.claudeCommand} data=${cfg.dataDir} nodes=${nodes.size}`);
   log(`code ${codeVersion()} · node ${process.version}`);
 
