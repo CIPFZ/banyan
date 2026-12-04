@@ -21,8 +21,11 @@ import {
   checkBranchName,
   checkoutWorktree,
   clone,
+  effectiveAddress,
   headCommit,
+  remoteUrls,
   repoBasename,
+  repoKey,
   repoRoot,
   worktreeInfo,
   type WorktreeInfo,
@@ -245,6 +248,37 @@ export async function startServer(cfg: Config): Promise<Running> {
   };
   const featureOf = (repoId: string): Feature | undefined => store.data.features.find((f) => f.repoId === repoId);
 
+  const kindLabel = (repo: Repo): string => (repo.kind === "local" ? "本地路径" : "Git 地址");
+
+  /**
+   * What tells a registered repository apart: its own address, and for a local checkout the
+   * addresses of its remotes. A repository is added to a project once, whichever form is used,
+   * so a later one is compared against these keys.
+   */
+  async function repoKeys(repo: Repo): Promise<Set<string>> {
+    const keys = new Set<string>();
+    keys.add(repoKey(repo.location));
+    if (repo.kind === "git") {
+      keys.add(repoKey(await effectiveAddress(undefined, repo.location)));
+      return keys;
+    }
+    if (!existsSync(repo.location)) return keys;
+    for (const url of await remoteUrls(repo.location).catch(() => [] as string[])) {
+      keys.add(repoKey(url));
+      keys.add(repoKey(await effectiveAddress(repo.location, url)));
+    }
+    return keys;
+  }
+
+  /** The registered repository in this project that is the same as the one being added, if any. */
+  async function sameRepository(projectId: string, keys: Set<string>): Promise<Repo | undefined> {
+    for (const other of store.data.repos.filter((r) => r.projectId === projectId)) {
+      const known = await repoKeys(other);
+      for (const key of keys) if (known.has(key)) return other;
+    }
+    return undefined;
+  }
+
   /** POST /api/requirements/:id/features — a feature gets its own worktree and branch, and a node. */
   const createFeature = async (requirementId: string, body: { repoId?: unknown; title?: unknown; branch?: unknown }) => {
     const req = store.requirement(requirementId);
@@ -434,8 +468,20 @@ export async function startServer(cfg: Config): Promise<Running> {
             throw new HttpError(400, sameError(e));
           }
         }
-        if (store.data.repos.some((r) => r.projectId === project.id && r.kind === kind && r.location === location)) {
-          throw new HttpError(409, "这个仓库已经在项目里了");
+        // One repository, once: whether it is given as a checkout or as a Git address, and in
+        // whichever of the forms Git accepts, it is recognised by what its remotes point to.
+        const keys = new Set([repoKey(location)]);
+        if (kind === "local") {
+          for (const url of await remoteUrls(location).catch(() => [] as string[])) {
+            keys.add(repoKey(url));
+            keys.add(repoKey(await effectiveAddress(location, url)));
+          }
+        } else {
+          keys.add(repoKey(await effectiveAddress(undefined, location)));
+        }
+        const already = await sameRepository(project.id, keys);
+        if (already) {
+          throw new HttpError(409, `这个仓库已经在项目里：${already.name}（${kindLabel(already)} ${already.location}）。一个仓库只需要添加一次。`);
         }
         const repo: Repo = {
           id: newId("r"),

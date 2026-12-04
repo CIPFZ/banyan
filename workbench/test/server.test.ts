@@ -378,6 +378,60 @@ test("the page sees each feature's branch, commits and uncommitted changes", asy
   assert.deepEqual([fa.commits, fa.staged, fa.dirty], [1, 0, false], "A: one commit, the staged file is now committed");
 });
 
+test("a repository is added to a project once, whichever form is used", async () => {
+  const source = makeRepo(join(dir, "upstream-src"), { "README.md": "# upstream\n" });
+  const bare = join(dir, "upstream.git");
+  execFileSync("git", ["clone", "-q", "--bare", source, bare]);
+  const clone = (name: string, address: string) => {
+    const path = join(dir, name);
+    execFileSync("git", ["clone", "-q", bare, path]);
+    git(path, "remote", "set-url", "origin", address);
+    return path;
+  };
+  const sshForm = clone("by-ssh", "git@github.com:CIPFZ/banyan.git");
+  const httpsForm = clone("by-https", "https://github.com/CIPFZ/banyan.git");
+  const project = (await call("POST", "/api/projects", auth(), { name: "去重" })).body.project;
+  const add = (kind: "local" | "git", location: string) => call("POST", `/api/projects/${project.id}/repos`, auth(), { kind, location });
+
+  const first = await add("local", sshForm);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+
+  // The same checkout again, another checkout of the same repository, and its Git address.
+  const again = await add("local", sshForm);
+  assert.equal(again.status, 409);
+  assert.match(again.body.error, /by-ssh/);
+  const otherCheckout = await add("local", httpsForm);
+  assert.equal(otherCheckout.status, 409, "another checkout of the same repository is the same repository");
+  assert.match(otherCheckout.body.error, /这个仓库已经在项目里：by-ssh（本地路径 /);
+  for (const [kind, address] of [
+    ["git", "git@github.com:CIPFZ/banyan.git"],
+    ["git", "ssh://git@github.com/CIPFZ/banyan.git"],
+    ["git", "https://github.com/CIPFZ/banyan"],
+  ] as const) {
+    const refused = await add(kind, address);
+    assert.equal(refused.status, 409, `${kind} ${address} should be recognised`);
+    assert.match(refused.body.error, /一个仓库只需要添加一次/);
+  }
+
+  // The other way round: an address first, then a checkout of it.
+  const byAddress = (await call("POST", "/api/projects", auth(), { name: "先写地址" })).body.project;
+  const registered = await call("POST", `/api/projects/${byAddress.id}/repos`, auth(), { kind: "git", location: `file://${bare}` });
+  assert.equal(registered.status, 200, JSON.stringify(registered.body));
+  const checkout = clone("later", `file://${bare}.git`.replace(".git.git", ".git"));
+  const late = await call("POST", `/api/projects/${byAddress.id}/repos`, auth(), { kind: "local", location: checkout });
+  assert.equal(late.status, 409, "a checkout of a repository registered by its address is the same repository");
+  assert.match(late.body.error, /upstream（Git 地址/);
+
+  // Other repositories, and checkouts without a remote, are not confused with it.
+  const spare = makeRepo(join(dir, "no-remote"));
+  assert.equal((await add("local", spare)).status, 200);
+  const other = await add("git", "git@github.com:CIPFZ/other-repo.git");
+  assert.equal(other.status, 200, "a different repository by the same host is not a duplicate");
+  const anotherProject = (await call("POST", "/api/projects", auth(), { name: "另一个项目" })).body.project;
+  assert.equal((await call("POST", `/api/projects/${anotherProject.id}/repos`, auth(), { kind: "local", location: httpsForm })).status, 200, "the rule is per project");
+  void otherCheckout;
+});
+
 test("a repository in use cannot be removed; names and notes can be edited; an unused one can", async () => {
   const s = await getSample();
   const removed = await call("DELETE", `/api/repos/${s.repo.id}`, auth());

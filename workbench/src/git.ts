@@ -46,6 +46,50 @@ export function repoBasename(location: string): string {
   return /[\p{L}\p{N}]/u.test(last) ? last : "repo";
 }
 
+/**
+ * One key per repository address: its host and path, without protocol, user or `.git`, so that
+ * the forms Git accepts for one repository all give the same key. A local path is keyed as
+ * `path/<path>`. Addresses that are not addresses, or not paths, keep their whole text.
+ */
+export function repoKey(address: string): string {
+  const a = address.trim().replace(/\/+$/, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+  if (/^file:\/\//i.test(a)) return `path/${a.replace(/^file:\/\//i, "")}`;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(a)) {
+    try {
+      const u = new URL(a);
+      // A default port does not tell repositories apart; another port does.
+      const port = u.protocol === "ssh:" && u.port === "22" ? "" : u.port ? `:${u.port}` : "";
+      // Percent-encoded and plain paths name the same repository.
+      const path = decodeURIComponent(u.pathname).replace(/^\/+/, "");
+      return `${u.hostname.toLowerCase()}${port}/${path}`;
+    } catch {
+      /* not a URL after all: fall through */
+    }
+  }
+  const scp = /^[^@/]+@([^:/]+):(.+)$/.exec(a);
+  if (scp) return `${scp[1]!.toLowerCase()}/${scp[2]!.replace(/^\/+/, "")}`;
+  return `path/${a}`;
+}
+
+/** The addresses a repository's remotes point to. */
+export async function remoteUrls(repo: string): Promise<string[]> {
+  const names = (await git(["remote"], { cwd: repo })).split("\n").map((s) => s.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const name of names) {
+    out.push(...(await git(["remote", "get-url", "--all", name], { cwd: repo })).split("\n").map((s) => s.trim()).filter(Boolean));
+  }
+  return out;
+}
+
+/** The address as git would use it, after `insteadOf` rewrites. Makes no network request. */
+export async function effectiveAddress(cwd: string | undefined, address: string): Promise<string> {
+  try {
+    return (await git(["ls-remote", "--get-url", "--", address], { cwd })).trim() || address;
+  } catch {
+    return address;
+  }
+}
+
 /** The canonical root of an existing, non-bare Git repository. */
 export async function repoRoot(path: string): Promise<string> {
   const abs = await realpath(path).catch(() => {

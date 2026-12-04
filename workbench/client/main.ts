@@ -646,7 +646,14 @@ function openRepoDialog(projectId: string, repo?: Repo): void {
   formDialog({
     title: editing ? `仓库：${repo!.name}` : "添加仓库",
     submit: editing ? "保存" : "添加",
-    fields: editing ? [field("名称", name), field("用途备注", note), field("地址", h("input", { value: repo!.location, readOnly: true }))] : [field("类型", kindRow), field("路径或地址", location), field("名称（可选）", name), field("用途备注（可选）", note)],
+    fields: editing
+      ? [field("名称", name), field("用途备注", note), field("地址", h("input", { value: repo!.location, readOnly: true }))]
+      : [
+          field("类型", kindRow, "同一个仓库只需要添加一次：填它的本地路径或 Git 地址都可以，Banyan 会认出已经登记过的。"),
+          field("路径或地址", location),
+          field("名称（可选）", name),
+          field("用途备注（可选）", note),
+        ],
     onSubmit: async () => {
       if (editing) {
         await request("PATCH", `/api/repos/${repo!.id}`, { name: name.value.trim(), note: note.value.trim() });

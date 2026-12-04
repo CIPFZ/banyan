@@ -8,7 +8,7 @@
 // or "#" in a local path.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchSlug, repoBasename } from "../src/git.js";
+import { branchSlug, repoBasename, repoKey } from "../src/git.js";
 
 type Row = readonly [string, string];
 
@@ -145,4 +145,38 @@ test("repoBasename: a name is never empty and holds no path separator", () => {
     assert.ok(name, JSON.stringify(location));
     assert.ok(!/[/:\\]/.test(name), `${JSON.stringify(location)} gives ${JSON.stringify(name)}`);
   }
+});
+
+/** The forms Git accepts for one repository, and what tells different repositories apart. */
+const keys: readonly Row[] = [
+  ["git@github.com:owner/repo.git", "github.com/owner/repo"],
+  ["git@github.com:/owner/repo.git", "github.com/owner/repo"],
+  ["ssh://git@github.com/owner/repo.git", "github.com/owner/repo"],
+  ["ssh://git@github.com:22/owner/repo.git", "github.com/owner/repo"],
+  ["https://github.com/owner/repo.git", "github.com/owner/repo"],
+  ["https://github.com:443/owner/repo/", "github.com/owner/repo"],
+  ["http://github.com/owner/repo", "github.com/owner/repo"],
+  ["HTTPS://GIT@GitHub.com/Owner/Repo.GIT", "github.com/Owner/Repo"],
+  ["git://github.com/owner/repo.git", "github.com/owner/repo"],
+  ["ssh://git@host:29418/owner/repo.git", "host:29418/owner/repo"],
+  ["https://git.example.com/组/库.git", "git.example.com/组/库"],
+  ["/srv/git/remote.git", "path//srv/git/remote"],
+  ["file:///srv/git/remote.git", "path//srv/git/remote"],
+  ["C:/repos/proj.git", "path/C:/repos/proj"],
+];
+
+test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+
+test("repoKey: different repositories give different keys", () => {
+  const distinct = [
+    "git@github.com:owner/repo.git",
+    "git@github.com:other/repo.git",
+    "git@github.com:owner/repo2.git",
+    "git@gitlab.com:owner/repo.git",
+    "ssh://git@host:29418/owner/repo.git",
+    "/srv/git/remote.git",
+  ];
+  const seen = new Set(distinct.map(repoKey));
+  assert.equal(seen.size, distinct.length);
+  for (const address of distinct) assert.ok(repoKey(address), JSON.stringify(address));
 });
