@@ -1,5 +1,6 @@
 // Banyan workbench server. Loopback only; every API request and WebSocket handshake is checked
 // for Host, Origin and a workbench session before any data is read or any action is taken.
+import { execFileSync } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
@@ -72,6 +73,18 @@ function expandPath(v: unknown): string {
   if (s === "~") return homedir();
   if (s.startsWith("~/")) return join(homedir(), s.slice(2));
   return s;
+}
+
+/** The commit the workbench's sources are at, and whether they differ from it. */
+function codeVersion(): string {
+  try {
+    const dir = join(here, "..", "..");
+    const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const commit = git("rev-parse", "--short", "HEAD");
+    return git("status", "--porcelain", "--", ".") ? `${commit}, with uncommitted changes under workbench/` : commit;
+  } catch {
+    return "unknown (not in a git repository)";
+  }
 }
 
 function sameError(e: unknown): string {
@@ -701,6 +714,7 @@ export async function startServer(cfg: Config): Promise<Running> {
   await new Promise<void>((r) => server.listen(cfg.port, cfg.host, r));
   log(`listening on ${url} (holder=${cfg.holder}); login link written to ${p.loginFile}`);
   log(`node program=${cfg.claudeCommand} data=${cfg.dataDir} nodes=${nodes.size}`);
+  log(`code ${codeVersion()} · node ${process.version}`);
 
   return {
     cfg,

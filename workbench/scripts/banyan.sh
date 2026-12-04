@@ -1,0 +1,136 @@
+#!/bin/sh
+# The workbench instance a person uses, as a background process on this machine.
+#
+#   sh workbench/scripts/banyan.sh start        build, then start (nothing to do if it runs)
+#   sh workbench/scripts/banyan.sh stop         end it; the Claude Code sessions it holds end with it
+#   sh workbench/scripts/banyan.sh restart      build, stop, start
+#   sh workbench/scripts/banyan.sh status       whether it runs, where, from which code
+#   sh workbench/scripts/banyan.sh log          the last lines of its log
+#   sh workbench/scripts/banyan.sh login-url    the one-time link that opens the page
+#
+# BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_ARGS holds
+# further arguments of the server, for example "--permission-mode default". The server starts
+# with the PATH of a login shell and the names in KEEP below, not with whatever the calling
+# terminal (or an agent session inside it) happens to carry; BANYAN_PASS_ENV adds names to KEEP.
+set -eu
+
+WORKBENCH=$(cd "$(dirname "$0")/.." && pwd)
+PORT=${BANYAN_PORT:-7680}
+DATA=${BANYAN_DATA:-"$HOME/.banyan"}
+LOG="$DATA/server.log"
+PIDFILE="$DATA/server.pid"
+URL="http://127.0.0.1:$PORT/"
+KEEP="HOME USER LOGNAME SHELL TZ LANG LC_ALL SSH_AUTH_SOCK GIT_SSH GIT_SSH_COMMAND GIT_ASKPASS http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"
+KEEP="$KEEP${BANYAN_PASS_ENV:+ $BANYAN_PASS_ENV}"
+ARGS=${BANYAN_ARGS:-}
+LOGIN_PATH=$(bash -lc 'printf %s "$PATH"' 2>/dev/null || true)
+
+running_pid() {
+  [ -f "$PIDFILE" ] || return 1
+  pid=$(cut -d' ' -f1 "$PIDFILE" 2>/dev/null) || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  printf '%s\n' "$pid"
+}
+
+show_login() {
+  echo "打开页面前先取一次性登录链接（用一次即换新）："
+  echo "  sh $0 login-url"
+}
+
+build() {
+  cd "$WORKBENCH"
+  mkdir -p "$DATA" && chmod 700 "$DATA"
+  echo "构建工作台…"
+  if [ ! -d node_modules/node-pty ]; then npm ci --no-audit --no-fund >"$DATA/build.log" 2>&1; fi
+  if ! npm run build >"$DATA/build.log" 2>&1; then
+    cat "$DATA/build.log"
+    echo "构建失败，原来的运行没有改动。" >&2
+    exit 1
+  fi
+}
+
+start() {
+  if pid=$(running_pid); then
+    echo "Banyan 已在运行（pid $pid）：$URL"
+    show_login
+    return
+  fi
+  mkdir -p "$DATA" && chmod 700 "$DATA"
+  build
+  # In a subshell, so that the positional parameters it collects do not reach this script.
+  (
+    set -f
+    set --
+    for name in $KEEP; do
+      eval "value=\${$name-}"
+      [ -n "$value" ] && set -- "$@" "$name=$value"
+    done
+    [ -n "$LOGIN_PATH" ] && set -- "$@" "PATH=$LOGIN_PATH"
+    # ARGS is meant to be several arguments.
+    # shellcheck disable=SC2086
+    exec env -i "$@" TERM=dumb setsid nohup node dist/src/server.js --port "$PORT" --data "$DATA" $ARGS >>"$LOG" 2>&1 </dev/null &
+  )
+  for _ in $(seq 1 60); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL" 2>/dev/null)" = 200 ] && break
+    sleep 0.5
+  done
+  if pid=$(running_pid); then
+    echo "Banyan 已启动（pid $pid）：$URL"
+    echo "  数据 $DATA"
+    echo "  日志 $LOG"
+    grep -E 'code ' "$LOG" | tail -n 1 | sed 's/^/  /'
+    show_login
+  else
+    echo "工作台没有起来，日志的最后几行：" >&2
+    tail -n 20 "$LOG" >&2 2>/dev/null || true
+    exit 1
+  fi
+}
+
+stop() {
+  if ! pid=$(running_pid); then
+    echo "Banyan 没有在运行。"
+    return
+  fi
+  kill -TERM "$pid"
+  for _ in $(seq 1 60); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "进程 $pid 在 30 秒内没有退出。" >&2
+    exit 1
+  fi
+  echo "Banyan 已停止（pid $pid）。它持有的 Claude Code 会话随之一并结束，记录和 worktree 保留。"
+}
+
+status() {
+  if pid=$(running_pid); then
+    echo "运行中，pid $pid"
+    echo "  地址 $URL"
+    echo "  数据 $DATA"
+    echo "  日志 $LOG"
+    grep -E 'code ' "$LOG" | tail -n 1 | sed 's/^/  /'
+  else
+    echo "没有在运行。"
+    echo "  数据 $DATA"
+  fi
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  restart)
+    stop
+    start
+    ;;
+  status) status ;;
+  log) tail -n "${BANYAN_LOG_LINES:-40}" "$LOG" ;;
+  login-url)
+    if running_pid >/dev/null; then cat "$DATA/login-url"; else echo "Banyan 没有在运行。" >&2; exit 1; fi
+    ;;
+  *)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

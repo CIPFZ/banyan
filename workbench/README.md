@@ -2,21 +2,35 @@
 
 本地 Web 工作台：登记项目和仓库，为每个需求打开真实的 Claude Code（下称 CC）会话。它沿用 W-02 原型验证过的终端链路（Node + TypeScript、node-pty、xterm.js、WebSocket），终端交互、hook 和访问控制的结论见 [W-02 报告](../docs/w02-report.md)；第一阶段的验收记录见 [验收清单](../docs/acceptance.md) 和 [实验目录](../experiments/phase1/README.md)。原型本身保留在 [`prototype/`](../prototype/README.md，用于复查 W-02 的实验）。
 
-## 启动
+## 部署
 
 需要 Node 20 或更新版本、Git、Python 3（运行节点内的 hook 转发），以及本机的 `tclaude` 或 `claude`。Linux 上 `node-pty` 没有预编译包，`npm install` 会从源码编译它，需要 `make`、`g++` 和 Python 3。
 
 ```sh
-cd workbench
-npm install          # 已安装过可跳过
-npm run build
-node dist/src/server.js
+sh workbench/scripts/banyan.sh start        # 构建，然后作为后台进程启动（已在运行时不重复启动）
+sh workbench/scripts/banyan.sh login-url    # 一次性登录链接，用浏览器打开
+sh workbench/scripts/banyan.sh status       # 是否在运行、数据在哪、运行的是哪个提交
+sh workbench/scripts/banyan.sh log          # 日志的最后几行
+sh workbench/scripts/banyan.sh restart      # 重新构建并重启；运行中的 Claude Code 会话会结束
+sh workbench/scripts/banyan.sh stop
 ```
 
-服务只监听 `127.0.0.1:7680`。启动后查看一次性登录链接并在本机浏览器打开：
+实例默认在 `127.0.0.1:7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA` 改这两项，`BANYAN_ARGS` 带上服务的其他参数（例如 `--permission-mode default`）。服务以登录 shell 的 `PATH` 和少数几个变量启动，不继承调用它的终端里的其他变量；需要额外继承的用 `BANYAN_PASS_ENV` 写变量名。
+
+登录链接用一次即换新。Banyan 服务重启后，在同一个标签页的地址栏粘贴新的链接即可就地重新登录，页面里已有的终端不会重建。
+
+**替换在用的实例之前。** 实例一旦用来做真实的工作，重启或换成新版本之前按 [AT-33](../docs/acceptance.md) 核对：先在数据目录的副本上试升级并演练退回，再替换。
+
+浏览器不在本机时，用 SSH 端口转发或编辑器的端口转发访问，并保持端口不变。页面只接受 `Host` 为 `127.0.0.1:端口` 或 `localhost:端口` 的请求；通过别的地址访问时，用 `--allow-host <地址>` 放行该地址。
+
+## 在前台运行
+
+想直接看输出时：
 
 ```sh
-cat ~/.banyan/login-url
+cd workbench
+npm run build
+node dist/src/server.js
 ```
 
 链接用一次即换新。Banyan 服务重启后，在同一个标签页的地址栏粘贴新的链接即可就地重新登录，页面里已有的终端不会重建。

@@ -8,6 +8,8 @@
 
 第一阶段的工作台在 [`workbench/`](../workbench/README.md)，沿用原型验证过的终端链路。它已经走通本阶段第 1～3 步的主流程，并与真实 Claude Code 核对过：[核对记录](acceptance.md#phase-1-record) · [原始证据](../experiments/phase1/README.md)。启动和试用步骤见工作台说明。
 
+负责人使用的实例用 [`workbench/scripts/banyan.sh`](../workbench/README.md) 启动和停止。此后的改动按候选版本研发；替换在用的实例之前按 AT-33 核对。
+
 M0 原型保留原样，用于复查 [W-02 的实验与限制](w02-report.md)。向已有 CC 送更新仍要等人下一次输入，消息队列也只在内存中。
 
 ## 第一阶段 · 在 Web 里做完一个真实需求
