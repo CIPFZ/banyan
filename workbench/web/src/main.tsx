@@ -3,6 +3,7 @@ import "@/index.css";
 import "@/state/shortcuts";
 import App from "@/app/App";
 import { terminals } from "@/terminal/term";
+import { waitingIn } from "@/app/Attention";
 import { getRoute } from "@/state/route";
 import { getWorkbench } from "@/state/store";
 
@@ -15,4 +16,6 @@ createRoot(document.getElementById("root")!).render(<App />);
   state: () => getWorkbench().state,
   connected: () => getWorkbench().connected,
   loggedOut: () => getWorkbench().loggedOut,
+  /** What waits for the person in sessions other than the one on screen, as the bell lists it. */
+  waiting: () => waitingIn(getWorkbench().state?.nodes ?? [], getRoute().nodeId),
 };
