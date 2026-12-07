@@ -1,0 +1,37 @@
+节点 n_vh070ulzs5 的屏幕（最后 60 行非空内容）
+
+      24 +// 按 RFC 4180 转义单元格：含逗号、引号或换行时整体加引号，内部的引号写成两个
+      25 +function csvField(value) {
+      26 +  const text = value == null ? "" : String(value);
+      27 +  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      28 +}
+      29 +
+      30 +// 把账号列表转成 CSV 字符串：首行是表头，之后每个账号一行，行间用 \n 分隔，末尾不带换行
+      31 +function exportAccounts() {
+      32 +  const rows = [CSV_COLUMNS, ...listAccounts().map((account) => CSV_COLUMNS.map((column) => account[column]))];
+      33 +  return rows.map((row) => row.map(csvField).join(",")).join("\n");
+      34 +}
+      35 +
+      36 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, exportAccounts, getAccount, listAccounts };
+● Write(test/accounts.export.test.js)
+  ⎿  Wrote 42 lines to test/accounts.export.test.js
+       1 const { test } = require("node:test");
+       2 const assert = require("node:assert/strict");
+       3 const { createAccount, exportAccounts } = require("../src/accounts");
+       4
+       5 const HEADER = "name,token,expiresAt";
+       6
+       7 // node --test 让每个测试文件独占一个进程，所以本文件拿到的是一个空账号池；
+       8 // 账号池是模块级的，下面的测试按书写顺序逐个往里加账号，期望值因此是确定的。
+       9
+      10 test("没有账号时只输出表头", () => {
+     … +32 lines
+  Thought for 2s, ran 1 shell command
+● 已完成且全部保持未提交：src/accounts.js 新增 exportAccounts()（首行是表头 name,token,expiresAt，每个账号一行、以 \n
+  分隔、末尾不带换行，含逗号/引号/换行的字段按 RFC 4180 加引号转义，空列表只输出表头），DEFAULT_TTL_SECONDS 改为 7200，新增
+  test/accounts.export.test.js 覆盖这几种输出情形，npm test 9 项全部通过（原有 3 项 + 新增 6 项）。
+✻ Baked for 2m 21s · done 6:17 PM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

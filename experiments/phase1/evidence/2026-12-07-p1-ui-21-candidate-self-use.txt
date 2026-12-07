@@ -1,0 +1,35 @@
+节点 n_n0dtxi7sg6 的屏幕（最后 60 行非空内容）
+
+      171 +  // Several slashes at the end, on their own or after the suffix.
+      172 +  ["git@github.com:owner/repo//", "github.com/owner/repo"],
+      173 +  ["https://github.com/owner/repo///", "github.com/owner/repo"],
+      174 +  ["ssh://git@host:29418/owner/repo.git//", "host:29418/owner/repo"],
+      175 +  ["/srv/git/remote///", "path//srv/git/remote"],
+      176 +  // The suffix in upper case or mixed case; the path keeps its own case.
+      177 +  ["git@github.com:owner/repo.GIT", "github.com/owner/repo"],
+      178 +  ["https://github.com/Owner/Repo.gIT", "github.com/Owner/Repo"],
+      179 +  ["ssh://git@host:29418/owner/repo.Git", "host:29418/owner/repo"],
+      180 +  ["/srv/git/remote.GiT", "path//srv/git/remote"],
+      181 +  ["file:///srv/git/remote.Git", "path//srv/git/remote"],
+      182 +  // A file:// address with one or more slashes at the end.
+      183 +  ["file:///srv/git/remote/", "path//srv/git/remote"],
+      184 +  ["file:///srv/git/remote.git/", "path//srv/git/remote"],
+      185 +  ["file:///srv/git/remote///", "path//srv/git/remote"],
+      186  ];
+      187
+      188  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 49s, ran 5 shell commands
+● 已在 keys 表里补了 16 条用例，覆盖四种情形（分布在 scp 写法、https、带端口的 ssh、本地路径和 file:// 上），npm run typecheck
+  和 npm test 37 项全部通过，只提交了 workbench/test/git.test.ts（d6b5963），没有 push。
+  实现上有两处可疑，都对照构建出的 repoKey 确认过：
+  - file:// 之后的路径原样入键：file://localhost/srv/git/remote.git 得到 path/localhost/srv/git/remote，单斜杠的
+    file:/srv/git/remote.git 得到 path/file:/srv/git/remote，都和同一仓库的
+    /srv/git/remote（path//srv/git/remote）不是同一个键，这样登记两次不会被去重。我没有查 Git 是否接受这两种写法。
+  - 结尾斜杠在识别协议之前就去掉：file:/// 变成 path/file:，空串、纯空白、/、// 都得到 path/。按 server.ts
+    现在的校验，这些地址基本到不了去重比较，影响很小。
+  两条 node_modules 软链和 npm test 构建出的 workbench/dist/ 留在工作区里，均已被 git 忽略。
+✻ Cogitated for 5m 27s · done 6:25 PM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

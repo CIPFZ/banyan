@@ -1,0 +1,3 @@
+节点 n_grdlbnizbl 的屏幕（最后 60 行非空内容）
+
+\n ▐▛███▛█   Claude Code v2.1.331\n▝▜██████▀  glm-5.4 · API Usage Billing\n ▝▝   ▝▝   ~/.banyan-verify-ui/worktrees/p_6noyjrw4fg/f_ijem8a8rzw\n\n\n● tclaude: Claude Code's default routing disabled, using claude-glm-5.4[1m]\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯  \n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts
