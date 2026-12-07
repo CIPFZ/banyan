@@ -9,14 +9,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, consoleLog, observe, steps } from "./drive.mjs";
+import * as ui from "./page.mjs";
 
 const DATA = process.env.BANYAN_DATA ?? `${process.env.HOME}/.banyan-verify`;
 const PORT = Number(process.env.BANYAN_PORT ?? 7690);
 const WORKBENCH = new URL("../../workbench/", import.meta.url).pathname;
 const SAMPLES = `${process.env.HOME}/.banyan-verify-samples`;
 const BANYAN_REPO = "/data/workspace/banyan";
-const BANYAN_GIT = "git@github.com:CIPFZ/banyan.git";
-/** A clone of the real repository with the uncommitted candidate committed on a branch. */
+/** A clone of the real repository at the commit that holds the workbench under test (make-candidate.sh). */
 const CANDIDATE = `${process.env.HOME}/.banyan-verify-samples/banyan-candidate`;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DATE = new Date().toISOString().slice(0, 10);
@@ -24,9 +24,11 @@ const EVIDENCE = new URL("./evidence/", import.meta.url).pathname;
 const only = (process.argv.find((a) => a.startsWith("--only="))?.slice(7) ?? "").split(",").filter(Boolean);
 /** Name of the record file: `<date>-p1-<record>.json`; a supplementary run uses its own name. */
 const RECORD = process.env.BANYAN_RECORD ?? "run";
+/** Screenshots of a run are named after its record, except the first run's, which keep the plain names. */
+const PREFIX = RECORD === "run" ? "" : `${RECORD}-`;
 /** Steps that only run when asked for by name: they work on an existing run's state, or need the
  *  uncommitted code to be in the repository's history (n). */
-const EXTRA = ["n", "c", "y", "p"];
+const EXTRA = ["n", "r", "y", "p", "v"];
 const ORDER = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "z", "s", "o"];
 const skip = (process.argv.find((a) => a.startsWith("--skip="))?.slice(8) ?? "").split(",").filter(Boolean);
 
@@ -68,7 +70,12 @@ const record = {
   },
   steps: [],
 };
-if (APPEND) record.steps = JSON.parse(readFileSync(RECORD_FILE, "utf8")).steps;
+/** A run that joins an existing record keeps its steps and its console entries. */
+const earlier = APPEND ? JSON.parse(readFileSync(RECORD_FILE, "utf8")) : null;
+if (earlier) {
+  record.steps = earlier.steps;
+  record.browserConsoleErrors = earlier.browserConsoleErrors ?? [];
+}
 
 let page;
 let ctx;
@@ -89,8 +96,8 @@ function assert(cond, message) {
   if (!cond) throw new Error(message);
 }
 async function save(name, id) {
-  await page.screenshot({ path: `${EVIDENCE}/${DATE}-p1-${name}.png` });
-  if (id) writeFileSync(`${EVIDENCE}/${DATE}-p1-${name}.txt`, `节点 ${id} 的屏幕（最后 60 行非空内容）\n\n${tails(await screen(id), 60)}\n`);
+  await page.screenshot({ path: `${EVIDENCE}/${DATE}-p1-${PREFIX}${name}.png` });
+  if (id) writeFileSync(`${EVIDENCE}/${DATE}-p1-${PREFIX}${name}.txt`, `节点 ${id} 的屏幕（最后 60 行非空内容）\n\n${tails(await screen(id), 60)}\n`);
 }
 /** Features as the page state lists them: "id [project|repo] title branch path". */
 async function featureByTitle(title) {
@@ -122,7 +129,7 @@ async function run(code, title, fn) {
   } catch (e) {
     record.steps.push({ code, title, ok: false, at: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), error: e.message });
     log(`✖ ${code} ${title}: ${e.message}`);
-    await page.screenshot({ path: `${EVIDENCE}/${DATE}-p1-failed-${code}.png` }).catch(() => undefined);
+    await page.screenshot({ path: `${EVIDENCE}/${DATE}-p1-${PREFIX}failed-${code}.png` }).catch(() => undefined);
     return null;
   } finally {
     writeFileSync(`${EVIDENCE}/${DATE}-p1-${RECORD}.json`, JSON.stringify(record, null, 1));
@@ -132,16 +139,17 @@ async function run(code, title, fn) {
 // ---------- page actions, the same ones a person has ----------
 
 async function submitDialog() {
-  await page.click("#modal button[type=submit]");
-  await page.waitForFunction(() => !document.getElementById("modal").open || document.getElementById("modal").querySelector(".form-error")?.textContent, null, { timeout: 60_000 });
-  const error = await page.evaluate(() => document.querySelector("#modal .form-error")?.textContent ?? "");
+  await page.click("[role=dialog] button[type=submit]");
+  await page.waitForFunction(() => !document.querySelector("[role=dialog] form") || document.querySelector("[role=dialog] [role=alert]")?.textContent, null, { timeout: 60_000 });
+  const error = await page.evaluate(() => document.querySelector("[role=dialog] [role=alert]")?.textContent ?? "");
   assert(!error, `对话框报错：${error}`);
   await sleep(400);
 }
 
 async function createProject(name) {
-  await page.selectOption("nav .picker", "__new");
-  await page.fill("#modal input[name=name]", name);
+  await ui.ensurePanel(page, "toggle-sidebar", true);
+  await page.click('[data-slot="sidebar"] [data-action="new-project"]');
+  await page.fill("#project-name", name);
   await submitDialog();
   const project = (await state()).projects.find((p) => p.endsWith(` ${name}`));
   assert(project, `项目 ${name} 没有出现在状态里`);
@@ -149,11 +157,12 @@ async function createProject(name) {
 }
 
 async function addRepo(kind, location, name, note) {
-  await page.click("nav .nav-section:has-text('项目仓库') button");
-  if (kind === "git") await page.check("#modal input[value=git]");
-  await page.fill("#modal input[name=location]", location);
-  await page.fill("#modal input[name=name]", name);
-  await page.fill("#modal textarea[name=note]", note);
+  await ui.ensurePanel(page, "toggle-sidebar", true);
+  await page.click('[data-slot="sidebar"] [data-action="add-repo"]');
+  if (kind === "git") await page.click('[role="radio"]:has-text("Git 地址")');
+  await page.fill("#repo-location", location);
+  await page.fill("#repo-name", name);
+  await page.fill("#repo-note", note);
   await submitDialog();
   const repo = (await state()).repos.find((r) => r.split(" ")[1] === name);
   assert(repo, `仓库 ${name} 没有出现在状态里`);
@@ -161,20 +170,23 @@ async function addRepo(kind, location, name, note) {
 }
 
 async function createRequirement(title, brief) {
-  await page.click("nav .nav-section:has-text('需求') button");
-  await page.fill("#modal input[name=title]", title);
-  await page.fill("#modal textarea[name=brief]", brief);
+  await ui.ensurePanel(page, "toggle-sidebar", true);
+  await page.click('[data-slot="sidebar"] [data-action="new-requirement"]');
+  await page.fill("#requirement-title", title);
+  await page.fill("#requirement-brief", brief);
   await submitDialog();
   const req = (await state()).requirements.find((r) => r.endsWith(` ${title}`));
   assert(req, `需求 ${title} 没有出现在状态里`);
   return req.split(" ")[0];
 }
 
-/** Creates a feature; the workbench then starts Claude Code in its worktree. */
-async function newFeature(repoLabel, title) {
-  await page.click("aside#tree button:has-text('新建功能')");
-  await page.selectOption("#modal select[name=repo]", { label: repoLabel });
-  await page.fill("#modal input[name=title]", title);
+/** Creates a feature (repoName picks the repository); the workbench then starts Claude Code in its worktree. */
+async function newFeature(repoName, title) {
+  await ui.ensurePanel(page, "toggle-sessions", true);
+  await page.click('[data-action="new-feature"]');
+  await page.click("[role=dialog] [data-slot=select-trigger]");
+  await page.locator("[role=option][data-repo]", { hasText: repoName }).first().click();
+  await page.fill("#feature-title", title);
   await submitDialog();
   await page.waitForFunction(
     () => {
@@ -195,11 +207,8 @@ async function showRequirement(requirementId) {
   const req = s.requirements.find((r) => r.split(" ")[0] === requirementId);
   assert(req, `状态里没有需求 ${requirementId}`);
   const project = req.match(/\[([a-z0-9_]+)\]/)[1];
-  await page.selectOption("nav .picker", project);
-  await sleep(600);
-  await page.click(`nav .row[data-req="${requirementId}"]`);
-  await sleep(600);
-  await page.waitForFunction((id) => !!document.querySelector(`.node-card[data-node="${id}"]`) || document.querySelectorAll(".node-card").length > 0, requirementId, { timeout: 15_000 });
+  await ui.showRequirement(page, requirementId);
+  await page.waitForFunction(() => document.querySelectorAll("[role=treeitem]").length > 0, null, { timeout: 15_000 });
   await sleep(300);
 }
 async function requirementOf(node) {
@@ -207,7 +216,7 @@ async function requirementOf(node) {
 }
 
 async function select(id) {
-  await page.click(`.node-card[data-node="${id}"]`);
+  await ui.selectSession(page, id);
   await sleep(350);
   assert((await state()).active === id, `当前节点不是 ${id}`);
   await steps.focus({ page });
@@ -215,14 +224,14 @@ async function select(id) {
 
 async function startNode(id) {
   await select(id);
-  await page.click("#stage-head button:has-text('启动 Claude Code')");
+  await ui.primary(page, "start");
   await page.waitForFunction((node) => window.__banyan.state().nodes.find((x) => x.id === node)?.status === "running", id, { timeout: 30_000 });
 }
 
 async function resumeNode(id) {
   await select(id);
   if ((await nodeState(id)).status === "running") return;
-  await page.click("#stage-head button:has-text('继续原会话')");
+  await ui.primary(page, "resume");
   await page.waitForFunction((node) => window.__banyan.state().nodes.find((x) => x.id === node)?.status === "running", id, { timeout: 30_000 });
 }
 
@@ -360,8 +369,21 @@ const prompts = {
   frontendTask: "请阅读 src/format.js 和 test/format.test.js，说明前端现在怎样显示令牌到期时间，并为“授权续期”提出需要做的改动（100 字以内）。暂时不要修改任何文件。",
   exportTask:
     "在这个 worktree 里实现“账号导出”：1）在 src/accounts.js 新增 exportAccounts()，把账号列表转成 CSV 字符串（首行是表头），并在 test/ 里补充测试。2）把常量 DEFAULT_TTL_SECONDS 从 3600 改为 7200。3）运行 npm test。重要：不要提交，所有改动保留为未提交状态。完成后用一句话说明。",
+  // The self-use task is small, has one right shape of result (one file, one commit) and makes the
+  // session build and test the workbench it is working in. The dependencies are those of the
+  // checkout that runs this scenario; the worktree has none of its own, and git ignores them.
   banyanTask:
-    "这是 Banyan 仓库的一个 worktree，当前目录是仓库根。任务：为 workbench/src/git.ts 中的纯函数 branchSlug 和 repoBasename 补充单元测试，新建 workbench/test/git.test.ts（用 node:test 与 node:assert/strict，写法参考 workbench/test/server.test.ts；这两个函数从 ../src/git.js 导入）。步骤：先执行 `ln -sfn /data/workspace/banyan/workbench/node_modules workbench/node_modules`（依赖已安装在主检出，node_modules 已被 git 忽略），再在 workbench 目录运行 `npm run typecheck` 和 `npm test`。全部通过后只提交 workbench/test/git.test.ts，用中文写提交说明，不要 push，不要修改其他文件。如果发现这两个函数的行为有问题，在回复里说明即可，不要改 src。完成后用一句话说明结果。",
+    "这是 Banyan 仓库的一个 worktree，当前目录是仓库根。任务：给 workbench/test/git.test.ts 补充 repoKey 的边界用例" +
+    "（repoKey 是 workbench/src/git.ts 里的纯函数：一个仓库地址的各种写法对应同一个键）。期望值直接按 repoKey 的实现推出来，写进测试里现有的表格；" +
+    "不需要运行代码做实验，也不需要查 Git 怎么处理地址。要补的情形：1）地址两端的空白；2）结尾的多个斜杠；3）大写或混合大小写的 .GIT 后缀；4）file:// 地址带结尾斜杠。" +
+    "步骤：先执行 " +
+    `\`ln -sfn ${WORKBENCH}node_modules workbench/node_modules\`` +
+    " 和 " +
+    `\`ln -sfn ${WORKBENCH}web/node_modules workbench/web/node_modules\`` +
+    "（依赖已安装在运行验收的检出里，这两个 node_modules 都已被 git 忽略），再在 workbench 目录运行 " +
+    "`npm run typecheck` 和 `npm test`。" +
+    "全部通过后只提交 workbench/test/git.test.ts，用中文写提交说明，不要 push，不要修改其他文件，不要改 src。" +
+    "觉得实现本身可疑的地方，在回复里提一句即可。完成后用一句话说明结果。",
 };
 
 const ttlIn = (path, revision) => {
@@ -376,18 +398,17 @@ let older = null;
 const flows = {
   // The flow a person uses first: project, repository, requirement, a repository session.
   async a() {
-    await steps.login({ page, origin: ORIGIN });
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常"), null, { timeout: 20_000 });
+    await ui.connected(page, 20_000);
     await save("01-home");
     const project = await createProject("账号池（受控验证）");
     const repo = await addRepo("local", `${SAMPLES}/sample-backend`, "backend", "账号池后端服务：令牌签发与续期");
     const requirement = await createRequirement("授权续期", "账号令牌到期后由后端续期，前端显示新的到期时间。先在项目 CC 讨论方案，再由 backend、frontend 分别实现。");
     const s = await state();
     const entry = s.nodes.find((n) => n.req === requirement && n.kind === "project");
-    const node = await newFeature("backend（本地）", "token-renewal");
+    const node = await newFeature("backend", "token-renewal");
     const trusted = await acceptTrust(node.id);
     await waitReady(node.id);
-    const cwdLine = (await screen(node.id)).split("\n").find((l) => /\.banyan-verify\/worktrees/.test(l))?.trim() ?? "";
+    const cwdLine = (await screen(node.id)).split("\n").find((l) => /\.banyan-verify[-a-z0-9]*\/worktrees/.test(l))?.trim() ?? "";
     // Claude Code shows the home directory as "~".
     assert(cwdLine.replace("~", process.env.HOME).includes(node.cwd), `Claude Code 没有在功能的 worktree 里启动：屏幕显示 ${cwdLine}，节点目录 ${node.cwd}`);
     await save("02-feature-started", node.id);
@@ -433,7 +454,7 @@ const flows = {
     const node = await nodeOf("token-renewal");
     const before = await nodeState(node.id);
     await page.reload();
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常"), null, { timeout: 20_000 });
+    await ui.connected(page, 20_000);
     await sleep(1500);
     const after = await nodeState(node.id);
     const s = await state();
@@ -443,13 +464,13 @@ const flows = {
     assert(after.runId === before.runId && after.pid === before.pid, "刷新后进程变了");
     assert(after.runCount === before.runCount, "刷新启动了新的运行");
     assert(/renewToken|续期/.test(text), "刷新后没有回到原来的对话");
-    const head = await page.evaluate(() => document.querySelector("#stage-head").innerText.replace(/\s+/g, " "));
+    const head = await ui.headText(page);
     return { url: s.url, sameProcess: after.pid, runCount: after.runCount, status: after.status, cwd: after.cwd, head, screenReplayed: true };
   },
 
   async d() {
     await addRepo("local", `${SAMPLES}/sample-frontend`, "frontend", "账号池管理页面");
-    const node = await newFeature("frontend（本地）", "expiry-display");
+    const node = await newFeature("frontend", "expiry-display");
     await acceptTrust(node.id);
     await waitReady(node.id);
     const t0 = Date.now();
@@ -476,8 +497,11 @@ const flows = {
     const noticed = await state();
     const replyNotice = noticed.notices.find((n) => n.node === root.id);
     await save("06a-reply-notice", (await nodeOf("token-renewal")).id);
-    assert(replyNotice && /已回复，等你继续/.test(replyNotice.text), `另一个节点回复后顶部没有提示：${JSON.stringify(noticed.notices)}`);
-    await page.click(`#notices .item[data-node="${root.id}"] button`);
+    const bell = await steps.attention({ page });
+    assert(replyNotice && /已回复，等你继续/.test(replyNotice.text), `另一个节点回复后待处理列表里没有它：${JSON.stringify(noticed.notices)}`);
+    assert(bell.items.some((i) => i.node === root.id && /已回复/.test(i.text)), `铃铛的列表里没有这条回复：${JSON.stringify(bell.items)}`);
+    assert(bell.focusStayedOn === (await nodeOf("token-renewal")).id, "读待处理列表时焦点离开了正在看的会话");
+    await ui.gotoWaiting(page, root.id);
     await sleep(800);
     const opened = await state();
     assert(opened.active === root.id && !opened.notices.some((n) => n.node === root.id), "打开已回复的节点后提示没有解除");
@@ -515,16 +539,20 @@ const flows = {
     assert(!screenFrontend.includes("方案代号") && !screenFrontend.includes("只凭这段对话"), "别的节点的草稿出现在前端会话里");
     assert(backBackend.includes("只凭这段对话"), "切回后端会话后草稿丢失");
     assert(backRoot.includes("方案代号"), "切回项目 CC 后草稿丢失");
-    // Collapsing the terminal changes nothing for the session.
+    // Focus mode closes every panel for the terminal; nothing changes for the session.
     const pidBefore = (await nodeState(root.id)).pid;
-    await page.click("#toggle-collapse");
-    await sleep(500);
-    const hidden = await page.evaluate(() => getComputedStyle(document.getElementById("terminals")).display === "none");
-    await page.click("#toggle-collapse");
-    await sleep(700);
-    assert(hidden, "收起终端后终端仍然显示");
-    assert((await nodeState(root.id)).pid === pidBefore, "收起或展开终端改变了进程");
-    assert((await screen(root.id)).includes("方案代号"), "收起再展开后草稿丢失");
+    await page.click("[data-action=toggle-focus]");
+    await sleep(600);
+    const focused = await state();
+    const termWidth = await page.evaluate(() => document.querySelector("[data-slot=terminals]").getBoundingClientRect().width);
+    await page.click("[data-action=toggle-focus]");
+    await sleep(800);
+    const restored = await state();
+    assert(focused.panels.sidebar === false && focused.panels.sessions === false && focused.panels.inspector === false, `专注模式没有收起所有面板：${JSON.stringify(focused.panels)}`);
+    assert(termWidth > 1300, `专注模式下终端没有占满窗口：${termWidth}px`);
+    assert(restored.panels.sidebar && restored.panels.sessions, `退出专注模式后边栏和会话列表没有回来：${JSON.stringify(restored.panels)}`);
+    assert((await nodeState(root.id)).pid === pidBefore, "进出专注模式改变了进程");
+    assert((await screen(root.id)).includes("方案代号"), "进出专注模式后草稿丢失");
     await save("07-drafts-kept", root.id);
     // Submitting the kept input continues each discussion.
     await page.keyboard.press("Enter");
@@ -541,7 +569,7 @@ const flows = {
     assert(/[0-9a-f]{7}/.test(replyBlock(replyBackend)), "后端会话切回后没有说出提交号");
     return {
       drafts: { projectCc: draftRoot.slice(0, 12), backend: draftBackend.slice(0, 8), frontendShowedNeither: true },
-      collapse: { hiddenWhileCollapsed: hidden, sameProcess: pidBefore },
+      focusMode: { panelsClosed: true, termWidth, sameProcess: pidBefore, restored: true },
       projectReply: lastReply(replyRoot),
       backendReply: lastReply(replyBackend),
     };
@@ -560,11 +588,13 @@ const flows = {
     const s = await state();
     const notice = s.notices.find((n) => n.node === frontend.id);
     await save("09-authorization-notice", root.id);
+    const bell = await steps.attention({ page });
     assert(pending.state === "attention" && pending.attention.startsWith("permission"), `前端会话没有出现工具授权提示：${JSON.stringify(pending)}`);
     assert(s.active === root.id && s.focused === root.id, "提示出现时焦点离开了正在输入的节点");
     assert((await screen(root.id)).includes(draft), "提示出现后草稿丢失");
-    assert(notice && /等待工具授权/.test(notice.text), "页面顶部没有出现工具授权提示");
-    await page.click(`#notices .item[data-node="${frontend.id}"] button`);
+    assert(notice && /等待工具授权/.test(notice.text), "待处理列表里没有工具授权提示");
+    assert(bell.items.some((i) => i.node === frontend.id && /等待工具授权/.test(i.text)) && bell.focusStayedOn === root.id, `铃铛的列表里没有这条授权提示，或读它时焦点移动了：${JSON.stringify(bell)}`);
+    await ui.gotoWaiting(page, frontend.id);
     await sleep(800);
     const s2 = await state();
     const dialog = await screen(frontend.id);
@@ -599,9 +629,11 @@ const flows = {
     const s = await state();
     const notice = s.notices.find((n) => n.node === frontend.id);
     await save("11-question-notice", root.id);
-    assert(notice && /等待澄清回答/.test(notice.text), "没有出现澄清提问的提示");
+    const bell = await steps.attention({ page });
+    assert(notice && /等待澄清回答/.test(notice.text), "待处理列表里没有澄清提问的提示");
+    assert(bell.items.some((i) => i.node === frontend.id && /待回答/.test(i.text)) && bell.focusStayedOn === root.id, `铃铛的列表里没有这条提问，或读它时焦点移动了：${JSON.stringify(bell)}`);
     assert(s.focused === root.id && (await screen(root.id)).includes(draft), "提问出现时项目 CC 的焦点或草稿丢失");
-    await page.click(`#notices .item[data-node="${frontend.id}"] button`);
+    await ui.gotoWaiting(page, frontend.id);
     await sleep(600);
     const dialog = await screen(frontend.id);
     await save("12-question-target", frontend.id);
@@ -648,7 +680,7 @@ const flows = {
 
   async j() {
     // A second feature in the same repository; both leave uncommitted work, on the same line.
-    const node = await newFeature("backend（本地）", "account-export");
+    const node = await newFeature("backend", "account-export");
     await acceptTrust(node.id);
     await waitReady(node.id);
     await ask(node.id, prompts.exportTask);
@@ -663,7 +695,7 @@ const flows = {
     const statusG = gitStatus(g.path);
     const ttl = { renewalCommitted: ttlIn(a.path, "HEAD"), renewalWorking: ttlIn(a.path), exportCommitted: ttlIn(g.path, "HEAD"), exportWorking: ttlIn(g.path) };
     const code = { renewalHasRenewToken: hasIn(a.path, "renewToken"), renewalHasExport: hasIn(a.path, "exportAccounts"), exportHasRenewToken: hasIn(g.path, "renewToken"), exportHasExport: hasIn(g.path, "exportAccounts") };
-    const cards = await page.evaluate(() => [...document.querySelectorAll(".node-card")].map((e) => e.innerText.replace(/\s+/g, " ")));
+    const cards = await ui.listRows(page);
     const exportNode = await nodeOf("account-export");
     await select(exportNode.id);
     await save("14-two-worktrees", exportNode.id);
@@ -676,7 +708,7 @@ const flows = {
       renewal: { ...a, status: statusA, authorizationPrompts: renewalRun.prompts },
       export: { ...g, status: statusG, authorizationPrompts: exportRun.prompts },
       sameLine: ttl,
-      code,
+      contents: code,
       cards,
     };
   },
@@ -685,12 +717,10 @@ const flows = {
     // End a session, then continue its conversation in the same directory.
     const renewal = await nodeOf("token-renewal");
     await select(renewal.id);
-    await page.click("#stage-head button:has-text('结束会话')");
-    await sleep(300);
-    await page.click("#stage-head button:has-text('确认结束会话')");
+    await ui.menuAction(page, "end-session", true);
     await page.waitForFunction((id) => window.__banyan.state().nodes.find((n) => n.id === id)?.status === "exited", renewal.id, { timeout: 30_000 });
     const ended = await nodeState(renewal.id);
-    const headEnded = await page.evaluate(() => document.querySelector("#stage-head").innerText.replace(/\s+/g, " "));
+    const headEnded = await ui.headText(page);
     const { path } = await featureByTitle("token-renewal");
     await save("15-session-ended", renewal.id);
     assert(ended.exit && ended.pid === renewal.pid, "结束会话没有记录这次运行的结束");
@@ -716,10 +746,10 @@ const flows = {
     // The workbench service restarts: sessions end with it; records and worktrees do not.
     await stopServer();
     await startServer();
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("断开"), null, { timeout: 20_000 }).catch(() => undefined);
+    await ui.disconnected(page);
     await save("17a-while-the-server-is-down");
     // Nothing is typed: the session the page holds outlives the restart, so it reconnects by itself.
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常") && window.__banyan.state()?.nodes.length > 0, null, { timeout: 60_000 });
+    await ui.connected(page, 60_000);
     await sleep(1500);
     const reenteredWithoutPassphrase = (await state()).active !== null;
     const s = await state();
@@ -729,7 +759,7 @@ const flows = {
     assert(exited.every((n) => n.exit.endReason === "previous-server" && n.exit.exitCode === null), "服务被强行终止后，运行被记成了别的结束方式或有了臆测的退出码");
     const root = s.nodes.find((n) => n.kind === "project");
     await select(root.id);
-    const head = await page.evaluate(() => document.querySelector("#stage-head").innerText.replace(/\s+/g, " "));
+    const head = await ui.headText(page);
     const note = await screen(root.id);
     const a = await featureByTitle("token-renewal");
     const g = await featureByTitle("account-export");
@@ -814,14 +844,9 @@ const flows = {
     const statusBefore = git(BANYAN_REPO, "status", "--porcelain");
     await createProject("Banyan 自用（受控验证）");
     const local = await addRepo("local", BANYAN_REPO, "banyan-local", "Banyan 产品仓库的本地检出");
-    const t0 = Date.now();
-    const remote = await addRepo("git", BANYAN_GIT, "banyan-github", "同一仓库的 Git 地址：验证按地址克隆");
-    const statusAtReturn = (await state()).repos.find((r) => r.startsWith(remote)).split(" ")[2];
-    await page.waitForFunction((id) => window.__banyan.state().repos.find((r) => r.id === id)?.cloneStatus === "ready", remote, { timeout: 240_000 });
-    const cloneSeconds = Math.round((Date.now() - t0) / 1000);
-    const cloneHead = git(`${DATA}/repos/${remote}`, "log", "--format=%h %s", "-1");
+    // The same repository by its GitHub address is refused in this project (one repository, once).
     await createRequirement("工作台单元测试补充", "为 workbench 的 git 辅助函数补充单元测试。");
-    const node = await newFeature("banyan-local（本地）", "git-helpers-tests");
+    const node = await newFeature("banyan-local", "git-helpers-tests");
     await acceptTrust(node.id);
     await waitReady(node.id);
     const workbenchPidBefore = serverPid();
@@ -840,7 +865,7 @@ const flows = {
     assert(headBefore === headAfter, "主检出的 HEAD 被改动");
     assert(serverPid() === workbenchPidBefore, "自用期间工作台重启过");
     return {
-      repos: { local, remote, statusWhenRegistered: statusAtReturn, cloneSeconds, cloneHead },
+      repos: { local },
       branch: feature.branch,
       path: feature.path,
       commit,
@@ -855,39 +880,31 @@ const flows = {
     };
   },
 
-  // AT-36 on the candidate: the clone holds the phase-1 workbench in a commit, so a worktree of it
-  // contains the code under test. The workbench is not restarted while the session works.
+  // AT-36 on the candidate: the clone is at the commit that holds the workbench under test, so a
+  // worktree of it contains that code. The workbench is not restarted while the session works.
   async s() {
     const candidateHead = git(CANDIDATE, "log", "--format=%h %s", "-1");
-    assert(candidateHead.includes("candidate: 第一阶段工作台"), `候选克隆的 HEAD 不是候选提交：${candidateHead}`);
+    // The clone is at the commit that holds the page under test.
+    assert(git(CANDIDATE, "ls-tree", "--name-only", "HEAD", "workbench/web") === "workbench/web", `候选克隆的 HEAD 里没有页面 workbench/web：${candidateHead}`);
     const mainHeadBefore = git(BANYAN_REPO, "rev-parse", "HEAD");
     const mainStatusBefore = gitStatus(BANYAN_REPO);
     const s0 = await state();
     let selfUse = s0.projects.find((p) => p.endsWith(" Banyan 自用（受控验证）"))?.split(" ")[0];
     if (!selfUse) selfUse = await createProject("Banyan 自用（受控验证）");
     else {
-      await page.selectOption("nav .picker", selfUse);
-      await sleep(800);
+      await ui.showProject(page, selfUse);
     }
     // A retry finds what the earlier attempt registered; nothing is registered twice.
-    const selfUseRepos = {};
-    if (!s0.repos.some((r) => r.endsWith(` ${BANYAN_REPO}`))) {
-      selfUseRepos.local = await addRepo("local", BANYAN_REPO, "banyan-local", "Banyan 产品仓库的本地检出");
-    }
-    if (!s0.repos.some((r) => r.endsWith(` ${BANYAN_GIT}`))) {
-      const t0 = Date.now();
-      const remote = await addRepo("git", BANYAN_GIT, "banyan-github", "同一仓库的 Git 地址：验证按地址克隆");
-      const statusWhenRegistered = (await state()).repos.find((r) => r.startsWith(remote)).split(" ")[2];
-      await page.waitForFunction((id) => window.__banyan.state().repos.find((r) => r.id === id)?.cloneStatus === "ready", remote, { timeout: 240_000 });
-      selfUseRepos.gitAddress = { address: BANYAN_GIT, statusWhenRegistered, cloneSeconds: Math.round((Date.now() - t0) / 1000), head: git(`${DATA}/repos/${remote}`, "log", "--format=%h %s", "-1") };
-    }
+    // Only the clone is registered: it is a clone of the main checkout, and a project takes a
+    // repository once, whichever form it comes in (the owner's rule), so registering the checkout
+    // next to it would have the clone refused as the same repository.
     const known = s0.repos.find((r) => r.endsWith(` ${CANDIDATE}`));
-    const repo = known ? known.split(" ")[0] : await addRepo("local", CANDIDATE, "banyan-candidate", "候选代码的克隆：第一阶段工作台已提交在候选分支");
+    if (!known) await addRepo("local", CANDIDATE, "banyan-candidate", "候选代码的克隆：工作台的当前提交");
     let requirement = s0.requirements.find((r) => r.endsWith(" 候选代码的单元测试补充"))?.split(" ")[0];
-    if (!requirement) requirement = await createRequirement("候选代码的单元测试补充", "在候选分支的 worktree 里为 workbench 的 git 辅助函数补充测试，运行类型检查和测试后提交。");
+    if (!requirement) requirement = await createRequirement("候选代码的单元测试补充", "在候选提交的 worktree 里为 workbench 的 git 辅助函数补充测试，运行类型检查和测试后提交。");
     else await showRequirement(requirement);
     let node = (await state()).nodes.find((n) => n.name === "git-helpers-tests");
-    if (!node) node = await newFeature("banyan-candidate（本地）", "git-helpers-tests");
+    if (!node) node = await newFeature("banyan-candidate", "git-helpers-tests");
     if (node.status === "none") await startNode(node.id);
     if (node.status === "exited") await resumeNode(node.id);
     await acceptTrust(node.id);
@@ -897,6 +914,9 @@ const flows = {
     await showRequirement(exporter.req);
     if (exporter.status === "none") await startNode(exporter.id);
     if (exporter.status === "exited") await resumeNode(exporter.id);
+    // Look at it first, as a person would: a session that is not on screen keeps the screen it
+    // had when it was last shown, which may be too old to tell whether Claude Code is up.
+    await select(exporter.id);
     await waitReady(exporter.id);
     const running = await nodeState(exporter.id);
     assert(running.status === "running", "自用之前就在运行的会话此时不在运行");
@@ -916,7 +936,6 @@ const flows = {
     assert(git(BANYAN_REPO, "rev-parse", "HEAD") === mainHeadBefore && gitStatus(BANYAN_REPO) === mainStatusBefore, "主检出被改动");
     assert(serverPid() === workbenchPidBefore, "自用期间工作台重启过");
     return {
-      selfUseRepos,
       clone: CANDIDATE,
       candidateCommit: candidateHead,
       branch: feature.branch,
@@ -977,6 +996,9 @@ Object.assign(flows, {
     await showRequirement(root.req);
     if (root.status === "exited") await resumeNode(root.id);
     if (root.status === "none") await startNode(root.id);
+    // A session that is not on screen keeps a screen from before this page was loaded: show it
+    // first, as a person would, before reading whether Claude Code is up.
+    await select(root.id);
     await waitReady(root.id);
     const before = await nodeState(root.id);
     await select(root.id);
@@ -999,27 +1021,70 @@ Object.assign(flows, {
 
   // The first self-use attempt was cut from main, which does not contain the uncommitted workbench.
   // Its node is taken out of the workbench with the page's own action; the worktree and branch stay.
-  async c() {
+  async r() {
     const s = await state();
     const selfUse = s.projects.find((p) => p.endsWith(" Banyan 自用（受控验证）")).split(" ")[0];
-    await page.selectOption("nav .picker", selfUse);
-    await sleep(800);
+    await ui.showProject(page, selfUse);
     const node = s.nodes.find((n) => n.name === "git-helpers-tests" && n.status !== "none");
     assert(node && node.status === "exited", "第一次自用尝试的节点不在预期状态");
     const { path, branch } = await featureByTitle("git-helpers-tests");
     await showRequirement(node.req);
     await select(node.id);
-    await page.click("#stage-head button:has-text('移除功能')");
-    await sleep(300);
-    await page.click("#stage-head button:has-text('确认移除')");
+    await ui.menuAction(page, "remove-feature", true);
     await page.waitForFunction((id) => !window.__banyan.state().features.some((f) => f.id === id), node.featureId, { timeout: 15_000 });
     const after = await state();
     assert(!after.nodes.some((n) => n.id === node.id), "移除后节点仍在");
     assert(after.active && after.active !== node.id, "移除后页面没有回到入口节点");
-    const toast = await page.evaluate(() => document.getElementById("toast")?.textContent ?? "");
+    const toast = await ui.toastText(page);
     assert(/worktree、分支和提交保留/.test(toast), `页面没有说明 worktree 被保留：${toast}`);
     assert(existsSync(join(path, ".git")), "移除功能删掉了 worktree");
     return { removedNode: node.id, branch, worktreeKept: path, toast, nowActive: after.active, nodesLeft: after.nodes.length };
+  },
+
+  // The terminal layer lost three escape sequences when the page moved to React (found on
+  // 2026-12-07). Two of them are seen by a person, so they are checked on a real session: Shift+Enter
+  // is a newline in Claude Code's input, and the note that says a run has ended starts a line of its
+  // own. Works on the state a run leaves behind; it ends the session it uses.
+  async v() {
+    const node = await nodeOf("token-renewal");
+    await showRequirement(node.req);
+    if (node.status === "running") {
+      await select(node.id);
+    } else {
+      await select(node.id);
+      // A session whose last run got no prompt has no conversation to continue: it is started anew.
+      if (await page.$('[data-slot="active-controls"] [data-action="resume"], [data-page="no-screen"] [data-action="resume"]')) await resumeNode(node.id);
+      else await startNode(node.id);
+    }
+    await acceptTrust(node.id);
+    await waitReady(node.id);
+    const before = await nodeState(node.id);
+    await page.evaluate(() => document.querySelector(".term-pane.active .xterm-helper-textarea")?.focus());
+    await page.keyboard.type("第一行：按 Shift+Enter 之前");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("第二行：按 Shift+Enter 之后");
+    await sleep(1500);
+    const draft = (await screen(node.id)).split("\n");
+    const promptsAfterTyping = (await nodeState(node.id)).prompts;
+    await save("24-shift-enter", node.id);
+    await ui.menuAction(page, "end-session", true);
+    await page.waitForFunction((id) => window.__banyan.state().nodes.find((x) => x.id === id)?.status === "exited", node.id, { timeout: 20_000 });
+    await sleep(1200);
+    const ended = (await screen(node.id)).split("\n");
+    await save("25-session-ended-note", node.id);
+    const typed = draft.filter((l) => l.includes("第一行") || l.includes("第二行"));
+    assert(typed.length === 2, `Shift+Enter 前后的两段文字应当各占一行：${JSON.stringify(typed)}`);
+    assert(!draft.join("\n").includes("\\x1b"), "Shift+Enter 把转义序列的字面字符输进了会话");
+    assert(promptsAfterTyping === before.prompts, "Shift+Enter 把输入提交了");
+    assert(ended.some((l) => l.trimStart().startsWith("[Banyan] 本次运行已结束")), `会话结束的提示没有独占一行：${JSON.stringify(ended.slice(-2))}`);
+    return {
+      node: node.id,
+      typed,
+      promptsBefore: before.prompts,
+      promptsAfterTyping,
+      lastLines: ended.filter((l) => l.trim()).slice(-2),
+      exit: (await nodeState(node.id)).exit,
+    };
   },
 
   // Works on the state an earlier run left behind, so the two features need not be created again.
@@ -1047,12 +1112,12 @@ Object.assign(flows, {
       renewal: { branch: a.branch, status: statusA, ttl: ttlIn(a.path), hasNotes: existsSync(`${a.path}/notes.md`), readmeMentionsExport: readme(a.path).includes("导出说明"), hasExportFunction: hasIn(a.path, "exportAccounts") },
       export: { branch: g.branch, status: statusG, ttl: ttlIn(g.path), hasNotes: existsSync(`${g.path}/notes.md`), readmeMentionsExport: readme(g.path).includes("导出说明"), hasRenewFunction: hasIn(g.path, "renewToken") },
     };
-    const cards = await page.evaluate(() => [...document.querySelectorAll(".node-card")].map((e) => e.innerText.replace(/\s+/g, " ")));
+    const cards = await ui.listRows(page);
     await select(exporter.id);
-    const headExport = await page.evaluate(() => document.querySelector("#stage-head").innerText.replace(/\s+/g, " "));
+    const headExport = await ui.headText(page);
     await save("19-uncommitted-isolation-export", exporter.id);
     await select(renewal.id);
-    const headRenewal = await page.evaluate(() => document.querySelector("#stage-head").innerText.replace(/\s+/g, " "));
+    const headRenewal = await ui.headText(page);
     await save("20-uncommitted-isolation-renewal", renewal.id);
     assert(/M src\/accounts\.js/.test(statusA) && /\?\? notes\.md/.test(statusA) && !/README/.test(statusA), `续期功能的未提交改动里混入了别的功能：${statusA}`);
     assert(/M src\/accounts\.js/.test(statusG) && /M README\.md/.test(statusG) && !/notes\.md/.test(statusG), `导出功能的未提交改动里混入了别的功能：${statusG}`);
@@ -1083,9 +1148,10 @@ const titles = {
   n: "AT-36：在真实仓库的功能 worktree 里修改、构建并测试 Banyan 自身",
   o: "AT-36：承载工作台未重启，原终端仍能交流",
   y: "补充核对（在已有状态上）：同一仓库两个功能的未提交改动互不混入",
-  c: "补充：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支）",
+  r: "补充：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支）",
   s: "AT-36（改在候选代码的克隆上）：在真实仓库的功能 worktree 里修改、构建并测试候选代码",
   p: "补充：多行粘贴进入输入框而不被提交（AT-19）",
+  v: "补充：Shift+Enter 在输入框里换行；会话结束的提示独占一行（终端层的回归检查）",
 };
 
 {
@@ -1093,11 +1159,16 @@ const titles = {
   page = p;
   ctx = { context, page };
   log(`工作台 ${ORIGIN}，数据目录 ${DATA}，证据目录 ${EVIDENCE}`);
+  // Every run starts from a page that has just been opened and entered, at the size the evidence's
+  // screenshots have: what an earlier, failed run left open there (a dialog with its error, a
+  // changed layout) no longer blocks the clicks.
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await steps.login({ page, origin: ORIGIN });
   // Without --only every step runs in the order of the scenario; with it, in the order asked for.
   const order = only.length ? only : ORDER;
   for (const code of order) await run(code, titles[code], flows[code]);
   const errors = consoleLog.filter((l) => /pageerror|^error:|requestfailed/.test(l));
-  record.browserConsoleErrors = errors;
+  record.browserConsoleErrors = [...(record.browserConsoleErrors ?? []), ...errors];
   writeFileSync(`${EVIDENCE}/${DATE}-p1-${RECORD}.json`, JSON.stringify(record, null, 1));
   const ok = record.steps.filter((s) => s.ok).length;
   log(`完成：${ok} 步通过，${record.steps.length - ok} 步失败。记录：${EVIDENCE}/${DATE}-p1-${RECORD}.json`);

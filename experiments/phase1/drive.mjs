@@ -1,7 +1,8 @@
 // Browser driver for the Banyan phase-1 acceptance run. It connects to an already running Chromium
 // (remote debugging) so that the page, its terminals and typed drafts persist between steps.
+// The selectors are those of the React page (workbench/DESIGN.md lists the data-* markers).
 //
-//   BANYAN_DATA=<workbench data dir> BANYAN_PASSPHRASE=<entry passphrase> \
+//   BANYAN_PASSPHRASE=<entry passphrase> [BANYAN_PORT=7690] \
 //     node experiments/phase1/drive.mjs <step> [args...]
 //
 // Steps only observe and send real input, the way a person would use the page. They never inject
@@ -45,12 +46,18 @@ export async function observe(page) {
     const s = b?.state?.();
     const text = (sel) => document.querySelector(sel)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
     return {
-      // The one-time login token never belongs in a log.
-      url: location.hash.replace(/login=[A-Za-z0-9_-]+/, "login=<redacted>"),
-      connected: text("#conn"),
-      notices: b?.notices?.() ?? [],
-      head: text("#stage-head"),
-      chips: b?.chips?.() ?? {},
+      url: location.hash,
+      connected: b?.connected?.() ? "● 本地连接正常" : "○ 与服务断开",
+      loggedOut: b?.loggedOut?.() ?? null,
+      // What the bell lists, and the banner if the connection is down.
+      notices: (b?.waiting?.() ?? []).map((w) => ({ node: w.node.id, text: w.text, kind: w.kind })),
+      banner: text("[role=status].border-\\[\\#ffd6a1\\]"),
+      head: text("[data-slot=active-controls]"),
+      page: text("[data-page=no-screen] h2"),
+      // The status word shown on each session's row in the list.
+      chips: Object.fromEntries([...document.querySelectorAll("[role=treeitem]")].map((e) => [e.dataset.node, (e.querySelector(".status-chip, .status-label")?.textContent ?? "").trim()])),
+      tabs: [...document.querySelectorAll("[role=tab]")].map((e) => e.dataset.node),
+      panels: { sidebar: !!document.querySelector("[data-slot=sidebar]"), sessions: !!document.querySelector("[data-slot=sessions]"), inspector: !!document.querySelector("[data-slot=inspector]") },
       active: b?.active?.() ?? null,
       focused: b?.focusedNode?.() ?? null,
       nodes: (s?.nodes ?? []).map((n) => ({
@@ -89,19 +96,32 @@ export const steps = {
     if (!PASSPHRASE) throw new Error("BANYAN_PASSPHRASE is not set: the entry passphrase of the verification instance");
     await page.goto("about:blank"); // a hash-only change would not reload the app
     await page.goto(`${origin}/`);
-    await page.waitForFunction(
-      () => document.querySelector(".login-form input") || document.querySelector("#conn")?.textContent?.includes("连接正常"),
-      null,
-      { timeout: 15000 },
-    );
+    await page.waitForFunction(() => document.querySelector("[data-page=enter] input") || window.__banyan?.connected?.(), null, { timeout: 15000 });
     // A page that still holds a session enters by itself; sessions outlive a restart.
-    if (await page.$(".login-form input")) {
-      await page.fill(".login-form input", PASSPHRASE);
-      await page.click(".login-form button");
+    if (await page.$("[data-page=enter] input")) {
+      await page.fill("[data-page=enter] input", PASSPHRASE);
+      await page.click("[data-page=enter] button[type=submit]");
     }
-    await page.waitForFunction(() => document.querySelector("#conn")?.textContent?.includes("连接正常") && window.__banyan?.state?.(), null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__banyan?.connected?.() && window.__banyan.state?.(), null, { timeout: 15000 });
+    // The page remembers panels between visits; a run starts from the default layout.
+    await page.evaluate(() => localStorage.removeItem("banyan.layout.v1"));
+    await page.reload();
+    await page.waitForFunction(() => window.__banyan?.connected?.() && window.__banyan.state?.(), null, { timeout: 15000 });
     await sleep(800);
     return observe(page);
+  },
+  /** Opens the bell's list of what waits, reads it, closes it. Focus does not move. */
+  async attention({ page }) {
+    const before = await page.evaluate(() => ({ focused: window.__banyan.focusedNode(), active: window.__banyan.active() }));
+    await page.click("[data-action=attention]");
+    await page.waitForSelector("[data-slot=attention-list]", { timeout: 5000 });
+    await sleep(300);
+    const items = await page.evaluate(() => [...document.querySelectorAll("[data-slot=attention-list] [data-action=goto]")].map((e) => ({ node: e.dataset.node, text: e.textContent.replace(/\s+/g, " ").trim() })));
+    const heading = await page.evaluate(() => document.querySelector("[data-slot=attention-list]")?.textContent.replace(/\s+/g, " ").trim().slice(0, 12) ?? "");
+    await page.keyboard.press("Escape");
+    await sleep(400);
+    const after = await page.evaluate(() => ({ focused: window.__banyan.focusedNode(), active: window.__banyan.active() }));
+    return { heading, items, focusStayedOn: before.focused === after.focused ? after.focused : `${before.focused} → ${after.focused}`, activeUnchanged: before.active === after.active };
   },
   async goto({ page }, hash) {
     await page.goto(`${origin}/${hash}`);
@@ -146,13 +166,13 @@ export const steps = {
     return `chose ${label}`;
   },
   async submit({ page }) {
-    await page.click("#modal button[type=submit]");
+    await page.click("[role=dialog] button[type=submit]");
     await sleep(600);
-    return { error: await page.evaluate(() => document.querySelector("#modal .form-error")?.textContent ?? ""), view: await observe(page) };
+    return { error: await page.evaluate(() => document.querySelector("[role=dialog] [role=alert]")?.textContent ?? ""), view: await observe(page) };
   },
   /** Puts keyboard focus into the visible node's terminal without clicking into Claude Code's screen. */
   async focus({ page }) {
-    await page.evaluate(() => document.querySelector(".pane.active .xterm-helper-textarea")?.focus());
+    await page.evaluate(() => document.querySelector(".term-pane.active .xterm-helper-textarea")?.focus());
     return observe(page).then((o) => `focused node ${o.focused}`);
   },
   async type({ page }, text) {

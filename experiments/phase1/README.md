@@ -7,11 +7,14 @@
 | 结论：对照验收清单、逐步观察、发现的问题、待测项 | [2026-12-04 核对记录](evidence/2026-12-04-phase-1.md) |
 | 主运行每一步的观察值 | [2026-12-04-p1-run.json](evidence/2026-12-04-p1-run.json) |
 | 补充运行的观察值（未提交改动隔离、在候选克隆上的自用） | [2026-12-04-p1-supplement.json](evidence/2026-12-04-p1-supplement.json) |
-| 页面截图和终端屏幕文本 | `evidence/2026-12-04-p1-*.png`、`.txt` |
+| 页面换成 React 之后的复核：结论、逐步观察、发现的问题 | [React 页面的核对记录](evidence/2026-12-07-react-page.md) |
+| React 页面上每一步的观察值（2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p） | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json) |
+| 页面截图和终端屏幕文本 | 第一版页面 `evidence/2026-12-04-p1-*.png`、`.txt`；React 页面 `evidence/2026-12-04-p1-ui-*`、`evidence/2026-12-07-p1-ui-*` |
 | 整段场景 | [acceptance.mjs](acceptance.mjs) |
 | 单步操作与观察 | [drive.mjs](drive.mjs) |
 | 建立两个示例仓库 | [make-samples.sh](make-samples.sh) |
 | 建立候选克隆（AT-36 一步用） | [make-candidate.sh](make-candidate.sh) |
+| 进入 React 页面的方式（页面上的定位标记） | [page.mjs](page.mjs) |
 
 ## 再次运行
 
@@ -22,7 +25,8 @@
 sh experiments/phase1/make-samples.sh ~/.banyan-verify-samples
 
 # 2. 一个与工作数据分开的工作台实例。default 权限模式让真实的工具授权提示出现。
-cd workbench && npm run build
+#    自用一步（s）把这个检出里安装好的依赖链接进 worktree，所以这里要装全。
+cd workbench && npm ci && npm --prefix web ci && npm run build
 node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --listen 127.0.0.1 &
 cd ..
 
@@ -43,21 +47,25 @@ BANYAN_DATA=~/.banyan-verify node experiments/phase1/acceptance.mjs
 
 本轮是分两批跑完的：主运行（a～o，其中 j、n、o 失败，原因见核对记录），再在它的状态上跑补充步骤。按上面的顺序一次跑完整段场景，本轮没有再试；补充步骤的写法支持在已有状态上重跑，也支持直接接在主运行后面。
 
+页面换成 React 之后，同一个场景在新页面上跑过两轮（[记录](evidence/2026-12-07-react-page.md)）：2026-12-04 的那一轮在中间构建上通过了 a～m、z；2026-12-07 在最终构建上从空的数据目录把 a～o 整段一次跑完，再按名字补跑 v、p。每次运行（包括按名字点名的运行）都从重新打开并进入的页面、默认的布局开始，所以上一次失败的运行留在页面上的东西不会挡住下一次；按名字补跑的步骤用 `BANYAN_APPEND=1` 并入原来的记录。
+
 只在已有状态上运行的步骤要按名字点名，顺序以给出的顺序为准，并写进单独的记录：
 
 ```sh
-BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=c,y,s,o
+BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=y,s,o
 ```
 
 | 步 | 做什么 |
 | --- | --- |
 | a～c | 首次使用的路径：项目、仓库、需求、功能 worktree 里的 CC，修改代码、跑测试、提交，刷新 |
-| d～f | 第二个仓库、项目 CC 讨论方案、切换时保留输入、收起终端 |
+| d～f | 第二个仓库、项目 CC 讨论方案、切换时保留输入、专注模式（收起所有面板只留终端） |
 | g～i | 另一节点出现工具授权、澄清提问，以及从工作台请求撤回 |
 | j～m | 同仓库第二个功能、结束并继续会话、服务被强行终止后重启、试整合的冲突 |
-| s、o | AT-36：在候选克隆的 worktree 里修改并测试候选代码；承载工作台未重启，原终端仍能交流 |
+| s、o | AT-36：在候选克隆的 worktree 里修改并测试候选代码；承载工作台未重启，原终端仍能交流。o 要用 s 留在内存里的记录，两步要在同一次运行里 |
 | n | 只按名字运行：直接在仓库当前提交的 worktree 里自用。候选代码没有提交到基线时，这一步会失败，第一次实测就是这样 |
-| c、y、p | 只按名字运行，用于已有状态：移除功能、未提交改动的隔离、多行粘贴 |
+| y、p | 只按名字运行，用于已有状态：未提交改动的隔离、多行粘贴 |
+| r | 只按名字运行，用于已有状态：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支） |
+| v | 只按名字运行，用于已有状态：Shift+Enter 在输入框里换行、会话结束的提示独占一行。它结束所用的那个会话 |
 
 ## 脚本做什么、不做什么
 
@@ -66,4 +74,4 @@ BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=c,y,s,o
 - 不注入终端输出，不伪造回复。节点状态由页面自己的只读接口读出（`window.__banyan`），它不能写任何东西。
 - 进入口令只从环境变量 `BANYAN_PASSPHRASE` 读取，不写进记录、截图和终端文本。
 
-AT-36 一步需要一个候选克隆：`banyan-candidate` 是真实仓库的本地克隆，候选代码提交在它的 `candidate/phase1` 分支上，由 `make-candidate.sh` 建立。功能 worktree 从仓库当前提交建立，所以未提交的代码不会出现在 worktree 里——这是第一次自用尝试失败的原因，见核对记录。
+AT-36 一步需要一个候选克隆：`banyan-candidate` 是真实仓库的本地克隆，由 `make-candidate.sh` 建立，停在工作台已经提交的那个提交上。功能 worktree 从仓库当前提交建立，所以未提交的代码不会出现在 worktree 里——这是第一次自用尝试失败的原因，见核对记录；当时工作台还没提交，`make-candidate.sh` 把它提交在克隆的 `candidate/phase1` 分支上。自用项目里只登记这一个克隆：它是主检出的克隆，而一个项目里一个仓库只登记一次，把主检出也登记进去，克隆会被认成同一个仓库而遭到拒绝。
