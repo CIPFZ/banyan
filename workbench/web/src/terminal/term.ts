@@ -114,7 +114,7 @@ export class Terminals {
       // (Meta+Enter), which Claude Code treats as a newline.
       if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
-        if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\\x1b\\r" }));
+        if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\x1b\r" }));
         return false;
       }
       // Plain Ctrl+V: let the browser deliver a paste event (text only, via bracketed paste).
@@ -206,7 +206,7 @@ export class Terminals {
         p.term.reset();
         this.setScreen(p, false);
       } else if (msg.t === "exit") {
-        p.term.write(`\\r\\n${NOTE}[Banyan] 本次运行已结束，记录和工作目录保留。\\x1b[0m\\r\\n`);
+        p.term.write(`\r\n${NOTE}[Banyan] 本次运行已结束，记录和工作目录保留。\x1b[0m\r\n`);
         this.notify();
       }
     };
@@ -237,7 +237,7 @@ export class Terminals {
     const b = p.term.buffer.active;
     const lines: string[] = [];
     for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
-    return lines.join("\\n");
+    return lines.join("\n");
   }
 
   /** Read-only access for an automated browser driver and for troubleshooting. */
