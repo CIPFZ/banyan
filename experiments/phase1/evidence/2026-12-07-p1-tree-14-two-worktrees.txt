@@ -1,0 +1,35 @@
+节点 n_0ug3yl0ped 的屏幕（最后 60 行非空内容）
+
+      23 +  createAccount("gamma");
+      24 +  createAccount("delta");
+      25 +  const lines = exportAccounts().split("\n");
+      26 +  assert.equal(lines[0], "name,token,expiresAt");
+      27 +  for (const name of ["gamma", "delta"]) {
+      28 +    const { token, expiresAt } = getAccount(name);
+      29 +    assert.ok(lines.includes(`${name},${token},${expiresAt}`));
+      30 +  }
+      31 +});
+      32 +
+      33 +test("导出为 CSV：含逗号、双引号或换行的字段用双引号包裹，字段内的双引号写成两个", () => {
+      34 +  createAccount("a,b");
+      35 +  createAccount('a"b');
+      36 +  createAccount("a\nb");
+      37 +  const csv = exportAccounts();
+      38 +  const expiresAt = (name) => getAccount(name).expiresAt;
+      39 +  assert.ok(csv.includes(`"a,b","tok_a,b",${expiresAt("a,b")}`));
+      40 +  assert.ok(csv.includes(`"a""b","tok_a""b",${expiresAt('a"b')}`));
+      41 +  assert.ok(csv.includes(`"a\nb","tok_a\nb",${expiresAt("a\nb")}`));
+      42 +});
+  Thought for 9s, ran 4 shell commands
+● 已完成：src/accounts.js 新增 exportAccounts()（首行为 name,token,expiresAt
+  表头，每个账号一行，含逗号、双引号或换行的字段按 CSV 规则加引号转义），DEFAULT_TTL_SECONDS 已从 3600 改为
+  7200，test/accounts.test.js 补了两个导出测试，npm test 结果为 5 个全部通过，改动均未提交（HEAD 仍是 2187fd7）。
+  有两点是我自己定的约定，需求里没有指定：
+  - 行尾与结尾：行之间用 \n 分隔，末尾不带换行，没有采用 RFC 4180 的 \r\n。
+  - expiresAt 列：直接输出原始的毫秒时间戳，没有转成日期字符串。
+  如果想要别的格式，告诉我就行。
+✻ Cooked for 3m 6s · done 10:56 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

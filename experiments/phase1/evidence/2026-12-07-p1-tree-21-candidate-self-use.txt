@@ -1,0 +1,32 @@
+节点 n_lk0qn6dv3e 的屏幕（最后 60 行非空内容）
+
+      208 +  ["SSH://git@github.com:22/owner/repo.git", "github.com/owner/repo"],
+      209 +  ["FILE:///srv/git/remote.git", "path//srv/git/remote"],
+      210 +  // Another user name, or none; the user is not part of the key.
+      211 +  ["gitlab-deploy@github.com:owner/repo.git", "github.com/owner/repo"],
+      212 +  ["ssh://host:29418/owner/repo.git", "host:29418/owner/repo"],
+      213  ];
+      214
+      215  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 3s, ran 2 shell commands
+● typecheck 和测试都通过（37 通过、0 失败）。确认跑的是编译后的新行，并检查工作区只有这一个文件变化。
+  Thought for 16s, ran 1 shell command
+● 编译后的测试里包含新行，工作区只有 workbench/test/git.test.ts 变化。只暂存并提交这个文件。
+  Thought for 46s, ran 1 shell command
+● 新增了六类用例：带非默认端口的 https/http 地址和写出来的 http 默认端口 80；不带 .git 或以 .git/ 结尾的 scp 写法，以及以
+  .git/ 结尾的本地路径；主机名大小写不同的 scp、ssh、git
+  三种写法；百分号编码的路径与同一路径的明文写法（外加本地路径不解码的对照）；协议名大写的 ssh（默认端口 22）和
+  file；用户名不同或不写用户名的地址。
+  - 结果：共 19 行，期望值按 repoKey 的实现推出，一次通过。
+  - 验证：npm run typecheck 通过，npm test 37 项全部通过。这只是自动化测试对程序行为的验证，不是正式版本验收。
+  - 提交：dcf57ad，只含 workbench/test/git.test.ts，未 push，src 未动。
+  实现里有几处可疑（读代码推出来的，没有运行验证，也没有写进表里）：
+  - C:\repos\proj.git 和 C:/repos/proj.git 的键不同。
+  - …/repo.git?tab=… 这类带查询串或片段的地址，因 .git 不在末尾，键停在 …/repo.git，而 repoBasename 会先去掉这部分。
+  - file://localhost/… 与 file:///… 的键不同。
+  - git:// 的默认端口 9418 会留在键里，ssh 的 22 却被去掉。
+✻ Cogitated for 5m 57s · done 11:04 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

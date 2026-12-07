@@ -1,0 +1,38 @@
+节点 n_ak44yokddr 的屏幕（最后 60 行非空内容）
+
+      18    createAccount("beta");
+      19    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      20  });
+      21 +
+      22 +test("续期返回更新后的账号，并签发新令牌", () => {
+      23 +  const account = createAccount("gamma");
+      24 +  const oldToken = account.token;
+      25 +  const renewed = renewToken("gamma");
+      26 +  assert.equal(renewed, account);
+      27 +  assert.equal(getAccount("gamma"), renewed);
+      28 +  assert.notEqual(renewed.token, oldToken);
+      29 +});
+      30 +
+      31 +test("令牌过期后可以续期，过期时间重置为默认有效期", () => {
+      32 +  const account = createAccount("delta");
+      33 +  account.expiresAt = Date.now() - 1000; // 模拟令牌已经过期
+      34 +  const before = Date.now();
+      35 +  const renewed = renewToken("delta");
+      36 +  const after = Date.now();
+      37 +  assert.ok(renewed.expiresAt >= before + DEFAULT_TTL_SECONDS * 1000);
+      38 +  assert.ok(renewed.expiresAt <= after + DEFAULT_TTL_SECONDS * 1000);
+      39 +});
+      40 +
+      41 +test("账号不存在时拒绝续期", () => {
+      42 +  assert.throws(() => renewToken("ghost"), /账号不存在/);
+      43 +});
+  Thought for 29s, ran 3 shell commands
+● 已完成并提交为 fdf9a9b（未 push）：renewToken(name) 会为账号签发新令牌、把 expiresAt 重置为当前时间 +
+  DEFAULT_TTL_SECONDS（即续期后重新获得一个默认有效期，而不是在原 expiresAt
+  上累加）并返回更新后的账号，账号不存在时抛出“账号不存在”错误；DEFAULT_TTL_SECONDS 已改为 1800，test/accounts.test.js 新增
+  3 个续期测试，npm test 6 项全部通过。
+✻ Sautéed for 4m 48s · done 10:41 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
