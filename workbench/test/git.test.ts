@@ -163,6 +163,26 @@ const keys: readonly Row[] = [
   ["/srv/git/remote.git", "path//srv/git/remote"],
   ["file:///srv/git/remote.git", "path//srv/git/remote"],
   ["C:/repos/proj.git", "path/C:/repos/proj"],
+  // Space, a tab or a line break at either end of the address.
+  ["  git@github.com:owner/repo.git  ", "github.com/owner/repo"],
+  ["\thttps://github.com/owner/repo.git\n", "github.com/owner/repo"],
+  ["\n/srv/git/remote.git\r\n", "path//srv/git/remote"],
+  ["\tfile:///srv/git/remote.git  ", "path//srv/git/remote"],
+  // Several slashes at the end, on their own or after the suffix.
+  ["git@github.com:owner/repo//", "github.com/owner/repo"],
+  ["https://github.com/owner/repo///", "github.com/owner/repo"],
+  ["ssh://git@host:29418/owner/repo.git//", "host:29418/owner/repo"],
+  ["/srv/git/remote///", "path//srv/git/remote"],
+  // The suffix in upper case or mixed case; the path keeps its own case.
+  ["git@github.com:owner/repo.GIT", "github.com/owner/repo"],
+  ["https://github.com/Owner/Repo.gIT", "github.com/Owner/Repo"],
+  ["ssh://git@host:29418/owner/repo.Git", "host:29418/owner/repo"],
+  ["/srv/git/remote.GiT", "path//srv/git/remote"],
+  ["file:///srv/git/remote.Git", "path//srv/git/remote"],
+  // A file:// address with one or more slashes at the end.
+  ["file:///srv/git/remote/", "path//srv/git/remote"],
+  ["file:///srv/git/remote.git/", "path//srv/git/remote"],
+  ["file:///srv/git/remote///", "path//srv/git/remote"],
 ];
 
 test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
