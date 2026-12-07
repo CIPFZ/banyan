@@ -8,7 +8,7 @@
 | 主运行每一步的观察值 | [2026-12-04-p1-run.json](evidence/2026-12-04-p1-run.json) |
 | 补充运行的观察值（未提交改动隔离、在候选克隆上的自用） | [2026-12-04-p1-supplement.json](evidence/2026-12-04-p1-supplement.json) |
 | 页面换成 React 之后的复核：结论、逐步观察、发现的问题 | [React 页面的核对记录](evidence/2026-12-07-react-page.md) |
-| React 页面上每一步的观察值（2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p） | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json) |
+| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json) |
 | 页面截图和终端屏幕文本 | 第一版页面 `evidence/2026-12-04-p1-*.png`、`.txt`；React 页面 `evidence/2026-12-04-p1-ui-*`、`evidence/2026-12-07-p1-ui-*` |
 | 整段场景 | [acceptance.mjs](acceptance.mjs) |
 | 单步操作与观察 | [drive.mjs](drive.mjs) |
@@ -42,6 +42,8 @@ BANYAN_DATA=~/.banyan-verify node experiments/phase1/acceptance.mjs
 ```
 
 驱动脚本用 `BANYAN_PASSPHRASE` 里的口令进入页面，和人在页面上输入一样。
+
+`BANYAN_SAMPLES` 和 `BANYAN_CANDIDATE` 可以把示例仓库和候选克隆指到别的目录（比如默认目录正被别的实例使用时）。
 
 场景从空的数据目录开始，依次创建项目、仓库、需求、功能，让每个会话做一件小事，并把页面状态、git 输出和屏幕文本写进 `evidence/`。它会在步骤 l 里强行终止并重启这个工作台实例（只对由它管理的端口 7690 有效）。
 

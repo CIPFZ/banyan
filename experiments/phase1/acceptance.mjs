@@ -14,10 +14,11 @@ import * as ui from "./page.mjs";
 const DATA = process.env.BANYAN_DATA ?? `${process.env.HOME}/.banyan-verify`;
 const PORT = Number(process.env.BANYAN_PORT ?? 7690);
 const WORKBENCH = new URL("../../workbench/", import.meta.url).pathname;
-const SAMPLES = `${process.env.HOME}/.banyan-verify-samples`;
+/** The two sample repositories (make-samples.sh); BANYAN_SAMPLES points to another copy of them. */
+const SAMPLES = process.env.BANYAN_SAMPLES ?? `${process.env.HOME}/.banyan-verify-samples`;
 const BANYAN_REPO = "/data/workspace/banyan";
 /** A clone of the real repository at the commit that holds the workbench under test (make-candidate.sh). */
-const CANDIDATE = `${process.env.HOME}/.banyan-verify-samples/banyan-candidate`;
+const CANDIDATE = process.env.BANYAN_CANDIDATE ?? `${process.env.HOME}/.banyan-verify-samples/banyan-candidate`;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DATE = new Date().toISOString().slice(0, 10);
 const EVIDENCE = new URL("./evidence/", import.meta.url).pathname;
@@ -281,7 +282,7 @@ async function ask(id, text, { submit = true } = {}) {
  * is answered in the node's terminal (as the person would); without it, the wait ends at the first
  * prompt so that the caller can look at the notice first.
  */
-async function settle(id, { approve = true, timeout = 600_000 } = {}) {
+async function settle(id, { approve = true, remember = true, timeout = 600_000 } = {}) {
   const end = Date.now() + timeout;
   const prompts = [];
   for (;;) {
@@ -296,7 +297,7 @@ async function settle(id, { approve = true, timeout = 600_000 } = {}) {
       const text = await screen(id);
       // "2. Yes, and don't ask again …" / "2. Yes, allow all edits during this session" keeps the
       // number of prompts down; a question gets its first option.
-      if (String(n.attention).startsWith("permission") && /don't ask again|allow all edits during this session/.test(text)) await page.keyboard.press("ArrowDown");
+      if (remember && String(n.attention).startsWith("permission") && /don't ask again|allow all edits during this session/.test(text)) await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
     }
     assert(Date.now() < end, `节点 ${id} 一直没有空闲（${n.status}/${n.agent}${n.attention ? `，待处理：${n.attention}` : ""}）`);
@@ -372,18 +373,21 @@ const prompts = {
   // The self-use task is small, has one right shape of result (one file, one commit) and makes the
   // session build and test the workbench it is working in. The dependencies are those of the
   // checkout that runs this scenario; the worktree has none of its own, and git ignores them.
+  // The self-use task is small, has one right shape of result (one file, one commit) and makes the
+  // session build and test the workbench it is working in. It asks for cases the table does not have
+  // yet, so it stays a task after an earlier result was brought into the repository. The dependencies
+  // are those of the checkout that runs this scenario; the worktree has none of its own.
   banyanTask:
-    "这是 Banyan 仓库的一个 worktree，当前目录是仓库根。任务：给 workbench/test/git.test.ts 补充 repoKey 的边界用例" +
-    "（repoKey 是 workbench/src/git.ts 里的纯函数：一个仓库地址的各种写法对应同一个键）。期望值直接按 repoKey 的实现推出来，写进测试里现有的表格；" +
-    "不需要运行代码做实验，也不需要查 Git 怎么处理地址。要补的情形：1）地址两端的空白；2）结尾的多个斜杠；3）大写或混合大小写的 .GIT 后缀；4）file:// 地址带结尾斜杠。" +
-    "步骤：先执行 " +
+    "这是 Banyan 仓库的一个 worktree，当前目录是仓库根。任务：给 workbench/test/git.test.ts 里 repoKey 的 keys 表补充用例" +
+    "（repoKey 是 workbench/src/git.ts 里的纯函数：一个仓库地址的各种写法对应同一个键）。先读这张表里已有的输入，然后新增至少 8 个表里还没有的地址写法，" +
+    "例如带端口的 https 地址、路径里有百分号编码的地址、结尾带 .git/ 的 scp 写法、主机名大小写不同的地址；每一行的期望值直接按 repoKey 的实现推出来，" +
+    "不需要运行代码做实验，也不需要查 Git 怎么处理地址。步骤：先执行 " +
     `\`ln -sfn ${WORKBENCH}node_modules workbench/node_modules\`` +
     " 和 " +
     `\`ln -sfn ${WORKBENCH}web/node_modules workbench/web/node_modules\`` +
     "（依赖已安装在运行验收的检出里，这两个 node_modules 都已被 git 忽略），再在 workbench 目录运行 " +
-    "`npm run typecheck` 和 `npm test`。" +
-    "全部通过后只提交 workbench/test/git.test.ts，用中文写提交说明，不要 push，不要修改其他文件，不要改 src。" +
-    "觉得实现本身可疑的地方，在回复里提一句即可。完成后用一句话说明结果。",
+    "`npm run typecheck` 和 `npm test`。全部通过后只提交 workbench/test/git.test.ts，用中文写提交说明，不要 push，不要修改其他文件，不要改 src。" +
+    "觉得实现本身可疑的地方，在回复里提一句即可。完成后用一句话说明新增了哪几类用例。",
 };
 
 const ttlIn = (path, revision) => {
@@ -601,7 +605,9 @@ const flows = {
     await save("10-authorization-target", frontend.id);
     assert(s2.active === frontend.id && s2.focused === frontend.id, "“前往”没有切换到等待授权的节点");
     assert(/Do you want|proceed|permit/.test(dialog), "切过去后没有看到授权对话框");
-    await settle(frontend.id);
+    // Answered with a plain yes. "Yes, and don't ask again" would cover the next npm test as well,
+    // and step i needs a request of its own to withdraw (on 2026-12-07 it covered it).
+    await settle(frontend.id, { remember: false });
     const after = await state();
     assert(!after.notices.some((n) => n.node === frontend.id), "回应后提示没有解除");
     const node = after.nodes.find((n) => n.id === frontend.id);
@@ -930,8 +936,10 @@ const flows = {
     const feature = await featureByTitle("git-helpers-tests");
     const files = git(feature.path, "show", "--stat", "--format=", "HEAD").split("\n").filter((l) => l.includes("|")).map((l) => l.trim().split("|")[0].trim());
     const commit = git(feature.path, "log", "--format=%h %s", "-1");
-    const candidates = git(feature.path, "log", "--format=%h %s", `${candidateHead.split(" ")[0]}..HEAD`).split("\n");
-    assert(candidates.length === 1, `功能分支上应当恰好一个提交：${candidates.join(" / ")}`);
+    // `git log` prints nothing when there is no commit: an empty output is no commit, not one.
+    const since = git(feature.path, "log", "--format=%h %s", `${candidateHead.split(" ")[0]}..HEAD`);
+    const candidates = since ? since.split("\n") : [];
+    assert(candidates.length === 1, `功能分支上应当恰好一个提交，实际 ${candidates.length} 个：${candidates.join(" / ")}`);
     assert(files.length === 1 && files[0] === "workbench/test/git.test.ts", `提交改动了约定之外的文件：${files.join(", ")}`);
     assert(git(BANYAN_REPO, "rev-parse", "HEAD") === mainHeadBefore && gitStatus(BANYAN_REPO) === mainStatusBefore, "主检出被改动");
     assert(serverPid() === workbenchPidBefore, "自用期间工作台重启过");
