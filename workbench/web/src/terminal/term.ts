@@ -152,10 +152,7 @@ export class Terminals {
 
   private refit(p: Pane | undefined): void {
     if (!p) return;
-    requestAnimationFrame(() => {
-      p.size = { cols: 0, rows: 0 };
-      this.sendSize(p);
-    });
+    requestAnimationFrame(() => this.sendSize(p));
   }
 
   /** The size of a pane changed while it was hidden (the layout moved): measure again. */
@@ -175,8 +172,11 @@ export class Terminals {
     if (!p.root.classList.contains("active")) return;
     const dims = p.fit.proposeDimensions();
     if (!dims || !dims.cols || !dims.rows) return;
-    if (dims.cols === p.size.cols && dims.rows === p.size.rows) return;
-    p.fit.fit();
+    // The terminal is fitted whenever the space it has no longer matches it, which can happen
+    // while it was hidden or when the page was zoomed. The session is told only when its size
+    // differs from the one the workbench was last given, so showing a pane does not touch it.
+    if (dims.cols !== p.term.cols || dims.rows !== p.term.rows) p.fit.fit();
+    if (p.term.cols === p.size.cols && p.term.rows === p.size.rows) return;
     p.size = { cols: p.term.cols, rows: p.term.rows };
     if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "resize", cols: p.term.cols, rows: p.term.rows }));
   }

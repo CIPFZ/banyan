@@ -58,62 +58,65 @@ export function SessionTabs({
         ) : null}
       </div>
 
-      {active && status ? (
-        <div className="flex shrink-0 items-center gap-1 py-1 pl-2" data-slot="active-controls">
-          <StatusChip tone={status.tone} label={status.label} title={status.detail} />
-          {active.status === "none" || active.status === "exited" ? (
-            <Button size="sm" data-action={resumable ? "resume" : "start"} disabled={!active.cwdExists} title={active.cwdExists ? undefined : "工作目录不存在"} onClick={() => startSession(active, resumable ? "resume" : "new")}>
-              {resumable ? <RotateCcw /> : <Play />}
-              {resumable ? "继续会话" : "启动"}
-            </Button>
-          ) : null}
-          {active.status === "running" ? (
-            <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground" data-action="interrupt" title="让 Claude Code 停下当前这一轮，回到输入" onClick={() => interruptSession(active)}>
-              <Square />
-              中断
-            </Button>
-          ) : null}
-          {active.status === "unverified" ? (
-            <Button size="sm" variant="outline" data-action="release" onClick={() => releaseSession(active)}>
-              <Flag />
-              标记为已结束
-            </Button>
-          ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="更多操作" title="更多操作" data-action="node-more" className="ml-0.5 text-muted-foreground">
-                <EllipsisVertical />
+      {/* The controls keep their place even when there is no session on screen or its controls are
+          narrower: otherwise every switch would re-divide the strip and move all the tabs. */}
+      <div className="flex min-w-[200px] shrink-0 items-center justify-end gap-1 py-1 pl-2" data-slot="active-controls">
+        {active && status ? (
+          <>
+            <StatusChip tone={status.tone} label={status.label} title={status.detail} />
+            {active.status === "none" || active.status === "exited" ? (
+              <Button size="sm" data-action={resumable ? "resume" : "start"} disabled={!active.cwdExists} title={active.cwdExists ? undefined : "工作目录不存在"} onClick={() => startSession(active, resumable ? "resume" : "new")}>
+                {resumable ? <RotateCcw /> : <Play />}
+                {resumable ? "继续会话" : "启动"}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={4} className="w-60">
-              <DropdownMenuItem onSelect={() => copyText(active.cwd, "目录")} data-action="copy-path">
-                <Copy />
-                复制工作目录
-              </DropdownMenuItem>
-              {feature?.branch ? (
-                <DropdownMenuItem onSelect={() => copyText(feature.branch, "分支名")} data-action="copy-branch">
+            ) : null}
+            {active.status === "running" ? (
+              <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground" data-action="interrupt" title="让 Claude Code 停下当前这一轮，回到输入" onClick={() => interruptSession(active)}>
+                <Square />
+                中断
+              </Button>
+            ) : null}
+            {active.status === "unverified" ? (
+              <Button size="sm" variant="outline" data-action="release" onClick={() => releaseSession(active)}>
+                <Flag />
+                标记为已结束
+              </Button>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="更多操作" title="更多操作" data-action="node-more" className="ml-0.5 text-muted-foreground">
+                  <EllipsisVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={4} className="w-60">
+                <DropdownMenuItem onSelect={() => copyText(active.cwd, "目录")} data-action="copy-path">
                   <Copy />
-                  复制分支名
+                  复制工作目录
                 </DropdownMenuItem>
-              ) : null}
-              {(active.status === "exited" && resumable) || active.status === "running" ? (
-                <DropdownMenuItem
-                  onSelect={() => startSession(active, "new")}
-                  data-action="new-session"
-                  title={resumable ? "开始一段新的对话；原来的对话不再从页面继续" : undefined}
-                >
-                  <Play />
-                  另开新会话
-                </DropdownMenuItem>
-              ) : null}
-              {active.status === "running" ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirming("end")} data-action="end-session">
-                    <Power />
-                    结束会话…
+                {feature?.branch ? (
+                  <DropdownMenuItem onSelect={() => copyText(feature.branch, "分支名")} data-action="copy-branch">
+                    <Copy />
+                    复制分支名
                   </DropdownMenuItem>
-                </>
+                ) : null}
+                {(active.status === "exited" && resumable) || active.status === "running" ? (
+                  <DropdownMenuItem
+                    onSelect={() => startSession(active, "new")}
+                    data-action="new-session"
+                    title={resumable ? "开始一段新的对话；原来的对话不再从页面继续" : undefined}
+                  >
+                    <Play />
+                    另开新会话
+                  </DropdownMenuItem>
+                ) : null}
+                {active.status === "running" ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirming("end")} data-action="end-session">
+                      <Power />
+                      结束会话…
+                    </DropdownMenuItem>
+          </>
               ) : null}
               {feature && active.status !== "running" && active.status !== "unverified" ? (
                 <>
@@ -126,8 +129,9 @@ export function SessionTabs({
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </div>
 
       <Confirm
         open={confirming === "end"}
