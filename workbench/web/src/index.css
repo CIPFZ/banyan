@@ -255,19 +255,37 @@
     background: var(--secondary);
     color: var(--secondary-foreground);
   }
-  /* A session in the list: two lines, roomy enough to read at a glance. */
-  .srow {
-    @apply relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none select-none;
+  /* A session in the requirement's tree: a card with its name, what it works on and its status.
+   * Lines join a card to the cards under it, from the parent's card down to its last child. */
+  .tnode {
+    @apply relative flex h-12 w-full cursor-default items-center gap-2 rounded-md border border-border bg-card px-2 text-left transition-colors outline-none select-none;
   }
-  .srow:hover {
-    @apply bg-foreground/5;
+  .tnode:hover {
+    @apply bg-muted/50;
   }
-  .srow[data-selected="true"],
-  .srow[data-selected="true"]:hover {
-    @apply bg-sidebar-accent;
+  .tnode[data-selected="true"],
+  .tnode[data-selected="true"]:hover {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 7%, var(--card));
   }
-  .srow:focus-visible {
+  .tnode:focus-visible {
     @apply ring-2 ring-ring/40;
+  }
+  .tree-children {
+    @apply relative mt-1 ml-[15px] flex flex-col gap-1;
+  }
+  .tree-children::before {
+    content: "";
+    @apply absolute top-0 bottom-6 w-px bg-border;
+    left: 0;
+  }
+  .tree-child {
+    @apply relative pl-3.5;
+  }
+  .tree-child::before {
+    content: "";
+    @apply absolute top-1/2 h-px w-3.5 bg-border;
+    left: 0;
   }
   /* A tab above the terminal. The selected one takes the terminal's colour and joins it. */
   .tab {
@@ -303,9 +321,6 @@
   }
   .kbd {
     @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 text-[11px] text-muted-foreground;
-  }
-  .tree-line {
-    @apply absolute w-px bg-border;
   }
   .fact-label {
     @apply text-[12px] text-muted-foreground;

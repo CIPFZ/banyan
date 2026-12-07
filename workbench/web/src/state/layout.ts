@@ -1,5 +1,5 @@
 // Which panels are open and how wide, remembered between visits. Panels are the person's choice:
-// the sidebar, the session list and the inspector each open and close, and focus mode closes all
+// the sidebar, the requirement's tree and the inspector each open and close, and focus mode closes all
 // of them so the terminal has the whole window.
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -14,10 +14,10 @@ export interface Layout {
 }
 
 const KEY = "banyan.layout.v1";
-const DEFAULT: Layout = { sidebar: true, sessions: true, inspector: false, focus: false, sidebarWidth: 216, sessionsWidth: 272, inspectorWidth: 300 };
+const DEFAULT: Layout = { sidebar: true, sessions: true, inspector: false, focus: false, sidebarWidth: 216, sessionsWidth: 304, inspectorWidth: 300 };
 export const LIMITS = {
   sidebarWidth: [168, 360],
-  sessionsWidth: [208, 480],
+  sessionsWidth: [232, 480],
   inspectorWidth: [260, 380],
 } as const;
 
@@ -30,6 +30,9 @@ function load(): Layout {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Layout> | null;
     if (!saved) return DEFAULT;
+    // The tree's cards replaced a list on 2026-12-07 and need a little more room: a width that was
+    // never changed follows the new default.
+    if (saved.sessionsWidth === 272) saved.sessionsWidth = DEFAULT.sessionsWidth;
     return {
       ...DEFAULT,
       ...Object.fromEntries(Object.entries(DEFAULT).map(([k, d]) => [k, typeof saved[k as keyof Layout] === typeof d ? saved[k as keyof Layout] : d])),

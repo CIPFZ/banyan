@@ -95,7 +95,7 @@ export function Toolbar({
               {layout.focus ? <Minimize2 /> : <Maximize2 />}
             </IconButton>
             <IconButton
-              label={layout.sessions ? "隐藏会话列表" : "显示会话列表"}
+              label={layout.sessions ? "隐藏协作树" : "显示协作树"}
               on={layout.sessions && !layout.focus}
               disabled={layout.focus}
               data-action="toggle-sessions"
