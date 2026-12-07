@@ -500,6 +500,11 @@ export class NodeRuntime {
     }
     let effect: TimelineEntry["effect"] = "info";
     switch (event) {
+      case "SessionStart":
+        // Claude Code says its session has begun: a new one, or one resumed. It is up and waits for
+        // input. A session that starts again in the middle of a turn (after compaction) keeps working.
+        if (this.agentState !== "working") this.agentState = "waiting";
+        break;
       case "UserPromptSubmit":
         this.agentState = "working";
         run!.prompts += 1;

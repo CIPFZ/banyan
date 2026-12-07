@@ -50,7 +50,9 @@ export function statusOf(n: NodeInfo): StatusView {
           ? { label: "已回复", tone: "unread", detail: "已回复，等你继续" }
           : { label: "等你输入", tone: "idle", detail: "空闲，等你输入下一条" };
       }
-      return { label: "启动中", tone: "working", detail: "Claude Code 正在启动" };
+      // Nothing has been reported for this run: it has just been started, or it was interrupted and
+      // Claude Code sends no event for that. Only the process is known to run, so that is said.
+      return { label: "运行中", tone: "idle", detail: "进程在运行；Claude Code 还没有报告它在处理还是在等你" };
   }
 }
 
@@ -65,7 +67,7 @@ export function describe(n: NodeInfo): string {
       return `运行待核实 · 记录的进程 ${r?.pid} 仍在，但它的终端不由此服务持有 · 会话 ${sid}`;
     case "running":
       return (
-        `运行中 · pid ${r?.pid} · ${n.agentState === "working" ? "正在处理" : n.agentState === "waiting" ? "等你输入" : "启动中"} · ` +
+        `运行中 · pid ${r?.pid} · ${n.agentState === "working" ? "正在处理" : n.agentState === "waiting" ? "等你输入" : "状态未报告"} · ` +
         `会话 ${sid}${r?.resumedFrom ? "（继续原会话）" : ""}`
       );
     case "exited":

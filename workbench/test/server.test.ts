@@ -711,9 +711,17 @@ test("hook events: a matching prompt raises a notice, a foreign session is ignor
   await hook({ hook_event_name: "PermissionRequest", session_id: run.sessionId }, "another-run");
   assert.equal(node.attention, null, "another run of the same node is ignored too");
 
+  // Claude Code's SessionStart says the session is up and waits for its first input; until it
+  // reports, nothing is known about it.
+  assert.equal(node.agentState, "unknown");
+  await hook({ hook_event_name: "SessionStart", session_id: run.sessionId, source: "startup" });
+  assert.equal(node.agentState, "waiting", "a session that has started waits for input");
+
   await hook({ hook_event_name: "UserPromptSubmit", session_id: run.sessionId });
   assert.equal(node.agentState, "working");
   assert.equal(srv.store.lastRun(node.node.id)!.prompts, 1, "the prompt count is recorded for resume");
+  await hook({ hook_event_name: "SessionStart", session_id: run.sessionId, source: "compact" });
+  assert.equal(node.agentState, "working", "a session that starts again in the middle of a turn keeps working");
 
   await hook({ hook_event_name: "PermissionRequest", session_id: run.sessionId, tool_name: "Bash", tool_input: { command: "date > b-time.txt" } });
   assert.equal(att()?.kind, "permission");
@@ -736,6 +744,8 @@ test("hook events: a matching prompt raises a notice, a foreign session is ignor
   assert.equal(node.agentState, "unknown", "the node is no longer reported as working after an interrupt");
   node.input("x");
   assert.equal(node.agentState, "unknown");
+  await hook({ hook_event_name: "SessionStart", session_id: run.sessionId, source: "resume" });
+  assert.equal(node.agentState, "waiting", "a resumed session waits for input");
 
   await hook({ hook_event_name: "Stop", session_id: run.sessionId });
   assert.equal(node.agentState, "waiting");
