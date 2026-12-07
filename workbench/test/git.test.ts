@@ -183,6 +183,33 @@ const keys: readonly Row[] = [
   ["file:///srv/git/remote/", "path//srv/git/remote"],
   ["file:///srv/git/remote.git/", "path//srv/git/remote"],
   ["file:///srv/git/remote///", "path//srv/git/remote"],
+  // A port other than the default one, on https and http; and the default port of http, written out.
+  ["https://github.com:8443/owner/repo.git", "github.com:8443/owner/repo"],
+  ["http://github.com:8080/owner/repo.git", "github.com:8080/owner/repo"],
+  ["http://github.com:80/owner/repo.git", "github.com/owner/repo"],
+  // The scp-like form without the suffix, or with the suffix followed by slashes; a local path
+  // ending in ".git/".
+  ["git@github.com:owner/repo", "github.com/owner/repo"],
+  ["git@github.com:owner/repo.git/", "github.com/owner/repo"],
+  ["git@github.com:owner/repo.GIT//", "github.com/owner/repo"],
+  ["/srv/git/remote.git/", "path//srv/git/remote"],
+  // The host in upper case or mixed case, in each form that has a host.
+  ["git@GitHub.com:owner/repo.git", "github.com/owner/repo"],
+  ["ssh://git@GITHUB.COM:22/owner/repo.git", "github.com/owner/repo"],
+  ["git://GitHub.com/owner/repo.git", "github.com/owner/repo"],
+  // A percent-encoded path and the same path written plainly; a local path is not a URL and keeps
+  // its text as written.
+  ["https://github.com/owner/my%20repo.git", "github.com/owner/my repo"],
+  ["https://github.com/owner/my repo.git", "github.com/owner/my repo"],
+  ["ssh://git@host:29418/owner/my%20repo.git", "host:29418/owner/my repo"],
+  ["https://git.example.com/%E7%BB%84/%E5%BA%93.git", "git.example.com/组/库"],
+  ["/srv/git/my%20repo.git", "path//srv/git/my%20repo"],
+  // The scheme in upper case: ssh with its default port, and file.
+  ["SSH://git@github.com:22/owner/repo.git", "github.com/owner/repo"],
+  ["FILE:///srv/git/remote.git", "path//srv/git/remote"],
+  // Another user name, or none; the user is not part of the key.
+  ["gitlab-deploy@github.com:owner/repo.git", "github.com/owner/repo"],
+  ["ssh://host:29418/owner/repo.git", "host:29418/owner/repo"],
 ];
 
 test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
