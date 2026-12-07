@@ -9,6 +9,7 @@ import { StatusChip } from "@/components/StatusMark";
 import type { NodeInfo } from "@/lib/api";
 import { attentionText, statusOf } from "@/lib/status";
 import { openSession } from "@/app/useView";
+import { terminals } from "@/terminal/term";
 
 export interface Waiting {
   node: NodeInfo;
@@ -54,7 +55,18 @@ export function Attention({ items }: { items: Waiting[] }) {
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-80 gap-0 p-0" data-slot="attention-list">
+      <PopoverContent
+        align="end"
+        sideOffset={6}
+        className="w-80 gap-0 p-0"
+        data-slot="attention-list"
+        // Looking at the list and closing it is a glance: the keyboard goes back to the terminal
+        // the person was in, not to the bell.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          terminals.focus();
+        }}
+      >
         <div className="border-b border-border px-3 py-2 text-[13px] font-semibold">
           待处理
           {items.length ? <span className="ml-1.5 font-normal text-muted-foreground">{items.length} 项</span> : null}

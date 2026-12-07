@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
-import type { View } from "@/app/useView";
+import { openSession, type View } from "@/app/useView";
 
 const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
 
@@ -86,7 +86,11 @@ export function Toolbar({
               on={layout.focus}
               data-action="toggle-focus"
               className="ml-1"
-              onClick={() => setLayout({ focus: !layout.focus })}
+              // Leaving focus mode puts the keyboard back where the person was typing.
+              onClick={() => {
+                setLayout({ focus: !layout.focus });
+                if (layout.focus && view.node) openSession(view.node.id);
+              }}
             >
               {layout.focus ? <Minimize2 /> : <Maximize2 />}
             </IconButton>

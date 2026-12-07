@@ -42,6 +42,12 @@ export default function App() {
   const showSessions = layout.sessions && !!requirement && chrome;
   const showInspector = layout.inspector && !!requirement && chrome;
 
+  // Focus mode is about the terminal. Without a requirement on screen there is nothing to focus
+  // on, and its panels would stay closed with no button to open them.
+  useEffect(() => {
+    if (!requirement && layout.focus) setLayout({ focus: false });
+  }, [requirement, layout.focus, setLayout]);
+
   // A session on screen has been seen: what waited in it is no longer news.
   useEffect(() => {
     if (node && (node.unseen || node.attention)) markSeen(node.id);
