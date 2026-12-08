@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
-import { backToTree, type View } from "@/app/useView";
+import { backToTree, openSession, type View } from "@/app/useView";
 
 const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
 
@@ -47,7 +47,12 @@ export function Toolbar({
         on={layout.sidebar}
         data-action="toggle-sidebar"
         className="ml-1.5"
-        onClick={() => setLayout({ sidebar: !layout.sidebar })}
+        // The keyboard goes back to the session on screen: the person was typing there, and a
+        // button that keeps the keyboard would take the next keystrokes.
+        onClick={() => {
+          setLayout({ sidebar: !layout.sidebar });
+          if (view.node) openSession(view.node.id);
+        }}
       >
         <PanelLeft />
       </IconButton>
@@ -101,7 +106,14 @@ export function Toolbar({
           <DropdownMenuContent align="end" sideOffset={4} className="w-56">
             {view.node ? (
               <>
-                <DropdownMenuCheckboxItem checked={layout.inspector} onCheckedChange={(checked) => setLayout({ inspector: checked })} data-action="toggle-inspector">
+                <DropdownMenuCheckboxItem
+                  checked={layout.inspector}
+                  onCheckedChange={(checked) => {
+                    setLayout({ inspector: checked });
+                    if (view.node) openSession(view.node.id);
+                  }}
+                  data-action="toggle-inspector"
+                >
                   <PanelRight />
                   会话详情
                 </DropdownMenuCheckboxItem>
