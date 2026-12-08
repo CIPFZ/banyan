@@ -1,0 +1,36 @@
+节点 n_c3l6l8jbi0 的屏幕（最后 60 行非空内容）
+
+      29 +}
+      30 +
+      31 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, getAccount, listAccounts, renewToken };
+● Update(test/accounts.test.js)
+  ⎿  Added 16 lines
+      18    createAccount("beta");
+      19    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      20  });
+      21 +
+      22 +test("续期会签发新令牌，并把过期时间往后延默认有效期", () => {
+      23 +  const account = createAccount("gamma");
+      24 +  const oldToken = account.token;
+      25 +  const oldExpiresAt = account.expiresAt;
+      26 +  const renewed = renewToken("gamma");
+      27 +  assert.equal(renewed, account);
+      28 +  assert.notEqual(renewed.token, oldToken);
+      29 +  assert.equal(renewed.expiresAt, oldExpiresAt + DEFAULT_TTL_SECONDS * 1000);
+      30 +  assert.equal(getAccount("gamma"), renewed);
+      31 +});
+      32 +
+      33 +test("账号不存在时拒绝续期", () => {
+      34 +  assert.throws(() => renewToken("no-such-account"), /账号不存在/);
+      35 +  assert.equal(getAccount("no-such-account"), null);
+      36 +});
+  Thought for 2s, ran 2 shell commands
+● 已完成并提交到本地分支 banyan/token-renewal-nkj07a（提交 2024a53，未 push）：renewToken(name) 已在 src/accounts.js 中实现，DEFAULT_TTL_SECONDS 改为 1800，npm test 5
+  项全部通过。
+  “往后延 DEFAULT_TTL_SECONDS”我按“在原有 expiresAt 基础上再加 1800 秒”实现（即 expiresAt += 1800 * 1000），而不是重置为“当前时间 + 1800
+  秒”——如果已过期的账号续期后仍可能过期这一点不符合预期，改一行即可。
+✻ Cogitated for 56s · done 7:21 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

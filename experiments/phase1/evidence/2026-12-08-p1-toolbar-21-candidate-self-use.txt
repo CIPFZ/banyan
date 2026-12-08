@@ -1,0 +1,32 @@
+节点 n_52fnzbduxb 的屏幕（最后 60 行非空内容）
+
+      238 +  // Several of the above in one address: space at both ends, a slash at the end, the suffix and the host
+      239 +  // in upper case or mixed case, and a port.
+      240 +  ["  \thttps://GitHub.com:8443/owner/repo.GIT/  \n", "github.com:8443/owner/repo"],
+      241 +  [" Git@GitHub.com://owner/repo.Git/ ", "github.com/owner/repo"],
+      242 +  ["  /home/me/PROJ.Git/  ", "path//home/me/PROJ"],
+      243  ];
+      244
+      245  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 17s, ran 2 shell commands
+● 37 项全部通过。确认只有这一个文件有改动，并顺便核对一下我在推导时注意到的几处可疑行为，以便准确汇报。
+  Thought for 34s, ran 2 shell commands
+● 已完成：workbench/test/git.test.ts 的 keys 表新增 20 行，npm run typecheck 通过，npm test 37 项全部通过；只提交了这一个文件（936feaa，在当前分支上，没有 push，没有改
+  src）。
+  新增的用例分八类：git+ssh 协议（含其他端口）、带密码的 https 地址、IP 地址主机（IPv4 和方括号里的 IPv6）、多级路径（含带点或加号的用户名）、scp
+  写法的多个前导斜杠与原样保留的百分号编码、编码的普通字符与小写十六进制、不带 .git
+  后缀的本地路径（结尾斜杠、file://、相对路径、带空格），以及把首尾空白、结尾斜杠、后缀和主机名大小写、端口组合在一起的地址。
+  你举的四个例子（带端口的 https、百分号编码路径、.git/ 结尾的 scp、主机名大小写）表里原本就有，所以补的是上面这些。
+  每行的期望值都是按 repoKey 的实现推出来的。推导时发现几处可疑行为，下面几条的键值是我事后对构建产物运行确认的，没有写进表里，免得以后修正实现时还要改测试：
+  - 带查询串或片段的地址：.git 后缀先于地址解析被去掉，所以接在 .git 后面的查询串或片段会让后缀留在键里。https://github.com/owner/repo.git#readme 的键是
+    github.com/owner/repo.git，https://github.com/owner/repo/?ref=main 的键是 github.com/owner/repo/，而不带这些的同一地址是 github.com/owner/repo。repoBasename
+    是先去掉查询串和片段，两者顺序不一致。
+  - git+ssh 的默认端口：git+ssh://git@github.com:22/owner/repo.git 的键是 github.com:22/owner/repo，因为去默认端口的判断只认 ssh: 协议。
+  - 百分号解码：路径里有单独的 % 时解码出错，https://github.com/owner/100%repo.git 的键变成 path/https://github.com/owner/100%repo。%2F 会被解码成 /，a%2Fb 和 a/b
+    同键。
+  - 同一路径的不同写法不同键：C:\repos\proj.git 与 C:/repos/proj.git 不同键；file:///srv/git/my%20repo.git 不做解码，与 /srv/git/my repo.git 不同键。
+✻ Cogitated for 11m 3s · done 7:44 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

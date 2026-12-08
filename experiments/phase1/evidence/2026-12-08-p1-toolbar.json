@@ -1,0 +1,511 @@
+{
+ "date": "2026-12-08",
+ "environment": {
+  "node": "v22.23.3",
+  "tclaude": "@tencent/tclaude 0.1.12",
+  "git": "git version 2.35.1",
+  "holder": "direct",
+  "permissionMode": "default",
+  "dataDir": "/root/.banyan-verify-ui",
+  "note": "受控验证：sample-backend、sample-frontend 是明确标注的示例仓库；自用一步使用真实仓库的候选克隆。所有回复来自真实的 Claude Code 会话，输入由无头浏览器经页面发送。"
+ },
+ "steps": [
+  {
+   "code": "a",
+   "title": "创建项目、导入仓库、创建需求、选仓库开 Claude Code",
+   "ok": true,
+   "at": "2026-12-08T11:20:04.441Z",
+   "seconds": 7,
+   "project": "p_supyg5sd04",
+   "repo": "r_pcdz1fmako",
+   "requirement": "q_i68urtppg7",
+   "entryNode": {
+    "id": "n_oi9dj5kvs8",
+    "status": "none",
+    "cwd": "/root/.banyan-verify-ui/projects/p_supyg5sd04"
+   },
+   "feature": {
+    "id": "f_nkj07aejvt",
+    "project": "p_supyg5sd04",
+    "repo": "r_pcdz1fmako",
+    "title": "token-renewal",
+    "branch": "banyan/token-renewal-nkj07a",
+    "path": "/root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_nkj07aejvt"
+   },
+   "node": {
+    "id": "n_c3l6l8jbi0",
+    "pid": 754205,
+    "status": "running"
+   },
+   "trustPromptAnsweredInTerminal": true,
+   "claudeCodeWorkingDirectory": "▝▝   ▝▝   ~/.banyan-verify-ui/worktrees/p_supyg5sd04/f_nkj07aejvt"
+  },
+  {
+   "code": "b",
+   "title": "让 Claude Code 修改代码、运行测试并提交",
+   "ok": true,
+   "at": "2026-12-08T11:21:23.329Z",
+   "seconds": 79,
+   "turnSeconds": 79,
+   "state": "waiting",
+   "authorizationPrompts": [
+    {
+     "at": "19:21:00",
+     "attention": "permission:Edit(src/accounts.js)"
+    },
+    {
+     "at": "19:21:02",
+     "attention": "permission:Edit(test/accounts.test.js)"
+    },
+    {
+     "at": "19:21:07",
+     "attention": "permission:Edit(src/accounts.js)"
+    },
+    {
+     "at": "19:21:08",
+     "attention": "permission:Edit(test/accounts.test.js)"
+    },
+    {
+     "at": "19:21:12",
+     "attention": "permission:Bash(npm test 2>&1; echo \"exit=$?\"; echo \"--- status ---\"; git status --sh…)"
+    },
+    {
+     "at": "19:21:18",
+     "attention": "permission:Bash(git add src/accounts.js test/accounts.test.js && git commit -q -F - <…)"
+    }
+   ],
+   "branch": "banyan/token-renewal-nkj07a",
+   "commits": [
+    "2024a53 feat: 新增账号令牌续期 renewToken，默认有效期改为 1800 秒"
+   ],
+   "worktreeStatus": "(clean)",
+   "originalCheckout": {
+    "branch": "main",
+    "status": "(clean)"
+   },
+   "reply": "  秒”——如果已过期的账号续期后仍可能过期这一点不符合预期，改一行即可。\n✻ Cogitated for 56s · done 7:21 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "c",
+   "title": "刷新页面，回到同一会话和工作目录",
+   "ok": true,
+   "at": "2026-12-08T11:21:25.079Z",
+   "seconds": 2,
+   "url": "#/p/p_supyg5sd04/r/q_i68urtppg7/n/n_c3l6l8jbi0",
+   "sameProcess": 754205,
+   "runCount": 1,
+   "status": "running",
+   "cwd": "/root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_nkj07aejvt",
+   "head": "中断",
+   "screenReplayed": true
+  },
+  {
+   "code": "d",
+   "title": "第二个仓库的前端会话",
+   "ok": true,
+   "at": "2026-12-08T11:23:37.198Z",
+   "seconds": 132,
+   "turnSeconds": 127,
+   "feature": {
+    "id": "f_se7fa6zp5q",
+    "project": "p_supyg5sd04",
+    "repo": "r_cs78i0fdbu",
+    "title": "expiry-display",
+    "branch": "banyan/expiry-display-se7fa6",
+    "path": "/root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_se7fa6zp5q"
+   },
+   "reply": "● 现状：剩余时间四舍五入到分钟，显示“N 分钟后到期”；已过期或不足 30 秒都是“0 分钟后到期”。续期需：过期改显示“已过期，需重新授权”；formatAccount 透传 now 并更新测试。\n✻ Cogitated for 2m 0s · done 7:23 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "e",
+   "title": "项目 CC 讨论需求",
+   "ok": true,
+   "at": "2026-12-08T11:27:29.794Z",
+   "seconds": 233,
+   "nodeId": "n_oi9dj5kvs8",
+   "cwd": "/root/.banyan-verify-ui/projects/p_supyg5sd04",
+   "trustPromptAnsweredInTerminal": true,
+   "turnSeconds": 228,
+   "replyNotice": "已回复，等你继续",
+   "reply": "  注：未读写文件，“榕树-17”仅本会话记住，未持久化。\n✻ Worked for 3m 33s · done 7:27 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "f",
+   "title": "切换节点保留输入，切回后继续原讨论；收起边栏",
+   "ok": true,
+   "at": "2026-12-08T11:27:50.493Z",
+   "seconds": 21,
+   "drafts": {
+    "projectCc": "我们的方案代号是什么？只",
+    "backend": "不运行任何命令，",
+    "frontendShowedNeither": true
+   },
+   "sidebarHidden": {
+    "termWidthWithSidebar": 1184,
+    "termWidth": 1400,
+    "sameProcess": 759783,
+    "restored": true
+   },
+   "projectReply": "● 方案代号是“榕树-17”。\n✻ Cogitated for 2s · done 7:27 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+   "backendReply": "  test/accounts.test.js（引入 renewToken，新增“续期成功”和“账号不存在时拒绝续期”两个测试）。\n✻ Baked for 5s · done 7:27 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "g",
+   "title": "另一节点出现工具授权：提示可达，当前输入保留",
+   "ok": true,
+   "at": "2026-12-08T11:28:10.606Z",
+   "seconds": 20,
+   "notice": "等待工具授权：Bash(npm test 2>&1; echo \"exit=$?\")",
+   "stayedOn": {
+    "node": "n_oi9dj5kvs8",
+    "draftKept": true
+   },
+   "pendingUntilAnsweredMs": 13486,
+   "dialog": " Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Run the project's npm test script\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n npm test 2>&1; echo \"exit=$?\"\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n This command requires approval\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for npm test and \"echo \\\"exit=$?\\\"\" commands in /root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_se7fa6zp5q\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n Esc to cancel · Tab to amend",
+   "clearedBy": "PostToolUse(Bash)",
+   "clearedConfirmedByEvent": true
+  },
+  {
+   "code": "h",
+   "title": "另一节点提出澄清问题",
+   "ok": true,
+   "at": "2026-12-08T11:28:34.698Z",
+   "seconds": 24,
+   "notice": "等待澄清回答：到期时间用“分钟”还是“小时”显示？",
+   "stayedOn": "n_oi9dj5kvs8",
+   "draftKept": true,
+   "dialog": "❯ 请用 AskUserQuestion 向我提一个问题：到期时间用“分钟”还是“小时”显示？给出两个选项。在我回答之前不要做别的。\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n ☐ 时间单位\n到期时间用“分钟”还是“小时”显示？\n❯ 1. 分钟\n     保持现状，显示为“N 分钟后到期”（默认有效期显示为 60 分钟）。\n  2. 小时\n     改为以小时显示（默认有效期显示为 1 小时）；不足 1 小时的显示方式需要另行确定。\n  3. Type something.\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  4. Chat about this\nEnter to select · ↑/↓ to navigate · Esc to cancel",
+   "clearedAfterAnswer": true
+  },
+  {
+   "code": "i",
+   "title": "从工作台请求撤回",
+   "ok": true,
+   "at": "2026-12-08T11:28:45.132Z",
+   "seconds": 10,
+   "noticeCleared": true,
+   "clearConfirmedByClaudeCodeEvent": false,
+   "agentStateAfterwards": "unknown",
+   "lastClear": "screen: dialog no longer visible, no Claude Code event",
+   "focusStayedOn": "n_oi9dj5kvs8",
+   "draftKept": true,
+   "screenAfter": "❯ 请运行 npm test。\n  Did not run 1 call\n  ⎿  $ npm test 2>&1; echo \"exit=$?\"\n  ⎿  Interrupted · What should Claude do instead?\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "j",
+   "title": "同一仓库的第二个功能：两个 worktree 的未提交改动互不混入",
+   "ok": true,
+   "at": "2026-12-08T11:31:32.586Z",
+   "seconds": 167,
+   "renewal": {
+    "id": "f_nkj07aejvt",
+    "project": "p_supyg5sd04",
+    "repo": "r_pcdz1fmako",
+    "title": "token-renewal",
+    "branch": "banyan/token-renewal-nkj07a",
+    "path": "/root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_nkj07aejvt",
+    "status": " M README.md",
+    "authorizationPrompts": [
+     {
+      "at": "19:31:18",
+      "attention": "permission:Edit(f_nkj07aejvt/README.md)"
+     },
+     {
+      "at": "19:31:21",
+      "attention": "permission:Bash(git --no-pager status --short --branch; echo \"--- diff ---\"; git --no…)"
+     }
+    ]
+   },
+   "export": {
+    "id": "f_v4kviecqyp",
+    "project": "p_supyg5sd04",
+    "repo": "r_pcdz1fmako",
+    "title": "account-export",
+    "branch": "banyan/account-export-v4kvie",
+    "path": "/root/.banyan-verify-ui/worktrees/p_supyg5sd04/f_v4kviecqyp",
+    "status": " M src/accounts.js\n M test/accounts.test.js",
+    "authorizationPrompts": [
+     {
+      "at": "19:30:46",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "19:30:47",
+      "attention": "permission:Edit(test/accounts.test.js)"
+     },
+     {
+      "at": "19:30:52",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "19:30:53",
+      "attention": "permission:Edit(test/accounts.test.js)"
+     },
+     {
+      "at": "19:30:57",
+      "attention": "permission:Bash(npm test 2>&1; echo \"--- exit: $? ---\"; git status --short; echo '---…)"
+     }
+    ]
+   },
+   "sameLine": {
+    "renewalCommitted": "1800",
+    "renewalWorking": "1800",
+    "exportCommitted": "3600",
+    "exportWorking": "7200"
+   },
+   "contents": {
+    "renewalHasRenewToken": true,
+    "renewalHasExport": false,
+    "exportHasRenewToken": false,
+    "exportHasExport": true
+   },
+   "cards": [
+    "项目 CC",
+    "token-renewal 分支 banyan/token-renewal-nkj07a 已提交 1 · 未提交 1",
+    "expiry-display 分支 banyan/expiry-display-se7fa6 无新提交 · 无未提交改动",
+    "account-export 分支 banyan/account-export-v4kvie 无新提交 · 未提交 2"
+   ]
+  },
+  {
+   "code": "k",
+   "title": "结束会话后继续原会话",
+   "ok": true,
+   "at": "2026-12-08T11:31:48.008Z",
+   "seconds": 15,
+   "ended": {
+    "status": "exited",
+    "exitCode": 130,
+    "signal": 0,
+    "endReason": "observed",
+    "head": "继续会话"
+   },
+   "resumed": {
+    "resumedFrom": "24cef7b1-6b59-4914-b4d5-38df08cdd2e9",
+    "sameConversation": true
+   },
+   "worktreeStatus": "M README.md",
+   "reply": "✻ Worked for 6s · done 7:31 PM\n                                                                                                                                                     ● high · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents"
+  },
+  {
+   "code": "l",
+   "title": "工作台重启后显示实际状态，未提交改动仍在",
+   "ok": true,
+   "at": "2026-12-08T11:32:30.876Z",
+   "seconds": 43,
+   "url": "#/p/p_supyg5sd04/r/q_i68urtppg7/n/n_c3l6l8jbi0",
+   "reenteredWithoutPassphrase": true,
+   "nodesAfterRestart": [
+    {
+     "name": "项目 CC",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "token-renewal",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "expiry-display",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "account-export",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    }
+   ],
+   "headOfFirstNode": "继续会话 · 会话已结束工作目录和未提交的改动都还在。可以继续原来的对话。退出码未知 · 随上一次 Banyan 服务结束/root/.banyan-verify-ui/projects/p_supyg5sd04继续会话另开新会话",
+   "paneWhenReopened": "",
+   "exportReply": "  的输出。本次没有修改或提交任何文件，两个文件仍是未提交的修改状态，HEAD 仍是 23d9c5d。\n✻ Churned for 8s · done 7:32 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "m",
+   "title": "试整合：同一行的冲突可见，两份提交均可读",
+   "ok": true,
+   "at": "2026-12-08T11:32:30.941Z",
+   "seconds": 0,
+   "branches": [
+    "banyan/token-renewal-nkj07a",
+    "banyan/account-export-v4kvie"
+   ],
+   "mergeReportedConflict": true,
+   "report": "Auto-merging src/accounts.js\nCONFLICT (content): Merge conflict in src/accounts.js\nAuto-merging test/accounts.test.js\nCONFLICT (content): Merge conflict in test/accounts.test.js\nAutomatic merge failed; fix conflicts and then commit the result.",
+   "conflictedFiles": [
+    "UU src/accounts.js",
+    "UU test/accounts.test.js"
+   ],
+   "conflictMarkers": "// 账号池后端（示例仓库，仅用于 Banyan 验收）\n<<<<<<< HEAD\nconst { randomBytes } = require(\"node:crypto\");\n\nconst DEFAULT_TTL_SECONDS = 1800;\n=======\nconst DEFAULT_TTL_SECONDS = 7200;",
+   "commitsPerFeature": {
+    "renewal": [
+     "d40c8a8 docs: 补充令牌续期说明",
+     "2024a53 feat: 新增账号令牌续期 renewToken，默认有效期改为 1800 秒"
+    ],
+    "export": [
+     "04ac99e feat: 账号导出 exportAccounts，默认有效期改为 120 分钟"
+    ]
+   },
+   "trialWorktreeRemoved": true
+  },
+  {
+   "code": "z",
+   "title": "保存受控验证的证据",
+   "ok": true,
+   "at": "2026-12-08T11:32:30.941Z",
+   "seconds": 0,
+   "file": "/root/banyan-candidate/src/experiments/phase1/evidence//2026-12-08-p1-toolbar.json",
+   "stepsSoFar": 13
+  },
+  {
+   "code": "s",
+   "title": "AT-36（改在候选代码的克隆上）：在真实仓库的功能 worktree 里修改、构建并测试候选代码",
+   "ok": true,
+   "at": "2026-12-08T11:44:48.865Z",
+   "seconds": 738,
+   "clone": "/root/.banyan-verify-samples-run6/banyan-candidate",
+   "candidateCommit": "e73de30 fix: the keyboard goes back to the session after the sidebar's switch",
+   "branch": "banyan/git-helpers-tests-eikdec",
+   "commit": "936feaa test: 给 repoKey 的 keys 表补充 20 个地址写法",
+   "files": [
+    "workbench/test/git.test.ts"
+   ],
+   "worktreeStatus": "(clean)",
+   "workbenchNotRestarted": true,
+   "workbenchPid": 769446,
+   "olderSessionRunningThroughout": {
+    "id": "n_rihxe28jh4",
+    "pid": 769821
+   },
+   "authorizationPrompts": [
+    {
+     "at": "19:38:48",
+     "attention": "permission:Bash(ls -la workbench workbench/web 2>&1; echo \"--- target dirs ---\"; ls -…)"
+    },
+    {
+     "at": "19:38:50",
+     "attention": "permission:Bash(git log --oneline -40 && echo \"--- status ---\" && git status --short …)"
+    },
+    {
+     "at": "19:42:53",
+     "attention": "permission:Bash(ln -sfn /root/banyan-candidate/src/workbench/node_modules workbench/n…)"
+    },
+    {
+     "at": "19:43:09",
+     "attention": "permission:Edit(test/git.test.ts)"
+    },
+    {
+     "at": "19:43:19",
+     "attention": "permission:Bash(cd workbench && npm run typecheck 2>&1 | grep -v \"npmrc\\|globalconfig…)"
+    },
+    {
+     "at": "19:43:20",
+     "attention": "permission:Bash(cd workbench && npm run typecheck 2>&1 | grep -v \"npmrc\\|globalconfig…)"
+    },
+    {
+     "at": "19:43:26",
+     "attention": "permission:Bash(npm test 2>&1 | grep -v \"npmrc\\|globalconfig\\|nvm use\"; echo \"test ex…)"
+    },
+    {
+     "at": "19:43:28",
+     "attention": "permission:Bash(npm test 2>&1 | grep -v \"npmrc\\|globalconfig\\|nvm use\"; echo \"test ex…)"
+    },
+    {
+     "at": "19:43:29",
+     "attention": "permission:Bash(npm test 2>&1 | grep -v \"npmrc\\|globalconfig\\|nvm use\"; echo \"test ex…)"
+    },
+    {
+     "at": "19:43:30",
+     "attention": "permission:Bash(npm test 2>&1 | grep -v \"npmrc\\|globalconfig\\|nvm use\"; echo \"test ex…)"
+    },
+    {
+     "at": "19:43:58",
+     "attention": "permission:Bash(cd .. && echo \"--- status ---\" && git status --short && echo \"--- dif…)"
+    },
+    {
+     "at": "19:44:20",
+     "attention": "permission:Bash(git add workbench/test/git.test.ts && git commit -q -m \"$(cat <<'EOF'…)"
+    }
+   ],
+   "reply": "  - 同一路径的不同写法不同键：C:\\repos\\proj.git 与 C:/repos/proj.git 不同键；file:///srv/git/my%20repo.git 不做解码，与 /srv/git/my repo.git 不同键。\n✻ Cogitated for 11m 3s · done 7:44 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "o",
+   "title": "AT-36：承载工作台未重启，原终端仍能交流",
+   "ok": true,
+   "at": "2026-12-08T11:45:08.709Z",
+   "seconds": 20,
+   "olderSession": {
+    "id": "n_rihxe28jh4",
+    "sameProcess": 769821,
+    "reply": "  DEFAULT_TTL_SECONDS 从 3600 改为 7200，npm test 当时 5 条全部通过，这些改动都保持未提交状态。\n✻ Crunched for 4s · done 7:44 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+   },
+   "reopenedSample": {
+    "node": "n_oi9dj5kvs8",
+    "reply": "✻ Brewed for 2s · done 7:45 PM\n                                                                                                                                                     ● high · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents"
+   },
+   "workbenchPidAfter": 769446,
+   "sameWorkbenchProcessAsBeforeSelfUse": true
+  },
+  {
+   "code": "v",
+   "title": "补充：Shift+Enter 在输入框里换行；会话结束的提示独占一行（终端层的回归检查）",
+   "ok": true,
+   "at": "2026-12-08T11:46:40.164Z",
+   "seconds": 47,
+   "node": "n_c3l6l8jbi0",
+   "typed": [
+    "❯ 第一行：按 Shift+Enter 之前",
+    "  第二行：按 Shift+Enter 之后 "
+   ],
+   "promptsBefore": 0,
+   "promptsAfterTyping": 0,
+   "lastLines": [
+    "[Banyan] 本次运行已结束，记录和工作目录保留。──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏸ manual mode on"
+   ],
+   "exit": {
+    "exitCode": 130,
+    "signal": 0,
+    "endReason": "observed"
+   }
+  },
+  {
+   "code": "p",
+   "title": "补充：多行粘贴进入输入框而不被提交（AT-19）",
+   "ok": true,
+   "at": "2026-12-08T11:46:48.866Z",
+   "seconds": 9,
+   "pastedLines": [
+    "第一行：核对多行粘贴。",
+    "第二行：请不要读取文件，只回复“收到”两个字。"
+   ],
+   "inInputBoxBeforeSubmit": true,
+   "promptsBefore": 1,
+   "promptsAfterPaste": 1,
+   "reply": "● 收到\n✻ Crunched for 4s · done 7:46 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  }
+ ],
+ "browserConsoleErrors": [
+  "requestfailed: http://127.0.0.1:7690/api/state net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_rihxe28jh4' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_4fyvfeayg6' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_c3l6l8jbi0' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/control' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "requestfailed: http://127.0.0.1:7690/api/state net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_oi9dj5kvs8' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+ ],
+ "notes": [
+  "a～o 是一次整段运行（19:19–19:45，本地时间）；v、p 两步是之后按名字补跑并入的。"
+ ]
+}

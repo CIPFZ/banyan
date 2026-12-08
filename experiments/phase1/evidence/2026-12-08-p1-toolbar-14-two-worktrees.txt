@@ -1,0 +1,37 @@
+节点 n_rihxe28jh4 的屏幕（最后 60 行非空内容）
+
+      32 +  return [CSV_COLUMNS.join(","), ...rows].join("\n");
+      33 +}
+      34 +
+      35 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, getAccount, listAccounts, exportAccounts };
+● Update(test/accounts.test.js)
+  ⎿  Added 17 lines
+      18    createAccount("beta");
+      19    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      20  });
+      21 +
+      22 +test("导出为 CSV：首行是表头，每个账号一行", () => {
+      23 +  const gamma = createAccount("gamma");
+      24 +  const delta = createAccount("delta");
+      25 +  const lines = exportAccounts().split("\n");
+      26 +  assert.equal(lines[0], "name,token,expiresAt");
+      27 +  // 刚创建的账号排在列表末尾
+      28 +  assert.deepEqual(lines.slice(-2), [
+      29 +    `gamma,${gamma.token},${gamma.expiresAt}`,
+      30 +    `delta,${delta.token},${delta.expiresAt}`,
+      31 +  ]);
+      32 +});
+      33 +
+      34 +test("导出 CSV 时对逗号、双引号、换行符转义", () => {
+      35 +  const account = createAccount('odd,"name\nline');
+      36 +  assert.ok(exportAccounts().endsWith(`"odd,""name\nline","tok_odd,""name\nline",${account.expiresAt}`));
+      37 +});
+  Ran 1 shell command
+● 已完成：在 src/accounts.js 新增了 exportAccounts()（首行表头 name,token,expiresAt，每个账号一行，含逗号/双引号/换行的字段按 RFC 4180 加引号转义，行间用
+  \n、末尾不带换行）并在 test/accounts.test.js 补了两条导出测试，DEFAULT_TTL_SECONDS 已改为 7200，npm test 5 条全部通过，两个文件的改动都保留为未提交状态（git status
+  显示  M，HEAD 仍是 23d9c5d）。
+✻ Brewed for 1m 19s · done 7:31 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
