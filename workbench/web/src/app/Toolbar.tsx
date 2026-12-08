@@ -1,20 +1,19 @@
 // The bar across the top: how to show and hide the panels, where the person is, what waits for
 // them, and the way out. It stays clear of anything that belongs to the content below.
 import { useState, type ReactNode } from "react";
-import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize2, Minimize2, PanelLeft, PanelRight } from "lucide-react";
+import { ChevronRight, EllipsisVertical, Keyboard, LogOut, PanelLeft, PanelRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
-import { backToTree, openSession, type View } from "@/app/useView";
+import { backToTree, type View } from "@/app/useView";
 
 const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
 
 const SHORTCUTS: [string, string][] = [
   [`${mod} K`, "切换会话"],
   [`${mod} B`, "显示或隐藏边栏"],
-  [`${mod} I`, "显示或隐藏检查器"],
   ["Shift Enter", "在 Claude Code 的输入框里换行"],
   ["Ctrl Shift C / V", "复制 / 粘贴"],
 ];
@@ -89,41 +88,26 @@ export function Toolbar({
         )}
       </nav>
 
+      {/* At the right: what waits for the person, and the rest behind "more". A button here has to
+          be used often; everything else lives in the menu. */}
       <div className="ml-auto flex items-center gap-0.5">
         {children}
-        {inRequirement ? (
-          <>
-            <IconButton
-              label={layout.focus ? "退出专注模式" : "专注模式：收起边栏和检查器"}
-              on={layout.focus}
-              data-action="toggle-focus"
-              className="ml-1"
-              // Leaving focus mode puts the keyboard back where the person was typing.
-              onClick={() => {
-                setLayout({ focus: !layout.focus });
-                if (layout.focus && view.node) openSession(view.node.id);
-              }}
-            >
-              {layout.focus ? <Minimize2 /> : <Maximize2 />}
-            </IconButton>
-            <IconButton
-              label={layout.inspector ? "隐藏检查器" : "显示检查器"}
-              on={layout.inspector && !layout.focus}
-              disabled={layout.focus}
-              data-action="toggle-inspector"
-              onClick={() => setLayout({ inspector: !layout.inspector })}
-            >
-              <PanelRight />
-            </IconButton>
-          </>
-        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <IconButton label="更多" data-action="more" className="ml-1">
               <EllipsisVertical />
             </IconButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={4} className="w-52">
+          <DropdownMenuContent align="end" sideOffset={4} className="w-56">
+            {view.node ? (
+              <>
+                <DropdownMenuCheckboxItem checked={layout.inspector} onCheckedChange={(checked) => setLayout({ inspector: checked })} data-action="toggle-inspector">
+                  <PanelRight />
+                  会话详情
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             {inRequirement ? (
               <>
                 <DropdownMenuItem onSelect={onSwitch} data-action="switcher">

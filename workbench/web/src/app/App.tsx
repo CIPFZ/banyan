@@ -1,7 +1,7 @@
 // The page: a toolbar, the sidebar, and the main area. The main area shows the tree of the
 // requirement; when the person enters a session from the tree, it shows that session's terminal
-// with a bar above it, until they go back. Every panel can be closed; focus mode closes them all.
-// The terminals outlive every change around them.
+// with a bar above it, until they go back. Every panel can be closed. The terminals outlive
+// every change around them.
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { Toaster } from "@/components/ui/sonner";
@@ -20,7 +20,6 @@ import { Home } from "@/app/pages/Home";
 import { Overview } from "@/app/pages/Overview";
 import { backToTree, useView } from "@/app/useView";
 import { LIMITS, getLayout, useLayout } from "@/state/layout";
-import { getRoute } from "@/state/route";
 import { addChord, addPlain, isCommand } from "@/state/shortcuts";
 import { logout, markSeen, start, useWorkbench } from "@/state/store";
 
@@ -33,17 +32,11 @@ export default function App() {
   const [switcher, setSwitcher] = useState(false);
   const { project, requirement, node } = view;
 
-  const chrome = !layout.focus;
-  const showSidebar = layout.sidebar && chrome;
-  const showInspector = layout.inspector && !!node && chrome;
+  const showSidebar = layout.sidebar;
+  // The inspector tells about the session on screen; it is opened from the "more" menu.
+  const showInspector = layout.inspector && !!node;
   // The tree is the main view of a requirement; a session on screen takes its place.
   const inTree = !!requirement && !node;
-
-  // Focus mode is about what is on screen. With nothing there, its panels would stay closed with
-  // no button to open them.
-  useEffect(() => {
-    if (!requirement && layout.focus) setLayout({ focus: false });
-  }, [requirement, layout.focus, setLayout]);
 
   // A session on screen has been seen: what waited in it is no longer news.
   useEffect(() => {
@@ -63,17 +56,12 @@ export default function App() {
     [],
   );
 
-  // Outside forms: the panels.
+  // Outside forms: the sidebar.
   useEffect(
     () =>
       addPlain((e) => {
-        const key = e.key.toLowerCase();
-        if (isCommand(e) && !e.shiftKey && key === "b") {
+        if (isCommand(e) && !e.shiftKey && e.key.toLowerCase() === "b") {
           setLayout({ sidebar: !getLayout().sidebar });
-          return true;
-        }
-        if (isCommand(e) && !e.shiftKey && key === "i" && getRoute().nodeId) {
-          setLayout(getLayout().inspector ? { inspector: false } : { inspector: true, focus: false });
           return true;
         }
         return false;
@@ -107,30 +95,34 @@ export default function App() {
           </>
         ) : null}
 
-        <main className="relative flex min-w-0 flex-1">
-          {/* The requirement's tree, where the person sees how its sessions are doing and enters one. */}
-          {inTree ? <RequirementTree view={view} onNewFeature={() => setDialog("feature")} /> : null}
+        <main className="flex min-w-0 flex-1">
+          {/* The main view: the requirement's tree, or the session entered from it. The inspector,
+             when open, stands to the right of this whole view. */}
+          <div className="relative min-w-0 flex-1">
+            {/* The tree, where the person sees how the requirement's sessions are doing and enters one. */}
+            {inTree ? <RequirementTree view={view} onNewFeature={() => setDialog("feature")} /> : null}
 
-          {/* The session on screen, or the project's pages. It only lies under the tree: the
-              terminals' host element stays in the page for as long as the page lives, so that a
-              session is as it was when the person comes back to it. */}
-          <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
-            {node ? <NodeHeader state={wb.state} node={node} /> : null}
-            <div className="relative min-h-0 flex-1 bg-terminal">
-              <TerminalStage node={requirement ? node : null} />
-              {wb.state && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} /> : null}
-              {!wb.state && !wb.loggedOut ? (
-                <div className="absolute inset-0 z-10 flex items-center justify-center bg-window text-[13px] text-muted-foreground" role="status">
-                  正在连接 Banyan…
-                </div>
-              ) : null}
-            </div>
-          </section>
+            {/* The session on screen, or the project's pages. It only lies under the tree: the
+                terminals' host element stays in the page for as long as the page lives, so that a
+                session is as it was when the person comes back to it. */}
+            <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
+              {node ? <NodeHeader state={wb.state} node={node} /> : null}
+              <div className="relative min-h-0 flex-1 bg-terminal">
+                <TerminalStage node={requirement ? node : null} />
+                {wb.state && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} /> : null}
+                {!wb.state && !wb.loggedOut ? (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-window text-[13px] text-muted-foreground" role="status">
+                    正在连接 Banyan…
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          </div>
 
           {showInspector ? (
             <>
               <SplitHandle side="right" width={layout.inspectorWidth} min={LIMITS.inspectorWidth[0]} max={LIMITS.inspectorWidth[1]} onChange={(w) => setLayout({ inspectorWidth: w })} label="调整检查器宽度" />
-              <Inspector view={view} width={layout.inspectorWidth} onRemoved={backToTree} />
+              <Inspector view={view} width={layout.inspectorWidth} onRemoved={backToTree} onClose={() => setLayout({ inspector: false })} />
             </>
           ) : null}
         </main>

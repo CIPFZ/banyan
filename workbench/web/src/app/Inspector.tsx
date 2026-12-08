@@ -1,8 +1,9 @@
 // The inspector: about the session on screen and what can be done to it. It is the place for
 // details that would crowd the list, and for the workbench's own record of what it saw.
 import { useEffect, useState, type ReactNode } from "react";
-import { Copy, Play, RotateCcw, Square } from "lucide-react";
+import { Copy, Play, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/IconButton";
 import { StatusChip } from "@/components/StatusMark";
 import { nodeById, type NodeInfo, type TimelineEntry } from "@/lib/api";
 import { ago, describe, shortTime, statusOf, unconfirmedText } from "@/lib/status";
@@ -52,7 +53,7 @@ function pendingText(w: { staged: number; unstaged: number; untracked: number } 
   return `${pending} 个文件：${parts.join("，")}`;
 }
 
-function NodeSection({ state, node, onRemoved }: { state: ReturnType<typeof useStateValue>; node: NodeInfo; onRemoved: () => void }) {
+function NodeSection({ state, node, onRemoved, onClose }: { state: ReturnType<typeof useStateValue>; node: NodeInfo; onRemoved: () => void; onClose: () => void }) {
   const status = statusOf(node);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const feature = node.featureId ? state?.features.find((f) => f.id === node.featureId) ?? null : null;
@@ -70,6 +71,9 @@ function NodeSection({ state, node, onRemoved }: { state: ReturnType<typeof useS
             {node.name}
           </h2>
           <StatusChip tone={status.tone} label={status.label} />
+          <IconButton label="收起" data-action="toggle-inspector" onClick={onClose}>
+            <X />
+          </IconButton>
         </div>
         <p className="mt-1.5 text-[12px] leading-[18px] text-secondary-foreground">
           {node.kind === "project" ? "项目级会话" : "仓库会话"}
@@ -241,12 +245,11 @@ function RequirementSection({ view }: { view: View }) {
   );
 }
 
-export function Inspector({ view, width, onRemoved }: { view: View; width: number; onRemoved: () => void }) {
+export function Inspector({ view, width, onRemoved, onClose }: { view: View; width: number; onRemoved: () => void; onClose: () => void }) {
   const state = useStateValue();
   return (
     <aside aria-label="检查器" style={{ width }} className="flex shrink-0 flex-col overflow-y-auto bg-background select-none" data-slot="inspector">
-      {view.node ? <NodeSection state={state} node={view.node} onRemoved={onRemoved} /> : <RequirementSection view={view} />}
-      <p className="px-3 py-3 text-[11px] leading-4 text-muted-foreground">按 {navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} I 收起检查器。</p>
+      {view.node ? <NodeSection state={state} node={view.node} onRemoved={onRemoved} onClose={onClose} /> : <RequirementSection view={view} />}
     </aside>
   );
 }

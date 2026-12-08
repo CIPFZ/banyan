@@ -1,18 +1,16 @@
 // Which panels are open and how wide, remembered between visits. Panels are the person's choice:
-// the sidebar and the inspector each open and close, and focus mode closes both so that the
-// terminal (or the tree) has the whole window.
+// the sidebar and the inspector each open and close.
 import { useCallback, useSyncExternalStore } from "react";
 
 export interface Layout {
   sidebar: boolean;
   inspector: boolean;
-  focus: boolean;
   sidebarWidth: number;
   inspectorWidth: number;
 }
 
 const KEY = "banyan.layout.v1";
-const DEFAULT: Layout = { sidebar: true, inspector: false, focus: false, sidebarWidth: 216, inspectorWidth: 300 };
+const DEFAULT: Layout = { sidebar: true, inspector: false, sidebarWidth: 216, inspectorWidth: 300 };
 export const LIMITS = {
   sidebarWidth: [168, 360],
   inspectorWidth: [260, 380],
