@@ -74,12 +74,13 @@ function TreeCard({ state, placed, selected }: { state: State | null; placed: Pl
       <div className="flex items-center gap-1.5">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-[12.5px] leading-[18px] font-semibold">{node.name}</span>
-        {/* The session's one action appears while the card is pointed at. */}
+        {/* The session's one action appears over the end of the name while the card is pointed at,
+            so that the name keeps the whole width of the card. */}
         {canStart ? (
           <Button
             variant="ghost"
             size="icon-xs"
-            className="-mr-1 size-6 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
+            className="absolute top-1 right-1 size-6 rounded-md bg-card text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
             aria-label={startLabel}
             title={startLabel}
             data-action={resumable ? "resume" : "start"}
@@ -248,6 +249,7 @@ export function RequirementTree({ view, width, onNewFeature }: { view: View; wid
                 <span className="w-10 shrink-0 text-[11px] text-muted-foreground tabular-nums">{clockOf(a.at)}</span>
                 <span className="min-w-0 truncate">
                   <span className="font-medium">{a.name}</span> <span className="text-muted-foreground">{a.text}</span>
+                  {a.count > 1 ? <span className="shrink-0 text-[11px] text-muted-foreground">共 {a.count} 次</span> : null}
                 </span>
               </li>
             ))}

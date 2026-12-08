@@ -21,49 +21,60 @@ export interface Activity {
   text: string;
   /** What makes it matter: the person is waited for, or not. */
   kind: "waiting" | "info";
+  /** How many events of one kind in a row this line stands for. */
+  count: number;
 }
 
-/** One line for an event, or null when the event is not news. */
-export function describe(e: RequirementEvent): { text: string; kind: Activity["kind"] } | null {
+/** One line for an event, or null when the event is not news. `group` tells which lines in a row
+ *  say the same thing (an authorization asked for command after command is still one piece of news). */
+export function describe(e: RequirementEvent): { text: string; kind: Activity["kind"]; group: string } | null {
   const detail = e.detail ?? "";
   switch (e.event) {
     case "server": {
       const started = /^started run \w+ \((resume|new) session/.exec(detail);
-      if (started) return { text: started[1] === "resume" ? "继续了原来的对话" : "开始运行", kind: "info" };
+      if (started) return started[1] === "resume" ? { text: "继续了原来的对话", kind: "info", group: "start" } : { text: "开始运行", kind: "info", group: "start" };
       const stop = /^stop requested: (\S+)/.exec(detail);
-      if (stop) return { text: stop[1] === "esc" ? "被中断了这一轮" : "会话被结束", kind: "info" };
+      if (stop) return { text: stop[1] === "esc" ? "被中断了这一轮" : "会话被结束", kind: "info", group: "stop" };
       return null;
     }
     case "UserPromptSubmit":
-      return { text: "收到你的消息", kind: "info" };
+      return { text: "收到你的消息", kind: "info", group: "prompt" };
     case "Stop":
-      return { text: "已回复，等你继续", kind: "waiting" };
+      return { text: "已回复，等你继续", kind: "waiting", group: "reply" };
     case "PermissionRequest":
-      return e.effect === "raise" ? { text: `等待授权：${detail}`, kind: "waiting" } : null;
+      return e.effect === "raise" ? { text: `等待授权：${detail}`, kind: "waiting", group: "permission" } : null;
     case "PreToolUse":
-      return detail.startsWith("AskUserQuestion") && e.effect === "raise" ? { text: `提出了一个问题：${detail.replace(/^AskUserQuestion\s*/, "")}`, kind: "waiting" } : null;
+      return detail.startsWith("AskUserQuestion") && e.effect === "raise" ? { text: "提出了一个问题", kind: "waiting", group: "question" } : null;
     case "Notification":
-      return e.effect === "raise" ? { text: `等待你回应：${detail}`, kind: "waiting" } : null;
+      return e.effect === "raise" ? { text: `等待你回应：${detail}`, kind: "waiting", group: "notification" } : null;
     default:
       return null;
   }
 }
 
-/** The requirement's events, oldest first, as lines. Repeats of one line in a row are kept once. */
+/** The requirement's events, oldest first, as lines. Events of one kind that follow each other in
+ *  the same session make one line that says how many there were and shows the last. */
 export function activityOf(events: RequirementEvent[], nodes: NodeInfo[]): Activity[] {
   const names = new Map(nodes.map((n) => [n.id, n.name]));
-  const out: Activity[] = [];
-  let previous: string | null = null;
+  type Line = Activity & { group: string };
+  const out: Line[] = [];
+  let previous: Line | null = null;
   for (const e of events) {
     if (e.effect === "ignored") continue;
     const line = describe(e);
     if (!line) continue;
-    const key = `${e.node}|${line.text}`;
-    if (key === previous) continue;
-    previous = key;
-    out.push({ id: `${e.at}|${e.node}|${out.length}`, at: e.at, node: e.node, name: names.get(e.node) ?? "", ...line });
+    if (previous && previous.node === e.node && previous.group === line.group) {
+      previous.count += 1;
+      previous.at = e.at;
+      previous.text = line.text;
+      previous.kind = line.kind;
+      continue;
+    }
+    const { group, ...rest } = line;
+    previous = { id: `${e.at}|${e.node}|${out.length}`, at: e.at, node: e.node, name: names.get(e.node) ?? "", count: 1, group, ...rest };
+    out.push(previous);
   }
-  return out;
+  return out.map(({ group: _group, ...rest }) => rest);
 }
 
 /** A time as a person reads it in a list of today's events: 15:16, or 昨天 22:05. */
