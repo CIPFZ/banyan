@@ -33,6 +33,8 @@ export interface Requirement {
   title: string;
   brief: string;
   createdAt: string;
+  /** Set while the requirement is put aside: its tree and records stay, it leaves the list. */
+  archivedAt?: string;
 }
 
 /** A unit of development in one repository. It owns one worktree and one branch. */

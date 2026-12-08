@@ -673,6 +673,147 @@ export async function startServer(cfg: Config): Promise<Running> {
         return json(req, res, 200, { removed: feature.id, kept: { path: feature.path, branch: feature.branch, summary }, lastSession });
       }
 
+      // ---- What the person created: rename, put aside, restore, delete ----
+      // Taking something out of the workbench removes its records and nothing from disk: worktrees,
+      // branches and commits stay where they are, and the reply says where. A session that is
+      // running is ended first by the person, from the page; the workbench refuses while one runs.
+      const runningIn = (requirementIds: Set<string>) =>
+        [...nodes.values()].filter((x) => requirementIds.has(x.node.requirementId) && (x.status === "running" || x.status === "unverified"));
+      /** Takes the features (and their sessions) of these requirements out of the workbench. */
+      const takeFeaturesOut = async (requirementIds: Set<string>): Promise<{ feature: string; title: string; path: string; branch: string; summary: Awaited<ReturnType<typeof worktreeInfo>> }[]> => {
+        const kept: { feature: string; title: string; path: string; branch: string; summary: Awaited<ReturnType<typeof worktreeInfo>> }[] = [];
+        for (const feature of store.data.features.filter((f) => requirementIds.has(f.requirementId))) {
+          const rt = [...nodes.values()].find((x) => x.node.featureId === feature.id);
+          const summary = await worktreeInfo(feature.path, feature.baseCommit);
+          kept.push({ feature: feature.id, title: feature.title, path: feature.path, branch: feature.branch, summary });
+          store.data.features = store.data.features.filter((f) => f.id !== feature.id);
+          if (rt) {
+            store.data.nodes = store.data.nodes.filter((n) => n.id !== rt.node.id);
+            delete store.data.runs[rt.node.id];
+            rt.close();
+            nodes.delete(rt.node.id);
+          }
+          worktrees.delete(feature.id);
+        }
+        return kept;
+      };
+
+      m = /^\/api\/projects\/([a-z0-9_]+)$/.exec(path);
+      if (m) {
+        const project = store.project(m[1]!);
+        if (!project) throw new HttpError(404, "项目不存在");
+        if (req.method === "PATCH") {
+          const body = (await readBody(req)) as { name?: unknown; dir?: unknown };
+          const name = text(body.name, 80);
+          if (!name) throw new HttpError(400, "项目名称不能为空");
+          project.name = name;
+          const given = expandPath(body.dir);
+          if (given) {
+            // Only what is created from now on uses the new directory: a session that has run keeps
+            // the directory its conversation is in.
+            if (!isAbsolute(given)) throw new HttpError(400, "项目目录请填写绝对路径，或留空使用默认目录");
+            try {
+              const real = realpathSync(given);
+              if (!statSync(real).isDirectory()) throw new Error("not a directory");
+              project.dir = real;
+            } catch {
+              throw new HttpError(400, `项目目录不存在：${given}`);
+            }
+          }
+          store.save();
+          log(`project ${project.id}: edited (${project.name})`);
+          schedule();
+          return json(req, res, 200, { project });
+        }
+        if (req.method === "DELETE") {
+          const own = new Set(store.data.requirements.filter((r) => r.projectId === project.id).map((r) => r.id));
+          const running = runningIn(own);
+          if (running.length) throw new HttpError(409, `项目里还有 ${running.length} 个会话在运行，先结束它们再删除`);
+          const kept = await takeFeaturesOut(own);
+          const clones: Repo[] = store.data.repos.filter((r) => r.projectId === project.id && r.kind === "git");
+          for (const n of store.data.nodes.filter((x) => own.has(x.requirementId))) {
+            nodes.get(n.id)?.close();
+            nodes.delete(n.id);
+            delete store.data.runs[n.id];
+          }
+          store.data.nodes = store.data.nodes.filter((n) => !own.has(n.requirementId));
+          store.data.requirements = store.data.requirements.filter((r) => !own.has(r.id));
+          store.data.repos = store.data.repos.filter((r) => r.projectId !== project.id);
+          store.data.projects = store.data.projects.filter((p) => p.id !== project.id);
+          store.save();
+          // Banyan's own copies of cloned repositories go with the records, as when a repository is
+          // removed on its own; directories of the person's own stay.
+          for (const repo of clones) rmSync(join(p.clones, repo.id), { recursive: true, force: true });
+          log(`project ${project.id}: removed from the workbench (${own.size} requirements, ${kept.length} features; directories kept)`);
+          schedule();
+          return json(req, res, 200, { removed: project.id, requirements: own.size, kept, clonesRemoved: clones.length });
+        }
+      }
+
+      m = /^\/api\/requirements\/([a-z0-9_]+)(\/(archive|unarchive))?$/.exec(path);
+      if (m) {
+        const requirement = store.requirement(m[1]!);
+        if (!requirement) throw new HttpError(404, "需求不存在");
+        if (!m[3] && req.method === "PATCH") {
+          const body = (await readBody(req)) as { title?: unknown; brief?: unknown };
+          const title = text(body.title, 120);
+          if (!title) throw new HttpError(400, "需求名称不能为空");
+          requirement.title = title;
+          requirement.brief = text(body.brief, 4000);
+          store.save();
+          log(`requirement ${requirement.id}: edited (${title})`);
+          schedule();
+          return json(req, res, 200, { requirement });
+        }
+        if (m[3] && req.method === "POST") {
+          const running = runningIn(new Set([requirement.id]));
+          if (m[3] === "archive") {
+            // Putting a requirement aside is the person's decision once they have dealt with what
+            // still runs in it; the tree and the records stay and can be opened again.
+            if (running.length) throw new HttpError(409, `需求里还有 ${running.length} 个会话在运行，先结束它们再归档`);
+            requirement.archivedAt = new Date().toISOString();
+          } else {
+            delete requirement.archivedAt;
+          }
+          store.save();
+          log(`requirement ${requirement.id}: ${m[3] === "archive" ? "archived" : "taken out of the archive"}`);
+          schedule();
+          return json(req, res, 200, { requirement });
+        }
+        if (!m[3] && req.method === "DELETE") {
+          const running = runningIn(new Set([requirement.id]));
+          if (running.length) throw new HttpError(409, `需求里还有 ${running.length} 个会话在运行，先结束它们再删除`);
+          const kept = await takeFeaturesOut(new Set([requirement.id]));
+          for (const n of store.data.nodes.filter((x) => x.requirementId === requirement.id)) {
+            nodes.get(n.id)?.close();
+            nodes.delete(n.id);
+            delete store.data.runs[n.id];
+          }
+          store.data.nodes = store.data.nodes.filter((n) => n.requirementId !== requirement.id);
+          store.data.requirements = store.data.requirements.filter((r) => r.id !== requirement.id);
+          store.save();
+          log(`requirement ${requirement.id}: removed from the workbench (${kept.length} features; directories kept)`);
+          schedule();
+          return json(req, res, 200, { removed: requirement.id, kept });
+        }
+      }
+
+      m = /^\/api\/features\/([a-z0-9_]+)$/.exec(path);
+      if (m && req.method === "PATCH") {
+        const feature = store.feature(m[1]!);
+        if (!feature) throw new HttpError(404, "功能不存在");
+        const body = (await readBody(req)) as { title?: unknown };
+        const title = text(body.title, 80);
+        if (!title) throw new HttpError(400, "功能名称不能为空");
+        feature.title = title;
+        // The session is named after its feature; the branch keeps the name it was given.
+        for (const n of store.data.nodes) if (n.featureId === feature.id) n.name = title;
+        store.save();
+        log(`feature ${feature.id}: renamed (${title})`);
+        schedule();
+        return json(req, res, 200, { feature });
+      }
+
       // What has happened in a requirement, across its sessions, newest last: the page shows the
       // latest of it under the requirement's tree. As long as this server process runs; it is not
       // written down.

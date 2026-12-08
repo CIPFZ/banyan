@@ -851,6 +851,94 @@ test("a feature is removed from the workbench only after its session ended; its 
   assert.equal((await call("POST", `/api/nodes/${node.id}/start`, auth(), {})).status, 404, "the removed node can no longer be started");
 });
 
+test("what the person created can be renamed, put aside, restored and deleted: records go, directories stay", async () => {
+  const state = async () => (await call("GET", "/api/state", auth())).body as any;
+  const project = (await call("POST", "/api/projects", auth(), { name: "生命周期" })).body.project;
+  // A project is renamed; an empty name or a directory that is not there is refused.
+  const renamed = await call("PATCH", `/api/projects/${project.id}`, auth(), { name: "生命周期管理" });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+  assert.equal(renamed.body.project.name, "生命周期管理");
+  assert.equal((await call("PATCH", `/api/projects/${project.id}`, auth(), { name: "   " })).status, 400);
+  assert.equal((await call("PATCH", `/api/projects/${project.id}`, auth(), { name: "x", dir: "/no/such/dir" })).status, 400);
+  assert.equal((await call("PATCH", `/api/projects/no_such`, auth(), { name: "x" })).status, 404);
+  const s = await getSample();
+  const repo = (await call("POST", `/api/projects/${project.id}/repos`, auth(), { kind: "local", location: s.repoPath, note: "" })).body.repo;
+  const created = await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "草稿", brief: "初稿" });
+  const requirement = created.body.requirement;
+  const root = created.body.root;
+  const made = (await call("POST", `/api/requirements/${requirement.id}/features`, auth(), { repoId: repo.id, title: "Step" })).body;
+  const feature = made.feature;
+  const featureNode = made.node;
+
+  // A requirement's title and description are edited.
+  const edited = await call("PATCH", `/api/requirements/${requirement.id}`, auth(), { title: "定稿", brief: "改过的说明" });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.requirement.title, "定稿");
+  assert.equal(edited.body.requirement.brief, "改过的说明");
+  assert.equal((await call("PATCH", `/api/requirements/${requirement.id}`, auth(), { title: "" })).status, 400);
+
+  // A feature is renamed together with its session; its branch keeps the name it was given.
+  const featureRenamed = await call("PATCH", `/api/features/${feature.id}`, auth(), { title: "Second step" });
+  assert.equal(featureRenamed.status, 200, JSON.stringify(featureRenamed.body));
+  assert.equal(featureRenamed.body.feature.title, "Second step");
+  assert.equal(featureRenamed.body.feature.branch, feature.branch);
+  assert.equal(((await state()).nodes as any[]).find((n) => n.id === featureNode.id).name, "Second step");
+
+  // While a session in it runs, the requirement cannot be put aside or deleted, nor its project.
+  srv.cfg.claudeCommand = echo;
+  await call("POST", `/api/nodes/${featureNode.id}/start`, auth(), {});
+  assert.equal((await call("POST", `/api/requirements/${requirement.id}/archive`, auth(), {})).status, 409);
+  assert.equal((await call("DELETE", `/api/requirements/${requirement.id}`, auth())).status, 409);
+  assert.equal((await call("DELETE", `/api/projects/${project.id}`, auth())).status, 409);
+  await srv.nodes.get(featureNode.id)!.stop("terminate");
+  await waitFor(() => (srv.nodes.get(featureNode.id)!.status === "exited" ? true : undefined), "exit");
+
+  // Put aside: the records and the tree stay, and the page sees that it is put aside. Then back.
+  const archived = await call("POST", `/api/requirements/${requirement.id}/archive`, auth(), {});
+  assert.equal(archived.status, 200, JSON.stringify(archived.body));
+  const putAsideAt = archived.body.requirement.archivedAt;
+  assert.ok(putAsideAt);
+  assert.equal(((await state()).requirements as any[]).find((r) => r.id === requirement.id).archivedAt, putAsideAt, "the page sees it");
+  assert.equal(((await state()).nodes as any[]).some((n) => n.requirementId === requirement.id), true, "its tree stays");
+  const restored = await call("POST", `/api/requirements/${requirement.id}/unarchive`, auth(), {});
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.requirement.archivedAt, undefined);
+  assert.equal(((await state()).requirements as any[]).find((r) => r.id === requirement.id).archivedAt, undefined);
+
+  // Deleted: the requirement, its feature and their sessions leave the workbench; the worktree,
+  // with what was uncommitted in it, and the branch stay, and the reply says where.
+  writeFileSync(join(feature.path, "uncommitted.txt"), "kept\n");
+  const removed = await call("DELETE", `/api/requirements/${requirement.id}`, auth());
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.kept.length, 1);
+  assert.equal(removed.body.kept[0].path, feature.path);
+  assert.equal(removed.body.kept[0].summary.untracked, 1);
+  const after = await state();
+  assert.equal((after.requirements as any[]).some((r) => r.id === requirement.id), false);
+  assert.equal((after.features as any[]).some((f) => f.id === feature.id), false);
+  assert.equal((after.nodes as any[]).some((n) => n.requirementId === requirement.id), false);
+  assert.equal(srv.nodes.has(root.id), false, "the sessions' sockets are closed with them");
+  assert.equal(srv.nodes.has(featureNode.id), false);
+  assert.equal(existsSync(join(feature.path, "uncommitted.txt")), true, "the worktree is kept with what was in it");
+  assert.equal(git(s.repoPath, "rev-parse", "--verify", `refs/heads/${feature.branch}`), git(feature.path, "rev-parse", feature.branch), "the branch is kept");
+  assert.equal((await call("DELETE", `/api/requirements/${requirement.id}`, auth())).status, 404);
+
+  // A deleted project takes its requirements and its repository registrations with it, not the
+  // directory the person gave or any worktree.
+  const second = (await call("POST", "/api/requirements", auth(), { projectId: project.id, title: "另一项", brief: "" })).body.requirement;
+  const removedProject = await call("DELETE", `/api/projects/${project.id}`, auth());
+  assert.equal(removedProject.status, 200, JSON.stringify(removedProject.body));
+  assert.equal(removedProject.body.requirements, 1, "the requirement that was still in it");
+  const end = await state();
+  assert.equal((end.projects as any[]).some((p) => p.id === project.id), false);
+  assert.equal((end.requirements as any[]).some((r) => r.id === second.id), false);
+  assert.equal((end.repos as any[]).some((r) => r.id === repo.id), false);
+  assert.equal(existsSync(project.dir), true, "the project's directory stays");
+  assert.equal(existsSync(feature.path), true, "the worktree of a removed feature still stays");
+  assert.equal((await call("DELETE", `/api/projects/${project.id}`, auth())).status, 404);
+  assert.equal((await call("DELETE", `/api/requirements/${second.id}`, auth())).status, 404);
+});
+
 test("a second workbench on the same data directory is refused", async () => {
   const cfg = loadConfig(["--port", String(srv.address.port + 7), "--data", srv.cfg.dataDir, "--claude", echo]);
   await assert.rejects(startServer(cfg), /已有 Banyan 服务/);
