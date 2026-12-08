@@ -102,14 +102,15 @@ export default function App() {
         <Attention items={waiting} />
       </Toolbar>
 
-      {wb.state && !wb.connected && !wb.loggedOut ? (
-        <div role="status" className="flex h-8 shrink-0 items-center gap-2 border-b border-[#ffd6a1] bg-[#fff1e0] px-3 text-[12px] text-[#8a4600]">
-          <span aria-hidden="true" className="status-mark attention" />
-          与 Banyan 服务的连接已断开，正在重连。下面显示的是断开前的状态，不代表现在。
-        </div>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        {/* Over the panels, not between them: a connection that comes and goes must not move the
+            whole page each time. */}
+        {wb.state && !wb.connected && !wb.loggedOut ? (
+          <div role="status" className="status-banner absolute inset-x-0 top-0 z-30 flex h-8 items-center gap-2 border-b px-3 text-[12px]">
+            <span aria-hidden="true" className="status-mark attention" />
+            与 Banyan 服务的连接已断开，正在重连。下面显示的是断开前的状态，不代表现在。
+          </div>
+        ) : null}
         {showSidebar ? (
           <>
             <Sidebar view={view} width={layout.sidebarWidth} onDialog={setDialog} />

@@ -33,11 +33,15 @@ export function TerminalStage({ node }: { node: NodeInfo | null }) {
   }, [id]);
 
   const hasScreen = useSyncExternalStore(subscribeTerminals, () => terminals.hasScreen(id));
+  // Until the workbench has said whether the session has a screen, the page keeps quiet: it does
+  // not say that Claude Code is starting when the session is merely being shown for the first
+  // time in this page.
+  const settled = useSyncExternalStore(subscribeTerminals, () => terminals.settled(id));
 
   return (
     <>
       <div ref={host} className="term-host" data-slot="terminals" />
-      {node && !hasScreen ? <NoScreen node={node} /> : null}
+      {node && !hasScreen && settled ? <NoScreen node={node} /> : null}
     </>
   );
 }

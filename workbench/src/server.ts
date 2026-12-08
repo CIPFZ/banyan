@@ -739,6 +739,25 @@ export async function startServer(cfg: Config): Promise<Running> {
         if (!n) {
           controlClients.add(ws);
           ws.on("close", () => controlClients.delete(ws));
+          // The page says on connecting whether it was just loaded; the log keeps it, so that a
+          // page that loads itself again can be told from one that only looks as if it did.
+          ws.on("message", (raw) => {
+            let msg: { t?: unknown; kind?: unknown; navigation?: unknown; afterSeconds?: unknown; loads?: unknown; route?: unknown };
+            try {
+              msg = JSON.parse(String(raw));
+            } catch {
+              return;
+            }
+            if (msg.t !== "hello" || typeof msg.route !== "string") return;
+            const after = typeof msg.afterSeconds === "number" ? msg.afterSeconds : null;
+            if (msg.kind === "again") {
+              log(`page connected again from ${addressOf(req)}${after === null ? "" : ` after ${after} s without a connection`}`);
+            } else if (msg.kind === "load") {
+              const how = typeof msg.navigation === "string" ? msg.navigation : "unknown";
+              const loads = typeof msg.loads === "number" ? msg.loads : 1;
+              log(`page loaded from ${addressOf(req)} (${how}${after === null ? "" : `, ${after} s after the last load in that tab`}, load ${loads}) at ${msg.route.replace(/[?]/g, "")}`);
+            }
+          });
           ws.send(JSON.stringify(stateMessage()));
           void refreshWorktrees();
           return;

@@ -168,6 +168,11 @@
   .term-pane.active {
     display: block;
   }
+  /* A pane whose session's screen has not arrived yet does not show an empty terminal with a
+   * cursor: the stage keeps its own colour until there is something to show. */
+  .term-pane.active:not(.ready) {
+    visibility: hidden;
+  }
 }
 
 /* Rows of the sidebar and the session list. */
@@ -212,6 +217,12 @@
   }
   .status-mark.off {
     border: 2px solid var(--off);
+  }
+  /* The notice that the connection is gone: over the panels, in the colour of what needs the person. */
+  .status-banner {
+    background: #fff1e0;
+    border-color: #ffd6a1;
+    color: #8a4600;
   }
   @keyframes status-spin {
     to {

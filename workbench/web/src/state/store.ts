@@ -42,6 +42,35 @@ export function useStateValue(): State | null {
 let control: WebSocket | null = null;
 let attempt = 0;
 let started = false;
+/** Set once this document has told the workbench that it was loaded. */
+let announced = false;
+/** When the page last lost the workbench's state, to say how long it was gone. */
+let lostAt: number | null = null;
+
+/**
+ * What the page knows about its own arrival, for the workbench's log: whether this document was
+ * loaded anew and how (opened, reloaded, back or forward), how long after the previous document
+ * in this tab, or, for a later connection, how long the page was without one.
+ */
+function arrival(): { t: "hello"; kind: "load" | "again"; navigation?: string; afterSeconds: number | null; loads: number; route: string } {
+  const route = location.hash;
+  if (announced && lostAt !== null) return { t: "hello", kind: "again", afterSeconds: Math.round((Date.now() - lostAt) / 1000), loads: 0, route };
+  const now = Date.now();
+  let afterSeconds: number | null = null;
+  let loads = 1;
+  try {
+    const previous = JSON.parse(sessionStorage.getItem("banyan.arrival") ?? "null") as { at: number; loads: number } | null;
+    if (previous) {
+      afterSeconds = Math.round((now - previous.at) / 1000);
+      loads = previous.loads + 1;
+    }
+    sessionStorage.setItem("banyan.arrival", JSON.stringify({ at: now, loads }));
+  } catch {
+    /* the log then says nothing about earlier documents */
+  }
+  const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return { t: "hello", kind: "load", navigation: navigation?.type, afterSeconds, loads, route };
+}
 
 /** Connects (and keeps reconnecting) to the workbench's state socket while the page is entered. */
 function connect(): void {
@@ -52,6 +81,15 @@ function connect(): void {
   ws.onopen = () => {
     attempt = 0;
     set({ connected: true });
+    // The workbench logs it, so that a page that loads itself again can be told from one that
+    // only looks as if it did.
+    try {
+      ws.send(JSON.stringify(arrival()));
+    } catch {
+      /* nothing turns on the log line */
+    }
+    announced = true;
+    lostAt = null;
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(String(ev.data));
@@ -60,6 +98,7 @@ function connect(): void {
   ws.onclose = () => {
     if (control !== ws) return;
     control = null;
+    if (announced) lostAt = Date.now();
     set({ connected: false });
     if (wb.loggedOut) return;
     // A refused handshake gives no reason to the page; ask the API whether the session is valid.

@@ -17,6 +17,9 @@ export interface Pane {
   size: { cols: number; rows: number };
   /** Whether anything of this session is on screen: a replayed screen or output that arrived. */
   screen: boolean;
+  /** Whether the workbench's first answer about this session's screen has been written: until
+   *  then there is nothing to show or say, and the pane stays out of sight. */
+  ready: boolean;
 }
 
 const NOTE = "\x1b[33m";
@@ -55,6 +58,20 @@ export class Terminals {
     return (id && this.panes.get(id)?.screen) || false;
   }
 
+  /** Whether the page knows what to show for a session: no pane was made for it, or its screen
+   *  has arrived. While false, the page waits without saying anything. */
+  settled(id: string | null | undefined): boolean {
+    const p = id ? this.panes.get(id) : undefined;
+    return !p || p.ready;
+  }
+
+  private setReady(p: Pane, value: boolean): void {
+    if (p.ready === value) return;
+    p.ready = value;
+    p.root.classList.toggle("ready", value);
+    this.notify();
+  }
+
   /** Tells when a session starts or stops having a screen (React reads hasScreen again). */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -85,7 +102,7 @@ export class Terminals {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(root);
-    const p: Pane = { id, root, term, fit, ws: null, size: { cols: 0, rows: 0 }, screen: false };
+    const p: Pane = { id, root, term, fit, ws: null, size: { cols: 0, rows: 0 }, screen: false, ready: false };
     this.panes.set(id, p);
 
     term.onData((d) => {
@@ -183,6 +200,9 @@ export class Terminals {
 
   private connect(p: Pane, attempt = 0): void {
     if (this.stopped) return;
+    // A session whose screen the page never received stays out of sight until it arrives. One
+    // the page already shows stays as it is while the connection is gone.
+    if (!p.screen) this.setReady(p, false);
     const ws = new WebSocket(`ws://${location.host}/ws/term/${p.id}`, ["banyan.v1", `banyan.auth.${session() ?? ""}`]);
     p.ws = ws;
     ws.onopen = () => {
@@ -197,15 +217,18 @@ export class Terminals {
         // The workbench has no screen for a session that has not run in it; the page then
         // says so in its own words instead.
         this.setScreen(p, !!msg.d);
-        if (msg.d) p.term.write(msg.d);
+        if (msg.d) p.term.write(msg.d, () => this.setReady(p, true));
+        else this.setReady(p, true);
       } else if (msg.t === "out") {
         this.setScreen(p, true);
-        p.term.write(msg.d);
+        p.term.write(msg.d, () => this.setReady(p, true));
       } else if (msg.t === "reset") {
-        // A new run started in this session: its screen replaces what the previous run left.
+        // A new run started in this session: its screen replaces what the previous run left, and
+        // the page says that Claude Code is starting until the run has written something.
         p.term.reset();
         this.setScreen(p, false);
       } else if (msg.t === "exit") {
+        this.setReady(p, true);
         p.term.write(`\r\n${NOTE}[Banyan] 本次运行已结束，记录和工作目录保留。\x1b[0m\r\n`);
         this.notify();
       }
@@ -254,6 +277,7 @@ export class Terminals {
       size: (id: string) => ({ cols: this.panes.get(id)?.term.cols ?? 0, rows: this.panes.get(id)?.term.rows ?? 0 }),
       focusedNode: () => this.focusedId(),
       hasScreen: (id: string) => this.hasScreen(id),
+      settled: (id: string) => this.settled(id),
       osc52: () => this.osc52Writes,
     };
   }
