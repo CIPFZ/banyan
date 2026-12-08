@@ -34,6 +34,22 @@ export function endText(run: RunInfo | null): string {
   return [how, END_REASON[run.endReason ?? ""]].filter(Boolean).join(" · ");
 }
 
+/** How a run ended, short enough for the line under a card's status. */
+export function shortEndText(run: RunInfo | null): string {
+  if (!run) return "";
+  if (run.exitCode !== null && run.exitCode !== undefined) return `退出码 ${run.exitCode}`;
+  switch (run.endReason) {
+    case "previous-server":
+      return "随上一次 Banyan 服务结束";
+    case "released":
+      return "由人标记为已结束";
+    case "tmux-gone":
+      return "终端会话已结束";
+    default:
+      return run.signal ? `信号 ${run.signal}` : "退出码未知";
+  }
+}
+
 export function statusOf(n: NodeInfo): StatusView {
   if (n.attention) return { label: attentionLabel(n.attention.kind), tone: "attention", detail: attentionText(n.attention) };
   switch (n.status) {

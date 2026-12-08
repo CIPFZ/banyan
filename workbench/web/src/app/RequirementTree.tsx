@@ -14,7 +14,7 @@ import { Segmented } from "@/components/Segmented";
 import { StatusChip } from "@/components/StatusMark";
 import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
 import { activityOf, clockOf, type RequirementEvent } from "@/lib/activity";
-import { ago, endText, statusOf, worktreeSummary } from "@/lib/status";
+import { ago, shortEndText, statusOf, worktreeSummary } from "@/lib/status";
 import { fetchRequirementTimeline, useStateValue } from "@/state/store";
 import { CARD, edgePath, layoutTree, wrappedPaths, type Placed } from "@/state/treeLayout";
 import { startSession } from "@/app/actions";
@@ -53,7 +53,7 @@ function detailOf(node: NodeInfo): string {
     case "none":
       return "还没有启动";
     case "exited":
-      return endText(node.run);
+      return shortEndText(node.run);
     case "unverified":
       return "记录的进程仍在，终端不由此服务持有";
     case "running":
