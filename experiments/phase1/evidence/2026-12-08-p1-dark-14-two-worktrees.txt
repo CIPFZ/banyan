@@ -1,0 +1,37 @@
+节点 n_71kxdwlbap 的屏幕（最后 60 行非空内容）
+
+  ⎿  Added 20 lines
+      18    createAccount("beta");
+      19    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      20  });
+      21 +
+      22 +test("导出为 CSV：首行是表头，每个账号一行", () => {
+      23 +  createAccount("gamma");
+      24 +  const lines = exportAccounts().split("\n");
+      25 +  assert.equal(lines[0], "name,token,expiresAt");
+      26 +  assert.ok(lines.includes(`gamma,tok_gamma,${getAccount("gamma").expiresAt}`));
+      27 +  assert.equal(lines.length, listAccounts().length + 1);
+      28 +});
+      29 +
+      30 +test("导出时包含逗号或双引号的字段会被转义", () => {
+      31 +  const name = 'delta, "x"';
+      32 +  createAccount(name);
+      33 +  assert.ok(exportAccounts().split("\n").includes(`"delta, ""x""","tok_delta, ""x""",${getAccount(
+         +name).expiresAt}`));
+      34 +});
+      35 +
+      36 +test("导出时包含换行的字段整体加引号，不会被拆成多行", () => {
+      37 +  const name = "epsilon\nzeta";
+      38 +  createAccount(name);
+      39 +  assert.ok(exportAccounts().endsWith(`"epsilon\nzeta","tok_epsilon\nzeta",${getAccount(name).expi
+         +resAt}`));
+      40 +});
+  Ran 1 shell command
+● 已在 worktree 中完成 src/accounts.js 的 exportAccounts()（表头为
+  name,token,expiresAt，含逗号、双引号或换行的字段按 RFC 4180 转义）、把 DEFAULT_TTL_SECONDS 改为 7200，并在
+  test/accounts.test.js 补充了 3 个导出测试，npm test 6 项全部通过，两个文件的改动均未提交。
+✻ Sautéed for 54s · done 4:07 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

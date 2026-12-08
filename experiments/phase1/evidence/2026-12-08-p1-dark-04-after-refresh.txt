@@ -1,0 +1,37 @@
+节点 n_jrc4z3scrb 的屏幕（最后 60 行非空内容）
+
+      38 +  assert.equal(renewed.name, "gamma");
+      39 +  // 查到的账号即更新后的账号，旧令牌不再有效
+      40 +  assert.equal(getAccount("gamma"), renewed);
+      41 +});
+      42 +
+      43 +test("多次续期逐次累积过期时间，且每次签发的令牌都不同", () => {
+      44 +  const account = createAccount("delta");
+      45 +  const tokens = new Set([account.token]);
+      46 +  let expiresAt = account.expiresAt;
+      47 +
+      48 +  for (let i = 0; i < 3; i += 1) {
+      49 +    const renewed = renewToken("delta");
+      50 +    tokens.add(renewed.token);
+      51 +    expiresAt += DEFAULT_TTL_SECONDS * 1000;
+      52 +    assert.equal(renewed.expiresAt, expiresAt);
+      53 +  }
+      54 +
+      55 +  assert.equal(tokens.size, 4);
+      56 +});
+      57 +
+      58 +test("账号不存在时拒绝续期", () => {
+      59 +  assert.throws(() => renewToken("no-such-account"), /账号不存在/);
+      60 +  assert.throws(() => renewToken(undefined), /账号不存在/);
+      61 +});
+  Thought for 45s, ran 4 shell commands
+● 已完成并在 banyan/token-renewal-kxtbzl 分支提交（d62b33e，未 push）：src/accounts.js 新增
+  renewToken(name)，为账号签发新令牌并把 expiresAt 加上 DEFAULT_TTL_SECONDS，账号不存在时抛出错误；默认 TTL 改为
+  1800 秒；test/accounts.test.js 补充了 3 个续期测试，npm test 6 项全部通过。
+  有一点需要你确认：我按字面意思在原有 expiresAt
+  上累加，所以已经过期的账号续期后仍然是过期状态；如果你想要的是“从当前时间起重新计算 1800 秒”，告诉我，我来改。
+✻ Churned for 2m 15s · done 4:01 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

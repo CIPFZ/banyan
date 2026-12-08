@@ -1,0 +1,34 @@
+节点 n_ppqpe9mvm5 的屏幕（最后 60 行非空内容）
+
+      233 +  // suffix and the path each written in another case.
+      234 +  ["git@github.com:/owner/repo.git/", "github.com/owner/repo"],
+      235 +  ["git@GitHub.com:owner/Repo.GIT//", "github.com/owner/Repo"],
+      236 +  // An https address with a slash after the suffix, and one with neither suffix nor slash.
+      237 +  ["https://github.com/owner/repo.git/", "github.com/owner/repo"],
+      238 +  ["https://github.com/owner/repo", "github.com/owner/repo"],
+      239 +  // A local path with backslashes, one relative to the current directory, and one with white
+      240 +  // space, the suffix in mixed case and a slash at its end together.
+      241 +  ["C:\\repos\\proj.git", "path/C:\\repos\\proj"],
+      242 +  ["../srv/git/remote.git", "path/../srv/git/remote"],
+      243 +  [" \n/srv/git/remote.Git/ \t", "path//srv/git/remote"],
+      244  ];
+      245
+      246  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 21s, committed bce5505, ran 5 shell commands
+● 新增了 19 行用例：非默认端口的 https 地址、git/ssh
+  带端口的地址、主机名混合大小写的地址、百分号编码路径的地址、.git/ 结尾的 scp 写法、https
+  带尾斜杠或无后缀的写法，以及 Windows/相对/带空白的本地路径。
+  npm run typecheck 和 npm test 在本 worktree 的 workbench 目录均通过（37 项），已只提交
+  workbench/test/git.test.ts（bce5505，中文说明），未 push，src 未动。这只是自动化测试的结果，没有做原型实测。
+  实现里有三处我觉得可疑，没有为它们加用例：
+  - 非法的百分号编码：decodeURIComponent 抛错后落到最后的分支，例如 https://github.com/owner/100%off.git 会得到
+    path/https://...，整个地址被当成路径。
+  - 编码后的斜杠和 .git：my%2Frepo 解码后变成 my/repo，repo%2Egit 解码后 .git 后缀没有被去掉。
+  - Windows 路径没有归一：C:\repos\proj.git、C:/repos/proj.git 和 c:/repos/proj.git 是三个不同的键。其中
+    C:\repos\proj.git 按现有实现固定在表里，期望值是 path/C:\repos\proj；以后若要归一，这一行要跟着改。
+  两个 node_modules 软链接留在工作目录里，已被 git 忽略。
+✻ Crunched for 4m 32s · done 4:15 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
