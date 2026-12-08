@@ -63,47 +63,52 @@
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #1d1d1f;
-  --card: #ffffff;
-  --card-foreground: #1d1d1f;
-  --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  /* Banyan's green: the main action, links, what is selected. */
-  --primary: #1e6b4b;
-  --primary-foreground: #ffffff;
-  --secondary: #f0f0f3;
-  --secondary-foreground: #3a3a3c;
-  --muted: #f5f5f7;
-  --muted-foreground: #6e6e73;
-  --accent: #e8f1ec;
-  --accent-foreground: #174d35;
-  --destructive: #d70015;
-  --border: #e2e2e7;
-  --input: #cfcfd4;
-  --ring: #1e6b4b;
-  --chart-1: #34c759;
-  --chart-2: #0a84ff;
-  --chart-3: #ff9500;
+  color-scheme: dark;
+  /* Dark throughout, the owner's decision of 2026-12-08: Claude Code's terminal is black, and a
+   * light frame around a black terminal is what catches the eye. Neutrals are grey with a hint of
+   * green; the surfaces differ little, and borders and space do the separating. */
+  --background: #1c1d1c;
+  --foreground: #e5e5e2;
+  --card: #242524;
+  --card-foreground: #e5e5e2;
+  --popover: #272827;
+  --popover-foreground: #e5e5e2;
+  /* Banyan's green: the main action, links, what is selected. Light enough to carry dark text. */
+  --primary: #45c48b;
+  --primary-foreground: #05231a;
+  --secondary: #2c2d2c;
+  --secondary-foreground: #d6d6d3;
+  --muted: #252625;
+  --muted-foreground: #9b9b9f;
+  --accent: #26332c;
+  --accent-foreground: #d2ecdf;
+  --destructive: #ff6f61;
+  --border: #2f302f;
+  --input: #3c3d3c;
+  --ring: #45c48b;
+  --chart-1: #30d158;
+  --chart-2: #409cff;
+  --chart-3: #ff9f0a;
   --chart-4: #8e8e93;
-  --chart-5: #1e6b4b;
+  --chart-5: #45c48b;
   --radius: 0.5rem;
-  --sidebar: #f3f3f5;
-  --sidebar-foreground: #1d1d1f;
-  --sidebar-primary: #1e6b4b;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e4efe8;
-  --sidebar-accent-foreground: #174d35;
-  --sidebar-border: #d9d9de;
-  --sidebar-ring: #1e6b4b;
-  --window: #f3f3f5;
-  --window-foreground: #1d1d1f;
-  --window-border: #d9d9de;
-  --live: #34c759;
-  --unread: #0a84ff;
-  --attention: #ff9500;
-  --off: #a1a1aa;
-  --terminal: #1b1d1c;
+  --sidebar: #191a19;
+  --sidebar-foreground: #d9d9d6;
+  --sidebar-primary: #45c48b;
+  --sidebar-primary-foreground: #05231a;
+  --sidebar-accent: #22352b;
+  --sidebar-accent-foreground: #d6efe2;
+  --sidebar-border: #2b2c2b;
+  --sidebar-ring: #45c48b;
+  --window: #202120;
+  --window-foreground: #dcdcd9;
+  --window-border: #2f302f;
+  --live: #30d158;
+  --unread: #409cff;
+  --attention: #ff9f0a;
+  --off: #8e8e93;
+  /* The terminal stays black, as Claude Code draws it; the selected tab takes the same colour. */
+  --terminal: #000000;
 }
 
 @layer base {
@@ -133,13 +138,13 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #c8c8cd;
+    background: #454645;
     border: 3px solid transparent;
     border-radius: 6px;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #a8a8ae;
+    background: #5a5b5a;
     border: 3px solid transparent;
     background-clip: content-box;
   }
@@ -220,9 +225,9 @@
   }
   /* The notice that the connection is gone: over the panels, in the colour of what needs the person. */
   .status-banner {
-    background: #fff1e0;
-    border-color: #ffd6a1;
-    color: #8a4600;
+    background: color-mix(in srgb, var(--attention) 14%, var(--window));
+    border-color: color-mix(in srgb, var(--attention) 40%, transparent);
+    color: var(--attention);
   }
   @keyframes status-spin {
     to {
@@ -233,30 +238,30 @@
     @apply text-[11px] font-medium whitespace-nowrap;
   }
   .status-label.working {
-    color: #187a3f;
+    color: var(--live);
   }
   .status-label.idle,
   .status-label.off {
     color: var(--muted-foreground);
   }
   .status-label.unread {
-    color: #0b5cdb;
+    color: var(--unread);
   }
   .status-label.attention {
-    color: #9a4d00;
+    color: var(--attention);
   }
   /* Only what waits for the person gets a tinted chip; other states stay plain. */
   .status-chip {
     @apply inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium whitespace-nowrap;
   }
   .status-chip.attention {
-    background: #fff1e0;
-    color: #9a4d00;
-    box-shadow: inset 0 0 0 1px #ffd6a1;
+    background: color-mix(in srgb, var(--attention) 16%, transparent);
+    color: var(--attention);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 38%, transparent);
   }
   .status-chip.unread {
-    background: #e8f1fe;
-    color: #0b5cdb;
+    background: color-mix(in srgb, var(--unread) 16%, transparent);
+    color: var(--unread);
   }
   .status-chip.off {
     background: var(--muted);

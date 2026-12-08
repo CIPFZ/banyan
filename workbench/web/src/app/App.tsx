@@ -159,7 +159,7 @@ export default function App() {
         onOpenChange={(open) => !open && closeDialog()}
       />
       <Switcher open={switcher} onOpenChange={setSwitcher} />
-      <Toaster theme="light" position="bottom-right" closeButton />
+      <Toaster theme="dark" position="bottom-right" closeButton />
 
       {wb.loggedOut ? <EnterPage onEntered={() => undefined} /> : null}
     </div>
