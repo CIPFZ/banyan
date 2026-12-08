@@ -673,6 +673,21 @@ export async function startServer(cfg: Config): Promise<Running> {
         return json(req, res, 200, { removed: feature.id, kept: { path: feature.path, branch: feature.branch, summary }, lastSession });
       }
 
+      // What has happened in a requirement, across its sessions, newest last: the page shows the
+      // latest of it under the requirement's tree. As long as this server process runs; it is not
+      // written down.
+      m = /^\/api\/requirements\/([a-z0-9_]+)\/timeline$/.exec(path);
+      if (m && req.method === "GET") {
+        const requirementId = m[1]!;
+        if (!store.requirement(requirementId)) throw new HttpError(404, "需求不存在");
+        const timeline = [...nodes.values()]
+          .filter((n) => n.node.requirementId === requirementId)
+          .flatMap((n) => n.timeline.map((e) => ({ ...e, node: n.node.id })))
+          .sort((a, b) => a.at.localeCompare(b.at))
+          .slice(-60);
+        return json(req, res, 200, { timeline });
+      }
+
       m = /^\/api\/nodes\/([a-z0-9_]+)\/(start|resume|stop|seen|release|timeline)$/.exec(path);
       if (m) {
         const n = node(m[1]!);
