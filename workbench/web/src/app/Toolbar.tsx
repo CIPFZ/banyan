@@ -1,19 +1,18 @@
 // The bar across the top: how to show and hide the panels, where the person is, what waits for
 // them, and the way out. It stays clear of anything that belongs to the content below.
 import { useState, type ReactNode } from "react";
-import { ChevronRight, Columns2, EllipsisVertical, Keyboard, LogOut, Maximize2, Minimize2, PanelLeft, PanelRight } from "lucide-react";
+import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize2, Minimize2, PanelLeft, PanelRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
-import { openSession, type View } from "@/app/useView";
+import { backToTree, openSession, type View } from "@/app/useView";
 
 const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
 
 const SHORTCUTS: [string, string][] = [
   [`${mod} K`, "切换会话"],
-  [`${mod} 1–9 或 Alt 1–9`, "切到第几个标签页"],
   [`${mod} B`, "显示或隐藏边栏"],
   [`${mod} I`, "显示或隐藏检查器"],
   ["Shift Enter", "在 Claude Code 的输入框里换行"],
@@ -67,7 +66,20 @@ export function Toolbar({
             </button>
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
             {requirement ? (
-              <span className="max-w-64 truncate px-1 py-0.5 text-secondary-foreground">{requirement.title}</span>
+              view.node ? (
+                // In a session, the way back to the tree is also here.
+                <button
+                  type="button"
+                  data-action="back-to-tree"
+                  className="max-w-64 truncate rounded-md px-1 py-0.5 text-secondary-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                  title="回到这个需求的协作树；会话继续运行"
+                  onClick={backToTree}
+                >
+                  {requirement.title}
+                </button>
+              ) : (
+                <span className="max-w-64 truncate px-1 py-0.5 text-secondary-foreground">{requirement.title}</span>
+              )
             ) : (
               <span className="px-1 py-0.5 text-muted-foreground">概览</span>
             )}
@@ -82,7 +94,7 @@ export function Toolbar({
         {inRequirement ? (
           <>
             <IconButton
-              label={layout.focus ? "退出专注模式" : "专注模式：只留终端"}
+              label={layout.focus ? "退出专注模式" : "专注模式：收起边栏和检查器"}
               on={layout.focus}
               data-action="toggle-focus"
               className="ml-1"
@@ -93,15 +105,6 @@ export function Toolbar({
               }}
             >
               {layout.focus ? <Minimize2 /> : <Maximize2 />}
-            </IconButton>
-            <IconButton
-              label={layout.sessions ? "隐藏协作树" : "显示协作树"}
-              on={layout.sessions && !layout.focus}
-              disabled={layout.focus}
-              data-action="toggle-sessions"
-              onClick={() => setLayout({ sessions: !layout.sessions })}
-            >
-              <Columns2 />
             </IconButton>
             <IconButton
               label={layout.inspector ? "隐藏检查器" : "显示检查器"}

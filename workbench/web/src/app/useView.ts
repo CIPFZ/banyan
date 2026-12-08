@@ -1,10 +1,10 @@
 // What the page is looking at, derived from the address bar and the workbench's state, and
-// kept pointing at something that exists.
+// kept pointing at something that exists. A requirement shows its tree; a session on screen is
+// the one the person chose in the tree, and only while they are in it.
 import { useEffect } from "react";
 import { nodeById, type NodeInfo, type Project, type Requirement } from "@/lib/api";
 import { getRoute, navigate, savedRoute, useRoute } from "@/state/route";
 import { getWorkbench, useWorkbench } from "@/state/store";
-import { openTab, pruneTabs, useTabs } from "@/state/tabs";
 import { terminals } from "@/terminal/term";
 
 export interface View {
@@ -27,7 +27,6 @@ export function useView(): View {
   const requirement = project ? (state?.requirements.find((r) => r.id === route.requirementId && r.projectId === project.id) ?? null) : null;
   const node = requirement ? (nodeById(state, route.nodeId) ?? null) : null;
   const entry = requirement ? (state?.nodes.find((n) => n.kind === "project" && n.requirementId === requirement.id) ?? null) : null;
-  const tabs = useTabs(requirement?.id ?? null);
 
   // A place in the address bar that no longer exists (another instance, a removed feature) falls
   // back to the nearest one that does.
@@ -35,21 +34,8 @@ export function useView(): View {
     if (!state || wb.loggedOut || !route.projectId) return;
     if (!project) return navigate({ projectId: null, requirementId: null, nodeId: null }, true);
     if (route.requirementId && !requirement) return navigate({ projectId: project.id, requirementId: null, nodeId: null }, true);
-    if (requirement && route.nodeId && !node) {
-      const next = tabs.find((id) => !!nodeById(state, id)) ?? entry?.id ?? null;
-      navigate({ projectId: project.id, requirementId: requirement.id, nodeId: next }, true);
-    }
-  }, [state, route, project, requirement, node, entry, tabs, wb.loggedOut]);
-
-  // A session on screen is open as a tab.
-  useEffect(() => {
-    if (requirement && node) openTab(requirement.id, node.id);
-  }, [requirement, node]);
-
-  // Tabs of sessions that are gone are forgotten.
-  useEffect(() => {
-    if (state) pruneTabs((id) => state.nodes.some((n) => n.id === id));
-  }, [state]);
+    if (requirement && route.nodeId && !node) navigate({ projectId: project.id, requirementId: requirement.id, nodeId: null }, true);
+  }, [state, route, project, requirement, node, wb.loggedOut]);
 
   // A page opened without a place in the address bar returns to where the person last was.
   // A page opened at the top level (`#/`) stays there.
@@ -65,7 +51,7 @@ export function useView(): View {
 
 let restored = false;
 
-/** Shows a session, as a tab of its requirement, and gives it the keyboard. */
+/** Enters a session: its terminal takes the place of the tree until the person goes back. */
 export function openSession(id: string, focus = true): void {
   const state = getWorkbench().state;
   const n = nodeById(state, id);
@@ -78,6 +64,13 @@ export function openSession(id: string, focus = true): void {
   const requirement = state?.requirements.find((r) => r.id === n.requirementId);
   focusNext = focus;
   navigate({ projectId: requirement?.projectId ?? null, requirementId: n.requirementId, nodeId: id });
+}
+
+/** Leaves the session on screen and returns to the tree of its requirement. */
+export function backToTree(): void {
+  const route = getRoute();
+  if (!route.requirementId) return;
+  navigate({ projectId: route.projectId, requirementId: route.requirementId, nodeId: null });
 }
 
 /** Hands out, once, whether the session about to be shown should take the keyboard focus. */

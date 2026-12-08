@@ -182,8 +182,9 @@ async function createRequirement(title, brief) {
 }
 
 /** Creates a feature (repoName picks the repository); the workbench then starts Claude Code in its worktree. */
+/** Creates a feature from the tree, which is where the button is; the page then enters the new session. */
 async function newFeature(repoName, title) {
-  await ui.ensurePanel(page, "toggle-sessions", true);
+  await ui.backToTree(page);
   await page.click('[data-action="new-feature"]');
   await page.click("[role=dialog] [data-slot=select-trigger]");
   await page.locator("[role=option][data-repo]", { hasText: repoName }).first().click();
@@ -552,9 +553,9 @@ const flows = {
     await page.click("[data-action=toggle-focus]");
     await sleep(800);
     const restored = await state();
-    assert(focused.panels.sidebar === false && focused.panels.sessions === false && focused.panels.inspector === false, `专注模式没有收起所有面板：${JSON.stringify(focused.panels)}`);
+    assert(focused.panels.sidebar === false && focused.panels.inspector === false, `专注模式没有收起所有面板：${JSON.stringify(focused.panels)}`);
     assert(termWidth > 1300, `专注模式下终端没有占满窗口：${termWidth}px`);
-    assert(restored.panels.sidebar && restored.panels.sessions, `退出专注模式后边栏和会话列表没有回来：${JSON.stringify(restored.panels)}`);
+    assert(restored.panels.sidebar, `退出专注模式后边栏没有回来：${JSON.stringify(restored.panels)}`);
     assert((await nodeState(root.id)).pid === pidBefore, "进出专注模式改变了进程");
     assert((await screen(root.id)).includes("方案代号"), "进出专注模式后草稿丢失");
     await save("07-drafts-kept", root.id);
@@ -592,6 +593,8 @@ const flows = {
     const s = await state();
     const notice = s.notices.find((n) => n.node === frontend.id);
     await save("09-authorization-notice", root.id);
+    // The tree while another session is blocked: that is where the person would see it.
+    await ui.treeShot(page, `${EVIDENCE}/${DATE}-p1-${PREFIX}09a-tree-authorization.png`);
     const bell = await steps.attention({ page });
     assert(pending.state === "attention" && pending.attention.startsWith("permission"), `前端会话没有出现工具授权提示：${JSON.stringify(pending)}`);
     assert(s.active === root.id && s.focused === root.id, "提示出现时焦点离开了正在输入的节点");
@@ -702,6 +705,7 @@ const flows = {
     const ttl = { renewalCommitted: ttlIn(a.path, "HEAD"), renewalWorking: ttlIn(a.path), exportCommitted: ttlIn(g.path, "HEAD"), exportWorking: ttlIn(g.path) };
     const code = { renewalHasRenewToken: hasIn(a.path, "renewToken"), renewalHasExport: hasIn(a.path, "exportAccounts"), exportHasRenewToken: hasIn(g.path, "renewToken"), exportHasExport: hasIn(g.path, "exportAccounts") };
     const cards = await ui.listRows(page);
+    await ui.treeShot(page, `${EVIDENCE}/${DATE}-p1-${PREFIX}14a-tree-two-worktrees.png`);
     const exportNode = await nodeOf("account-export");
     await select(exportNode.id);
     await save("14-two-worktrees", exportNode.id);
@@ -771,6 +775,7 @@ const flows = {
     const g = await featureByTitle("account-export");
     assert(/README/.test(git(a.path, "status", "--porcelain")) && /src\/accounts\.js/.test(git(g.path, "status", "--porcelain")), "重启后有未提交改动丢失");
     await save("17-after-restart", root.id);
+    await ui.treeShot(page, `${EVIDENCE}/${DATE}-p1-${PREFIX}17b-tree-after-restart.png`);
     // Continue the export feature: its uncommitted work is still there, and only there.
     const exportNode = s.nodes.find((n) => n.name === "account-export");
     await select(exportNode.id);

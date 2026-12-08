@@ -292,52 +292,19 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* A session in the tree: a card with an icon and its name, what it works on, and its status. */
+  /* A session in the tree: a card with an icon and its name, what it works on, and how it is
+   * doing (the status and, beside it, what it waits for or when it last replied). */
   .tcard {
-    @apply absolute flex cursor-default flex-col rounded-lg border border-border bg-card px-2.5 py-2 text-left outline-none transition-colors;
+    @apply absolute flex cursor-default flex-col rounded-lg border border-border bg-card px-3 py-2.5 text-left outline-none transition-colors;
   }
   .tcard:hover {
     @apply bg-muted/60;
   }
-  .tcard[data-selected="true"],
-  .tcard[data-selected="true"]:hover {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  .tcard[data-status="attention"] {
+    border-color: color-mix(in srgb, var(--attention) 55%, var(--border));
   }
   .tcard:focus-visible {
     @apply ring-2 ring-ring/50;
-  }
-  /* A tab above the terminal. The selected one takes the terminal's colour and joins it. */
-  .tab {
-    @apply relative flex h-8 min-w-24 max-w-60 flex-1 shrink cursor-default items-center gap-1.5 rounded-md px-2.5 text-[12px] text-window-foreground/85 transition-colors outline-none select-none;
-  }
-  .tab:hover {
-    @apply bg-foreground/[0.06] text-foreground;
-  }
-  .tab[data-selected="true"],
-  .tab[data-selected="true"]:hover {
-    background: var(--terminal);
-    color: #f4f6f4;
-  }
-  .tab:focus-visible {
-    @apply ring-2 ring-ring/50;
-  }
-  .tab .tab-close {
-    @apply hidden size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors;
-  }
-  .tab:hover .tab-close,
-  .tab[data-selected="true"] .tab-close {
-    @apply flex;
-  }
-  .tab .tab-close:hover {
-    @apply bg-foreground/10 text-foreground;
-  }
-  .tab[data-selected="true"] .tab-close {
-    color: #9aa59f;
-  }
-  .tab[data-selected="true"] .tab-close:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
   }
   .kbd {
     @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 text-[11px] text-muted-foreground;

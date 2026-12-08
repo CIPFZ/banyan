@@ -1,28 +1,28 @@
-// The page: a toolbar, the sidebar, the sessions of the requirement, their terminals with tabs,
-// and an inspector. Every panel can be closed; focus mode closes them all. The terminals outlive
-// every change around them.
-import { useEffect, useRef, useState } from "react";
+// The page: a toolbar, the sidebar, and the main area. The main area shows the tree of the
+// requirement; when the person enters a session from the tree, it shows that session's terminal
+// with a bar above it, until they go back. Every panel can be closed; focus mode closes them all.
+// The terminals outlive every change around them.
+import { useEffect, useState } from "react";
+import { cn } from "cn";
 import { Toaster } from "@/components/ui/sonner";
 import { SplitHandle } from "@/components/SplitHandle";
 import { Attention, waitingIn } from "@/app/Attention";
 import { EnterPage } from "@/app/EnterPage";
 import { Inspector } from "@/app/Inspector";
+import { NodeHeader } from "@/app/NodeHeader";
 import { RequirementTree } from "@/app/RequirementTree";
-import { SessionTabs } from "@/app/SessionTabs";
 import { Sidebar, type DialogKind } from "@/app/Sidebar";
 import { Switcher } from "@/app/Switcher";
 import { TerminalStage } from "@/app/TerminalStage";
 import { Toolbar } from "@/app/Toolbar";
 import { NewFeatureDialog, NewProjectDialog, NewRequirementDialog, RepoDialog } from "@/app/dialogs";
 import { Home } from "@/app/pages/Home";
-import { NoSession } from "@/app/pages/NoSession";
 import { Overview } from "@/app/pages/Overview";
-import { openSession, useView } from "@/app/useView";
+import { backToTree, useView } from "@/app/useView";
 import { LIMITS, getLayout, useLayout } from "@/state/layout";
-import { navigate } from "@/state/route";
+import { getRoute } from "@/state/route";
 import { addChord, addPlain, isCommand } from "@/state/shortcuts";
 import { logout, markSeen, start, useWorkbench } from "@/state/store";
-import { getTabs, useTabs } from "@/state/tabs";
 
 export default function App() {
   useEffect(() => start(), []);
@@ -32,18 +32,15 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [switcher, setSwitcher] = useState(false);
   const { project, requirement, node } = view;
-  const tabs = useTabs(requirement?.id ?? null);
-  const requirementId = requirement?.id ?? null;
-  const requirementIdRef = useRef(requirementId);
-  requirementIdRef.current = requirementId;
 
   const chrome = !layout.focus;
   const showSidebar = layout.sidebar && chrome;
-  const showSessions = layout.sessions && !!requirement && chrome;
-  const showInspector = layout.inspector && !!requirement && chrome;
+  const showInspector = layout.inspector && !!node && chrome;
+  // The tree is the main view of a requirement; a session on screen takes its place.
+  const inTree = !!requirement && !node;
 
-  // Focus mode is about the terminal. Without a requirement on screen there is nothing to focus
-  // on, and its panels would stay closed with no button to open them.
+  // Focus mode is about what is on screen. With nothing there, its panels would stay closed with
+  // no button to open them.
   useEffect(() => {
     if (!requirement && layout.focus) setLayout({ focus: false });
   }, [requirement, layout.focus, setLayout]);
@@ -66,7 +63,7 @@ export default function App() {
     [],
   );
 
-  // Outside forms: panels, and the numbered tabs.
+  // Outside forms: the panels.
   useEffect(
     () =>
       addPlain((e) => {
@@ -75,16 +72,9 @@ export default function App() {
           setLayout({ sidebar: !getLayout().sidebar });
           return true;
         }
-        if (isCommand(e) && !e.shiftKey && key === "i") {
+        if (isCommand(e) && !e.shiftKey && key === "i" && getRoute().nodeId) {
           setLayout(getLayout().inspector ? { inspector: false } : { inspector: true, focus: false });
           return true;
-        }
-        if ((e.altKey || isCommand(e)) && !e.shiftKey && /^[1-9]$/.test(e.key)) {
-          const id = getTabs(requirementIdRef.current)[Number(e.key) - 1];
-          if (id) {
-            openSession(id);
-            return true;
-          }
         }
         return false;
       }),
@@ -94,7 +84,6 @@ export default function App() {
   const waiting = waitingIn(wb.state?.nodes ?? [], node?.id ?? null);
 
   const closeDialog = () => setDialog(null);
-  const showNode = (id: string | null) => navigate({ projectId: project?.id ?? null, requirementId, nodeId: id });
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-window text-foreground">
@@ -118,20 +107,18 @@ export default function App() {
           </>
         ) : null}
 
-        <main className="flex min-w-0 flex-1">
-          {showSessions ? (
-            <>
-              <RequirementTree view={view} width={layout.sessionsWidth} onNewFeature={() => setDialog("feature")} />
-              <SplitHandle side="left" width={layout.sessionsWidth} min={LIMITS.sessionsWidth[0]} max={LIMITS.sessionsWidth[1]} onChange={(w) => setLayout({ sessionsWidth: w })} label="调整会话列表宽度" />
-            </>
-          ) : null}
+        <main className="relative flex min-w-0 flex-1">
+          {/* The requirement's tree, where the person sees how its sessions are doing and enters one. */}
+          {inTree ? <RequirementTree view={view} onNewFeature={() => setDialog("feature")} /> : null}
 
-          <section className="relative flex min-w-0 flex-1 flex-col" aria-label={requirement?.title ?? project?.name ?? "项目"}>
-            {requirement ? <SessionTabs state={wb.state} tabs={tabs} active={node} requirementId={requirement.id} onClosed={showNode} /> : null}
+          {/* The session on screen, or the project's pages. It only lies under the tree: the
+              terminals' host element stays in the page for as long as the page lives, so that a
+              session is as it was when the person comes back to it. */}
+          <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
+            {node ? <NodeHeader state={wb.state} node={node} /> : null}
             <div className="relative min-h-0 flex-1 bg-terminal">
               <TerminalStage node={requirement ? node : null} />
               {wb.state && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} /> : null}
-              {wb.state && requirement && !node ? <NoSession onSwitch={() => setSwitcher(true)} /> : null}
               {!wb.state && !wb.loggedOut ? (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-window text-[13px] text-muted-foreground" role="status">
                   正在连接 Banyan…
@@ -143,7 +130,7 @@ export default function App() {
           {showInspector ? (
             <>
               <SplitHandle side="right" width={layout.inspectorWidth} min={LIMITS.inspectorWidth[0]} max={LIMITS.inspectorWidth[1]} onChange={(w) => setLayout({ inspectorWidth: w })} label="调整检查器宽度" />
-              <Inspector view={view} width={layout.inspectorWidth} onRemoved={() => showNode(getTabs(requirement.id)[0] ?? null)} />
+              <Inspector view={view} width={layout.inspectorWidth} onRemoved={backToTree} />
             </>
           ) : null}
         </main>

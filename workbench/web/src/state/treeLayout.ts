@@ -1,12 +1,12 @@
 // Where the cards of a requirement's tree go. The tree is a top-down one, as in the concept
-// drawing: a session's children stand in a row under it. A row that would be wider than the panel
+// drawing: a session's children stand in a row under it. A row that would be wider than the space
 // continues on the next row, under a line that runs down from the session at the left, so that any
-// number of sessions stays readable at the panel's own size; depth grows downwards. Positions are
-// the panel's own units, before any zoom.
+// number of sessions stays readable; depth grows downwards. Positions are in the page's own units,
+// before any zoom.
 import type { NodeInfo } from "@/lib/api";
 
-export const CARD = { width: 150, height: 80 } as const;
-export const SPACE = { siblings: 12, levels: 34, rows: 28, spine: 14, lead: 10, bus: 13 } as const;
+export const CARD = { width: 240, height: 104 } as const;
+export const SPACE = { siblings: 16, levels: 40, rows: 30, spine: 20, lead: 12, bus: 14 } as const;
 
 export interface Placed {
   node: NodeInfo;
@@ -149,7 +149,7 @@ export function layoutTree(nodes: NodeInfo[], width: number): TreeLayout {
 
   // The root sessions stand at the top, starting at the left edge of the drawing; when there are
   // several they take rows like any other row of children, with no card above them. The drawing is
-  // as wide and as tall as its cards, and the panel centres it.
+  // as wide and as tall as its cards; the view centres it.
   const topRows = rowsOf("");
   if (!topRows.length) return { cards, width: 0, height: 0 };
   let bottom = 0;

@@ -3,7 +3,6 @@
 import { toast } from "sonner";
 import { api, request, type NodeInfo, type Repo } from "@/lib/api";
 import { getWorkbench } from "@/state/store";
-import { closeTab } from "@/state/tabs";
 import { navigate } from "@/state/route";
 import { terminals } from "@/terminal/term";
 
@@ -47,7 +46,6 @@ export function releaseSession(node: NodeInfo): void {
 export function removeFeature(node: NodeInfo, featureId: string): void {
   once(`remove:${featureId}`, "没能移除功能", async () => {
     const result = await request<{ kept: { path: string; branch: string } }>("DELETE", `/api/features/${featureId}`);
-    closeTab(node.requirementId, node.id);
     const state = getWorkbench().state;
     const requirement = state?.requirements.find((r) => r.id === node.requirementId);
     if (window.location.hash.includes(`/n/${node.id}`)) navigate({ projectId: requirement?.projectId ?? null, requirementId: node.requirementId, nodeId: null }, true);

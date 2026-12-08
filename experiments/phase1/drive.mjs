@@ -54,10 +54,11 @@ export async function observe(page) {
       banner: text("[role=status].border-\\[\\#ffd6a1\\]"),
       head: text("[data-slot=active-controls]"),
       page: text("[data-page=no-screen] h2"),
-      // The status word shown on each session's row in the list.
+      // The status word on each card of the tree (the tree is on screen only when no session is).
       chips: Object.fromEntries([...document.querySelectorAll("[role=treeitem]")].map((e) => [e.dataset.node, (e.querySelector(".status-chip, .status-label")?.textContent ?? "").trim()])),
-      tabs: [...document.querySelectorAll("[role=tab]")].map((e) => e.dataset.node),
-      panels: { sidebar: !!document.querySelector("[data-slot=sidebar]"), sessions: !!document.querySelector("[data-slot=sessions]"), inspector: !!document.querySelector("[data-slot=inspector]") },
+      // What the main area shows: the tree of the requirement, or a session's terminal.
+      view: document.querySelector('[data-slot="tree-view"]') ? "tree" : document.querySelector('[data-slot="node-header"]') ? "session" : "pages",
+      panels: { sidebar: !!document.querySelector("[data-slot=sidebar]"), inspector: !!document.querySelector("[data-slot=inspector]") },
       active: b?.active?.() ?? null,
       focused: b?.focusedNode?.() ?? null,
       nodes: (s?.nodes ?? []).map((n) => ({

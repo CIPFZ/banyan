@@ -6,7 +6,6 @@ import { StatusMark } from "@/components/StatusMark";
 import type { NodeInfo, Repo } from "@/lib/api";
 import { statusOf, type Tone } from "@/lib/status";
 import { navigate } from "@/state/route";
-import { getTabs } from "@/state/tabs";
 import { useStateValue } from "@/state/store";
 import type { View } from "@/app/useView";
 
@@ -55,12 +54,9 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
   const requirements = (state?.requirements ?? []).filter((r) => r.projectId === project?.id);
   const repos = (state?.repos ?? []).filter((r) => r.projectId === project?.id);
 
-  const openRequirement = (requirementId: string, projectId: string) => {
-    const own = (state?.nodes ?? []).filter((n) => n.requirementId === requirementId);
-    const entry = own.find((n) => n.kind === "project") ?? own[0];
-    const lastOpen = getTabs(requirementId).map((id) => own.find((n) => n.id === id)).find(Boolean);
-    navigate({ projectId, requirementId, nodeId: (lastOpen ?? entry)?.id ?? null });
-  };
+  // A requirement opens on its tree: where its sessions and how they are doing are seen from
+  // there, and a session is entered from there.
+  const openRequirement = (requirementId: string, projectId: string) => navigate({ projectId, requirementId, nodeId: null });
 
   return (
     <nav aria-label="项目" style={{ width }} className="flex shrink-0 flex-col gap-px overflow-y-auto bg-window p-2 select-none" data-slot="sidebar">
