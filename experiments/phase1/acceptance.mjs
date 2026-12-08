@@ -544,20 +544,21 @@ const flows = {
     assert(!screenFrontend.includes("方案代号") && !screenFrontend.includes("只凭这段对话"), "别的节点的草稿出现在前端会话里");
     assert(backBackend.includes("只凭这段对话"), "切回后端会话后草稿丢失");
     assert(backRoot.includes("方案代号"), "切回项目 CC 后草稿丢失");
-    // Focus mode closes every panel for the terminal; nothing changes for the session.
+    // Hiding the sidebar gives the terminal the window's width; nothing changes for the session.
     const pidBefore = (await nodeState(root.id)).pid;
-    await page.click("[data-action=toggle-focus]");
+    const widthWithSidebar = await page.evaluate(() => document.querySelector("[data-slot=terminals]").getBoundingClientRect().width);
+    await page.click('[data-action="toggle-sidebar"]');
     await sleep(600);
-    const focused = await state();
+    const hidden = await state();
     const termWidth = await page.evaluate(() => document.querySelector("[data-slot=terminals]").getBoundingClientRect().width);
-    await page.click("[data-action=toggle-focus]");
+    await page.click('[data-action="toggle-sidebar"]');
     await sleep(800);
     const restored = await state();
-    assert(focused.panels.sidebar === false && focused.panels.inspector === false, `专注模式没有收起所有面板：${JSON.stringify(focused.panels)}`);
-    assert(termWidth > 1300, `专注模式下终端没有占满窗口：${termWidth}px`);
-    assert(restored.panels.sidebar, `退出专注模式后边栏没有回来：${JSON.stringify(restored.panels)}`);
-    assert((await nodeState(root.id)).pid === pidBefore, "进出专注模式改变了进程");
-    assert((await screen(root.id)).includes("方案代号"), "进出专注模式后草稿丢失");
+    assert(hidden.panels.sidebar === false, `收起边栏后边栏还在：${JSON.stringify(hidden.panels)}`);
+    assert(termWidth > widthWithSidebar + 180, `收起边栏后终端没有变宽：${termWidth}px，原来 ${widthWithSidebar}px`);
+    assert(restored.panels.sidebar, `显示边栏后边栏没有回来：${JSON.stringify(restored.panels)}`);
+    assert((await nodeState(root.id)).pid === pidBefore, "收起、显示边栏改变了进程");
+    assert((await screen(root.id)).includes("方案代号"), "收起、显示边栏后草稿丢失");
     await save("07-drafts-kept", root.id);
     // Submitting the kept input continues each discussion.
     await page.keyboard.press("Enter");
@@ -574,7 +575,7 @@ const flows = {
     assert(/[0-9a-f]{7}/.test(replyBlock(replyBackend)), "后端会话切回后没有说出提交号");
     return {
       drafts: { projectCc: draftRoot.slice(0, 12), backend: draftBackend.slice(0, 8), frontendShowedNeither: true },
-      focusMode: { panelsClosed: true, termWidth, sameProcess: pidBefore, restored: true },
+      sidebarHidden: { termWidthWithSidebar: widthWithSidebar, termWidth, sameProcess: pidBefore, restored: true },
       projectReply: lastReply(replyRoot),
       backendReply: lastReply(replyBackend),
     };
@@ -1149,7 +1150,7 @@ const titles = {
   c: "刷新页面，回到同一会话和工作目录",
   d: "第二个仓库的前端会话",
   e: "项目 CC 讨论需求",
-  f: "切换节点保留输入，切回后继续原讨论；收起终端",
+  f: "切换节点保留输入，切回后继续原讨论；收起边栏",
   g: "另一节点出现工具授权：提示可达，当前输入保留",
   h: "另一节点提出澄清问题",
   i: "从工作台请求撤回",

@@ -10,14 +10,11 @@ export const connected = (page, timeout = 20_000) => page.waitForFunction(entere
 export const disconnected = (page, timeout = 20_000) =>
   page.waitForFunction(() => !!window.__banyan && window.__banyan.state && !window.__banyan.connected?.(), null, { timeout }).catch(() => undefined);
 
-/** Brings a panel to a state through the toolbar's own button; the page remembers the state, so it is read first. */
+/** Brings a panel to a state through its own button; the page remembers the state, so it is read first. */
 export async function ensurePanel(page, action, on) {
-  // A button that is not on the page (the inspector exists only while a session is on screen)
-  // has nothing to bring to a state.
+  // A button that is not on the page has nothing to bring to a state.
   const button = page.locator(`[data-action=${action}]`).first();
   if ((await button.count()) === 0) return;
-  // The inspector cannot be opened while focus mode is on.
-  if (on && action !== "toggle-focus") await ensurePanel(page, "toggle-focus", false);
   for (let i = 0; i < 2; i++) {
     const pressed = (await button.getAttribute("aria-pressed")) === "true";
     if (pressed === on) break;
@@ -27,7 +24,6 @@ export async function ensurePanel(page, action, on) {
 }
 
 export async function showProject(page, projectId) {
-  await ensurePanel(page, "toggle-focus", false);
   await ensurePanel(page, "toggle-sidebar", true);
   // The chosen project's row says "collapse-project"; either way a click shows the project.
   await page.click(`[data-slot="sidebar"] [data-project="${projectId}"]`);
