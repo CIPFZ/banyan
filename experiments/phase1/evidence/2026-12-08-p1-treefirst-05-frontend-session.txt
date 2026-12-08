@@ -1,0 +1,17 @@
+节点 n_zg64g0vsn1 的屏幕（最后 60 行非空内容）
+
+ ▐▛███▛█   Claude Code v2.1.331
+▝▜██████▀  glm-5.4 · API Usage Billing
+ ▝▝   ▝▝   ~/.banyan-verify-ui/worktrees/p_9dplwx8n3s/f_qt234540vf
+● tclaude: Claude Code's default routing disabled, using claude-glm-5.4[1m]
+❯ 请阅读 src/format.js 和 test/format.test.js，说明前端现在怎样显示令牌到期时间，并为“授权续期”提出需要做的改动（100 字以内）。暂时不要修改任何文件。
+  Thought for 2m 15s, read 2 files, ran 1 shell command
+● 现状：formatExpiry 把 expiresAt - now 换算成分钟，四舍五入且最小为 0，显示“N 分钟后到期”；formatAccount 再加账号名。已过期也是“0 分钟后到期”。
+  续期需改
+  1. 格式只依赖 expiresAt，无需改；续期后把服务端返回的新 expiresAt 写回账号并重新渲染（仓库尚无续期逻辑）。
+  2. 已过期改显示“已到期”，并修改测试第 8 行。
+✻ Baked for 2m 21s · done 5:37 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
