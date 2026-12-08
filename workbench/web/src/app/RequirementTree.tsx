@@ -102,12 +102,13 @@ function TreeCard({ state, placed }: { state: State | null; placed: Placed }) {
       <div className="mt-auto flex items-center gap-2">
         <StatusChip tone={status.tone} label={status.label} title={status.detail} />
         <span className="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{detailOf(node)}</span>
-        {/* The session's one action appears while the card is pointed at. */}
+        {/* The session's one action appears over the top-right corner while the card is pointed at,
+            so that the lines of the card keep the whole width. */}
         {canStart ? (
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 shrink-0 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
+            className="absolute top-1.5 right-1.5 size-6 rounded-md bg-card text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
             aria-label={startLabel}
             title={startLabel}
             data-action={resumable ? "resume" : "start"}
