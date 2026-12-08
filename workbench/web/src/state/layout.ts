@@ -14,10 +14,10 @@ export interface Layout {
 }
 
 const KEY = "banyan.layout.v1";
-const DEFAULT: Layout = { sidebar: true, sessions: true, inspector: false, focus: false, sidebarWidth: 216, sessionsWidth: 304, inspectorWidth: 300 };
+const DEFAULT: Layout = { sidebar: true, sessions: true, inspector: false, focus: false, sidebarWidth: 216, sessionsWidth: 360, inspectorWidth: 300 };
 export const LIMITS = {
   sidebarWidth: [168, 360],
-  sessionsWidth: [232, 480],
+  sessionsWidth: [264, 640],
   inspectorWidth: [260, 380],
 } as const;
 

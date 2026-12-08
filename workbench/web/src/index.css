@@ -271,37 +271,41 @@
     background: var(--secondary);
     color: var(--secondary-foreground);
   }
-  /* A session in the requirement's tree: a card with its name, what it works on and its status.
-   * Lines join a card to the cards under it, from the parent's card down to its last child. */
-  .tnode {
-    @apply relative flex h-12 w-full cursor-default items-center gap-2 rounded-md border border-border bg-card px-2 text-left transition-colors outline-none select-none;
+  /* The requirement's tree, drawn as a diagram. Every card has its place computed for it
+   * (web/src/state/treeLayout.ts); the whole drawing can be zoomed. */
+  .tree-world {
+    position: absolute;
+    top: 0;
+    transform-origin: 0 0;
   }
-  .tnode:hover {
-    @apply bg-muted/50;
+  .tree-edges {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
   }
-  .tnode[data-selected="true"],
-  .tnode[data-selected="true"]:hover {
+  .tree-edges path {
+    fill: none;
+    stroke: #565856;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* A session in the tree: a card with an icon and its name, what it works on, and its status. */
+  .tcard {
+    @apply absolute flex cursor-default flex-col rounded-lg border border-border bg-card px-2.5 py-2 text-left outline-none transition-colors;
+  }
+  .tcard:hover {
+    @apply bg-muted/60;
+  }
+  .tcard[data-selected="true"],
+  .tcard[data-selected="true"]:hover {
     border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 7%, var(--card));
+    background: color-mix(in srgb, var(--primary) 9%, var(--card));
   }
-  .tnode:focus-visible {
-    @apply ring-2 ring-ring/40;
-  }
-  .tree-children {
-    @apply relative mt-1 ml-[15px] flex flex-col gap-1;
-  }
-  .tree-children::before {
-    content: "";
-    @apply absolute top-0 bottom-6 w-px bg-border;
-    left: 0;
-  }
-  .tree-child {
-    @apply relative pl-3.5;
-  }
-  .tree-child::before {
-    content: "";
-    @apply absolute top-1/2 h-px w-3.5 bg-border;
-    left: 0;
+  .tcard:focus-visible {
+    @apply ring-2 ring-ring/50;
   }
   /* A tab above the terminal. The selected one takes the terminal's colour and joins it. */
   .tab {

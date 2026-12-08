@@ -7,7 +7,7 @@ import { SplitHandle } from "@/components/SplitHandle";
 import { Attention, waitingIn } from "@/app/Attention";
 import { EnterPage } from "@/app/EnterPage";
 import { Inspector } from "@/app/Inspector";
-import { SessionList } from "@/app/SessionList";
+import { RequirementTree } from "@/app/RequirementTree";
 import { SessionTabs } from "@/app/SessionTabs";
 import { Sidebar, type DialogKind } from "@/app/Sidebar";
 import { Switcher } from "@/app/Switcher";
@@ -121,7 +121,7 @@ export default function App() {
         <main className="flex min-w-0 flex-1">
           {showSessions ? (
             <>
-              <SessionList view={view} width={layout.sessionsWidth} onNewFeature={() => setDialog("feature")} />
+              <RequirementTree view={view} width={layout.sessionsWidth} onNewFeature={() => setDialog("feature")} />
               <SplitHandle side="left" width={layout.sessionsWidth} min={LIMITS.sessionsWidth[0]} max={LIMITS.sessionsWidth[1]} onChange={(w) => setLayout({ sessionsWidth: w })} label="调整会话列表宽度" />
             </>
           ) : null}

@@ -1,6 +1,6 @@
 # Banyan 工作台（第一阶段）
 
-本地 Web 工作台：登记项目和仓库，为每个需求打开真实的 Claude Code（下称 CC）会话。页面在 `web/`（React、Vite、Tailwind、shadcn/ui），界面约定见 [DESIGN.md](DESIGN.md)。终端链路沿用 W-02 原型验证过的实现（Node + TypeScript、node-pty、xterm.js、WebSocket），终端交互、hook 和访问控制的结论见 [W-02 报告](../docs/w02-report.md)；第一阶段的验收记录见 [验收清单](../docs/acceptance.md) 和 [实验目录](../experiments/phase1/README.md)。原型本身保留在 [`prototype/`](../prototype/README.md，用于复查 W-02 的实验）。
+本地 Web 工作台：登记项目和仓库，为每个需求打开真实的 Claude Code（下称 CC）会话。页面在 `web/`（React、Vite、Tailwind、shadcn/ui），整个页面是暗色的，界面约定见 [DESIGN.md](DESIGN.md)。终端链路沿用 W-02 原型验证过的实现（Node + TypeScript、node-pty、xterm.js、WebSocket），终端交互、hook 和访问控制的结论见 [W-02 报告](../docs/w02-report.md)；第一阶段的验收记录见 [验收清单](../docs/acceptance.md) 和 [实验目录](../experiments/phase1/README.md)。原型本身保留在 [`prototype/`](../prototype/README.md，用于复查 W-02 的实验）。
 
 ## 部署
 
@@ -54,7 +54,7 @@ sh workbench/scripts/banyan.sh stop
 4. **新建功能**：选一个仓库、填功能名称。Banyan 从仓库当前提交新建分支（默认 `banyan/<功能名>-<编号>`，也可以自己指定）和独立 worktree，然后在该目录里启动 CC。
 5. 同一个仓库可以建多个功能，各自有自己的 worktree、分支和会话。
 
-会话的状态显示在协作树（需求左侧的会话结构图）的每张卡片上和标签页右侧：
+需求左侧是它的协作树：每个会话一张卡片，子会话挂在父会话下面，树的下面是这个需求的最近动态。会话的状态显示在卡片的胶囊上和标签页右侧：
 
 | 显示 | 含义 |
 | --- | --- |

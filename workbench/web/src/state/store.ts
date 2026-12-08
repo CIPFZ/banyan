@@ -150,3 +150,8 @@ export function markSeen(nodeId: string): void {
 export async function fetchTimeline(nodeId: string) {
   return api<{ timeline: import("@/lib/api").TimelineEntry[] }>(`/api/nodes/${nodeId}/timeline`);
 }
+
+/** What has happened in a requirement's sessions, oldest first. */
+export function fetchRequirementTimeline(requirementId: string) {
+  return api<{ timeline: import("@/lib/activity").RequirementEvent[] }>(`/api/requirements/${requirementId}/timeline`);
+}
