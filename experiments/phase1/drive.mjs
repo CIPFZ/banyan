@@ -103,8 +103,15 @@ export const steps = {
       await page.click("[data-page=enter] button[type=submit]");
     }
     await page.waitForFunction(() => window.__banyan?.connected?.() && window.__banyan.state?.(), null, { timeout: 15000 });
-    // The page remembers panels between visits; a run starts from the default layout.
-    await page.evaluate(() => localStorage.removeItem("banyan.layout.v1"));
+    // The page remembers panels between visits; a run starts from the default layout. The key is
+    // removed as the new document opens, because a page stores its layout once more on its way out.
+    await page.evaluate(() => sessionStorage.setItem("banyan.driver.freshLayout", "1"));
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("banyan.driver.freshLayout") !== "1") return;
+      sessionStorage.removeItem("banyan.driver.freshLayout");
+      localStorage.removeItem("banyan.layout.v1");
+      localStorage.removeItem("banyan.tree.zoom");
+    });
     await page.reload();
     await page.waitForFunction(() => window.__banyan?.connected?.() && window.__banyan.state?.(), null, { timeout: 15000 });
     await sleep(800);
