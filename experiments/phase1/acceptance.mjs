@@ -7,7 +7,7 @@
 // prompts appear. Every step sends real input to the page and records what the page, the workbench
 // state and git report. Replies come only from real Claude Code sessions.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, consoleLog, observe, steps } from "./drive.mjs";
 import * as ui from "./page.mjs";
 
@@ -30,7 +30,7 @@ const PREFIX = RECORD === "run" ? "" : `${RECORD}-`;
 /** Steps that only run when asked for by name: they work on an existing run's state, or need the
  *  uncommitted code to be in the repository's history (n). */
 const EXTRA = ["n", "r", "y", "p", "v"];
-const ORDER = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "z", "s", "o"];
+const ORDER = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "z", "s", "o", "ma", "mb", "mc", "md", "me"];
 const skip = (process.argv.find((a) => a.startsWith("--skip="))?.slice(8) ?? "").split(",").filter(Boolean);
 
 import { join } from "node:path";
@@ -1042,13 +1042,15 @@ Object.assign(flows, {
     const node = s.nodes.find((n) => n.name === "git-helpers-tests" && n.status !== "none");
     assert(node && node.status === "exited", "第一次自用尝试的节点不在预期状态");
     const { path, branch } = await featureByTitle("git-helpers-tests");
+    // Removing the feature is done from its card in the tree (since 2026-12-09; before, from the session's own menu).
     await showRequirement(node.req);
-    await select(node.id);
-    await ui.menuAction(page, "remove-feature", true);
+    await ui.openTreeMenu(page, "card", node.id);
+    await ui.choose(page, "remove-feature");
+    await ui.confirmAsk(page);
     await page.waitForFunction((id) => !window.__banyan.state().features.some((f) => f.id === id), node.featureId, { timeout: 15_000 });
     const after = await state();
     assert(!after.nodes.some((n) => n.id === node.id), "移除后节点仍在");
-    assert(after.active && after.active !== node.id, "移除后页面没有回到入口节点");
+    assert(await ui.treeShown(page), "移除功能后页面没有回到协作树");
     const toast = await ui.toastText(page);
     assert(/worktree、分支和提交保留/.test(toast), `页面没有说明 worktree 被保留：${toast}`);
     assert(existsSync(join(path, ".git")), "移除功能删掉了 worktree");
@@ -1142,6 +1144,359 @@ Object.assign(flows, {
   },
 });
 
+// ---------- the life cycle of what the person created (2026-12-09) ----------
+// Everything here happens in a project of its own, through the page's own menus. The sessions are
+// real: when something goes while a session in it runs, the confirmation names it, and the
+// workbench ends it first.
+
+/** The project of these steps and what they made in it. */
+const life = { project: null, dir: null, requirement: null };
+const SIDEBAR = '[data-slot="sidebar"]';
+/** What a menu offers, as "edit-project,delete-project". */
+const offers = (items) => items.map((i) => i.action).join(",");
+const fieldOf = (list, id, field) => page.evaluate(([l, i, f]) => window.__banyan.state()[l].find((x) => x.id === i)?.[f] ?? null, [list, id, field]);
+/** How many records still name the project: projects, requirements, repositories. */
+const leftOfProject = (project) =>
+  page.evaluate((p) => {
+    const s = window.__banyan.state();
+    return { projects: s.projects.filter((x) => x.id === p).length, requirements: s.requirements.filter((x) => x.projectId === p).length, repos: s.repos.filter((x) => x.projectId === p).length };
+  }, project);
+/** The session's process is gone: waited for, then reported. */
+async function ended(pid) {
+  for (let i = 0; i < 40 && alive(pid); i++) await sleep(250);
+  return !alive(pid);
+}
+/** Whether the page kept asking for the terminals of sessions that left the workbench: without
+ *  the page dropping them, it would try again a moment after each one went. */
+async function askedAgainFor(nodeIds, logFrom) {
+  await sleep(5500);
+  const log = readFileSync(`${DATA}/server.log`).subarray(logFrom).toString("utf8");
+  const tried = nodeIds.filter((nodeId) => new RegExp(`reject WS /ws/term/${nodeId} `).test(log));
+  const panesLeft = await page.evaluate((ids) => ids.reduce((n, id) => n + document.querySelectorAll(`.term-pane[data-node="${id}"]`).length, 0), nodeIds);
+  return { tried, panesLeft };
+}
+/** The newest toast that has a button saying this. */
+const toastButton = (label) => page.locator("[data-sonner-toast]", { has: page.locator("button", { hasText: label }) }).first().locator("button", { hasText: label });
+
+Object.assign(flows, {
+  // ma: a project is renamed and given another directory of the person's own, from its row's menu.
+  async ma() {
+    // A directory of the person's own (outside the workbench's data directory).
+    await ui.dismissDialogs(page);
+    const dir = join(SAMPLES, "persons-project-dir");
+    mkdirSync(dir, { recursive: true });
+    const id = await createProject("生命周期（受控验证）");
+    // Point at the project's row and its menu is at the end; right-clicking opens the same menu.
+    const menu = await ui.openRowMenu(page, "data-project", id);
+    assert(offers(menu) === "edit-project,delete-project", `项目这一行的菜单不对：${JSON.stringify(menu)}`);
+    await ui.closeMenu(page);
+    const byRightClick = await ui.openRowMenu(page, "data-project", id, { rightClick: true });
+    assert(offers(byRightClick) === "edit-project,delete-project", `右键打开的不是同一个菜单：${JSON.stringify(byRightClick)}`);
+    await save("30-lifecycle-project-row");
+    await ui.choose(page, "edit-project");
+    await page.waitForSelector("[role=dialog]", { timeout: 5000 });
+    // (The switcher keeps a title for assistive technology in the page at all times: the form's is the one inside its dialog.)
+    const form = { title: await ui.shownText(page, "[role=dialog] [data-slot=dialog-title]"), name: await page.inputValue("#project-name"), directory: await page.inputValue("#project-dir") };
+    assert(form.title === "编辑项目" && form.name === "生命周期（受控验证）", `编辑项目的表单没有带着原来的内容：${JSON.stringify(form)}`);
+    await page.fill("#project-name", "生命周期管理（受控验证）");
+    await page.fill("#project-dir", dir);
+    await save("31-lifecycle-project-edit");
+    await submitDialog();
+    const name = await fieldOf("projects", id, "name");
+    const where = await fieldOf("projects", id, "dir");
+    assert(name === "生命周期管理（受控验证）" && where === dir, `项目没有改名或改目录：${name}，${where}`);
+    // The page follows: the toolbar and the sidebar say the new name, the project's page the new directory.
+    await sleep(400);
+    const crumb = await ui.shownText(page, '[data-slot="toolbar"] nav');
+    const shown = await ui.shownText(page, '[data-page="overview"] [data-slot="project-dir"]');
+    const row = await ui.shownText(page, `${SIDEBAR} [data-project="${id}"]`);
+    assert(crumb.includes("生命周期管理（受控验证）") && row.includes("生命周期管理"), `工具栏或边栏没有显示新的项目名：${crumb} / ${row}`);
+    assert(shown === dir, `项目页没有显示新的目录：${shown}`);
+    await save("32-lifecycle-project-renamed");
+    life.project = id;
+    life.dir = dir;
+    return { project: id, menu: offers(menu), byRightClick: offers(byRightClick), form, name, dir: where, crumb, row, shownDirectory: shown };
+  },
+
+  // mb: a requirement is edited; put aside at once and taken back from the toast; put aside again,
+  // opened from the sidebar's archive and taken back from its tree.
+  async mb() {
+    await ui.dismissDialogs(page);
+    const project = life.project;
+    assert(project, "ma 步没有留下项目");
+    await ui.ensurePanel(page, "toggle-sidebar", true);
+    const id = await createRequirement("登录流程梳理", "梳理登录的每一步：输入、校验、跳转。");
+    const menu = await ui.openRowMenu(page, "data-req", id);
+    assert(offers(menu) === "edit-requirement,archive-requirement,delete-requirement", `需求这一行的菜单不对：${JSON.stringify(menu)}`);
+    await ui.choose(page, "edit-requirement");
+    await page.waitForSelector("[role=dialog]", { timeout: 5000 });
+    assert((await page.inputValue("#requirement-title")) === "登录流程梳理", "编辑需求的表单没有带着原来的名称");
+    await page.fill("#requirement-title", "登录流程梳理（已修订）");
+    await page.fill("#requirement-brief", "改过的说明：还要核对记住登录的那一步。");
+    await save("33-lifecycle-requirement-edit");
+    await submitDialog();
+    const s = await state();
+    assert(s.requirements.includes(`${id} [${project}] 登录流程梳理（已修订）`), `需求没有改名：${JSON.stringify(s.requirements)}`);
+    const brief = await fieldOf("requirements", id, "brief");
+    const titleShown = await ui.shownText(page, '[data-slot="tree-view"] h1');
+    const briefShown = await ui.shownText(page, '[data-slot="tree-view"] [data-slot="brief"]');
+    const row = await ui.shownText(page, `${SIDEBAR} [data-req="${id}"]`);
+    assert(brief === "改过的说明：还要核对记住登录的那一步。" && titleShown === "登录流程梳理（已修订）" && briefShown === brief, `编辑后页面没有跟着改：${JSON.stringify({ brief, titleShown, briefShown })}`);
+    assert(row.includes("已修订"), `边栏没有显示新的名称：${row}`);
+    await save("34-lifecycle-requirement-edited");
+
+    // Put aside from the tree's own menu: nothing runs in it, so it happens at once.
+    const treeMenu = await ui.openTreeMenu(page, "header");
+    assert(offers(treeMenu) === "edit-requirement,archive-requirement,delete-requirement", `树的标题旁的菜单不对：${JSON.stringify(treeMenu)}`);
+    await ui.choose(page, "archive-requirement");
+    await sleep(800);
+    assert(!(await page.$("[role=alertdialog]")), "没有会话在运行，归档却弹出了确认");
+    const after = await state();
+    assert(/ \(已归档\)$/.test(after.requirements.find((r) => r.startsWith(`${id} `)) ?? ""), `状态里没有标出已归档：${JSON.stringify(after.requirements)}`);
+    assert(after.view === "pages" && after.url === `#/p/${project}`, `归档后页面没有回到项目页：${after.view} ${after.url}`);
+    assert((await page.$$(`${SIDEBAR} [data-action="open-requirement"][data-req="${id}"]`)).length === 0, "归档后需求还在边栏的列表里");
+    const count = await ui.shownText(page, `${SIDEBAR} [data-slot="archived-count"]`);
+    const toast = await ui.toastText(page);
+    assert(count === "1" && /已归档“登录流程梳理（已修订）”/.test(toast) && /恢复/.test(toast), `边栏底部或提示不对：${count} / ${toast}`);
+    await save("35-lifecycle-requirement-archived");
+    // The toast takes it back.
+    await toastButton("恢复").click();
+    await page.waitForFunction((q) => !window.__banyan.state().requirements.find((r) => r.id === q)?.archivedAt, id, { timeout: 10_000 });
+    await sleep(500);
+    const restoredToast = await ui.toastText(page);
+    assert(/已恢复“登录流程梳理（已修订）”/.test(restoredToast), `从提示恢复后没有说明：${restoredToast}`);
+    assert((await page.$$(`${SIDEBAR} [data-action="open-requirement"][data-req="${id}"]`)).length === 1 && (await page.$$(`${SIDEBAR} [data-slot="archived"]`)).length === 0, "恢复后需求没有回到边栏的列表，或边栏还有已归档的分组");
+
+    // Put aside again, from its row: the group at the bottom of the sidebar keeps it, and its tree says that it is put aside.
+    await ui.openRowMenu(page, "data-req", id);
+    await ui.choose(page, "archive-requirement");
+    await sleep(800);
+    await page.click(`${SIDEBAR} [data-action="toggle-archive"]`);
+    await sleep(500);
+    const keptRow = `${SIDEBAR} [data-slot="archived"] [data-action="open-requirement"][data-req="${id}"]`;
+    assert((await page.$$(keptRow)).length === 1, "展开“已归档”后没有这个需求");
+    await page.hover(keptRow);
+    await sleep(300);
+    await save("36-lifecycle-sidebar-archive");
+    const archivedMenu = await ui.openRowMenu(page, "data-req", id);
+    assert(offers(archivedMenu) === "edit-requirement,restore-requirement,delete-requirement", `已归档需求的菜单不对：${JSON.stringify(archivedMenu)}`);
+    await ui.closeMenu(page);
+    await page.click(keptRow);
+    await page.waitForSelector('[data-slot="tree-view"]', { timeout: 15_000 });
+    await sleep(700);
+    const mark = await ui.shownText(page, '[data-slot="archived-mark"]');
+    assert(mark === "已归档", `已归档需求的树上没有标出来：${mark}`);
+    assert(!(await page.$('[data-slot="tree-view"] [data-action="new-feature"]')), "已归档的需求里还能新建功能");
+    await save("37-lifecycle-archived-tree");
+    await page.click('[data-slot="tree-view"] [data-action="restore-requirement"]');
+    await page.waitForFunction((q) => !window.__banyan.state().requirements.find((r) => r.id === q)?.archivedAt, id, { timeout: 10_000 });
+    await sleep(600);
+    assert(!(await page.$('[data-slot="archived-mark"]')) && !!(await page.$('[data-slot="tree-view"] [data-action="new-feature"]')), "恢复后树上还标着已归档，或还不能新建功能");
+    assert((await page.$$(`${SIDEBAR} [data-action="open-requirement"][data-req="${id}"]`)).length === 1, "恢复后需求没有回到边栏的列表");
+    await save("38-lifecycle-requirement-restored");
+    life.requirement = id;
+    return { requirement: id, menu: offers(menu), treeMenu: offers(treeMenu), archivedMenu: offers(archivedMenu), brief, titleShown, briefShown, putAsideAtOnce: true, pageAfterwards: after.url, toast, restoredToast, restoredFromToast: true, mark, titleAfterRestoring: await ui.shownText(page, '[data-slot="tree-view"] h1') };
+  },
+
+  // mc: a feature is renamed and removed from its card; after a menu or a dialog of the sidebar,
+  // the keyboard is back in the session on screen.
+  async mc() {
+    await ui.dismissDialogs(page);
+    const { project, requirement } = life;
+    assert(project && requirement, "ma、mb 两步没有留下项目和需求");
+    await ui.ensurePanel(page, "toggle-sidebar", true);
+    await addRepo("local", `${SAMPLES}/sample-backend`, "backend", "账号池后端服务");
+    await ui.showRequirement(page, requirement);
+    const node = await newFeature("backend", "lifecycle-rename");
+    await acceptTrust(node.id);
+    await waitReady(node.id);
+    // In the session, with the sidebar open: look at a menu of the sidebar, close it, and the keyboard is back in the session.
+    await ui.openRowMenu(page, "data-req", requirement);
+    await ui.closeMenu(page);
+    let s = await state();
+    assert(s.active === node.id && s.focused === node.id, `看完边栏的菜单后键盘没有回到会话：active ${s.active}，focused ${s.focused}`);
+    // The same with a dialog opened from that menu.
+    await ui.openRowMenu(page, "data-req", requirement);
+    await ui.choose(page, "edit-requirement");
+    await page.waitForSelector("[role=dialog]", { timeout: 5000 });
+    await page.click("[role=dialog] button:has-text('取消')");
+    await sleep(600);
+    s = await state();
+    assert(s.focused === node.id, `关掉对话框后键盘没有回到会话：focused ${s.focused}`);
+    await steps.ime(ctx, "只回复两个字：收到");
+    await page.keyboard.press("Enter");
+    await taken(node.id);
+    await settle(node.id);
+    const reply = await screen(node.id);
+    assert(/收到/.test(replyBlock(reply)), "关掉菜单和对话框后，输入没有进入会话");
+    await save("39-lifecycle-keyboard-back", node.id);
+
+    // The card's menu: the feature is renamed with its session; its branch keeps its name.
+    await ui.backToTree(page);
+    const before = await featureByTitle("lifecycle-rename");
+    const cardMenu = await ui.openTreeMenu(page, "card", node.id);
+    assert(offers(cardMenu) === "rename-feature,remove-feature", `卡片的菜单不对：${JSON.stringify(cardMenu)}`);
+    await save("40-lifecycle-card-menu");
+    await ui.choose(page, "rename-feature");
+    await page.waitForSelector("[role=dialog]", { timeout: 5000 });
+    assert((await page.inputValue("#feature-title")) === "lifecycle-rename", "改名的表单没有带着原来的名称");
+    await page.fill("#feature-title", "lifecycle-renamed");
+    await submitDialog();
+    const renamed = await featureByTitle("lifecycle-renamed");
+    s = await state();
+    const nodeName = s.nodes.find((n) => n.id === node.id)?.name;
+    assert(renamed.branch === before.branch && nodeName === "lifecycle-renamed", `改名后会话没有跟着改，或分支变了：${nodeName}，${renamed.branch}，原来 ${before.branch}`);
+    assert((await ui.listRows(page)).some((r) => r.startsWith("lifecycle-renamed")), "卡片上没有显示新的名称");
+    await save("41-lifecycle-feature-renamed");
+
+    // Removed while its session runs: the confirmation says so and ends the session first.
+    const pid = (await nodeState(node.id)).pid;
+    const logFrom = statSync(`${DATA}/server.log`).size;
+    await ui.openTreeMenu(page, "card", node.id);
+    await ui.choose(page, "remove-feature");
+    await page.waitForSelector("[role=alertdialog]", { timeout: 5000 });
+    await sleep(300);
+    const ask = await ui.askText(page);
+    assert(ask.kind === "delete-feature" && /“lifecycle-renamed”还在运行/.test(ask.text) && ask.confirm === "结束会话并移除", `移除运行中的功能时的确认不对：${JSON.stringify(ask)}`);
+    await save("42-lifecycle-remove-running");
+    await ui.confirmAsk(page);
+    await page.waitForFunction((f) => !window.__banyan.state().features.some((x) => x.id === f), before.id, { timeout: 20_000 });
+    await sleep(1200);
+    s = await state();
+    const toast = await ui.toastText(page);
+    assert(!s.nodes.some((n) => n.id === node.id), "移除后节点仍在");
+    assert(await ended(pid), "移除功能后，它的会话进程还在");
+    assert(await ui.treeShown(page), "移除功能后页面没有回到协作树");
+    assert(existsSync(join(before.path, ".git")) && git(`${SAMPLES}/sample-backend`, "rev-parse", "--verify", `refs/heads/${before.branch}`) === git(before.path, "rev-parse", before.branch), "移除功能删掉了 worktree 或分支");
+    assert(/worktree、分支和提交保留在/.test(toast), `页面没有说明 worktree 被保留：${toast}`);
+    await save("43-lifecycle-feature-removed");
+    const after = await askedAgainFor([node.id], logFrom);
+    assert(after.tried.length === 0 && after.panesLeft === 0, `页面还在要已移除会话的终端：${JSON.stringify(after)}`);
+    return { node: node.id, cardMenu: offers(cardMenu), keyboardBackAfter: { menu: true, dialog: true, typedReached: true }, renamed: { from: "lifecycle-rename", to: "lifecycle-renamed", branch: before.branch, sameBranch: true }, ask, processEnded: true, worktreeKept: before.path, branch: before.branch, toast, ...after };
+  },
+
+  // md: put aside while a session runs (named, and ended first), take back, then delete the
+  // requirement: its worktree and branch stay where they are.
+  async md() {
+    const { project, requirement } = life;
+    await ui.dismissDialogs(page);
+    assert(project && requirement, "前面的步骤没有留下项目和需求");
+    await ui.ensurePanel(page, "toggle-sidebar", true);
+    await ui.showRequirement(page, requirement);
+    const node = await newFeature("backend", "lifecycle-archive");
+    await acceptTrust(node.id);
+    await waitReady(node.id);
+    const feature = await featureByTitle("lifecycle-archive");
+    let s = await state();
+    const gone = s.nodes.filter((n) => n.req === requirement).map((n) => n.id);
+    const entry = s.nodes.find((n) => n.req === requirement && n.kind === "project");
+    const pid = node.pid;
+    // The sidebar's menu while the session runs: the confirmation names the session.
+    await ui.openRowMenu(page, "data-req", requirement);
+    await ui.choose(page, "archive-requirement");
+    await page.waitForSelector("[role=alertdialog]", { timeout: 5000 });
+    await sleep(300);
+    const ask = await ui.askText(page);
+    assert(ask.kind === "archive-requirement" && /“lifecycle-archive”还在运行/.test(ask.text) && ask.confirm === "结束会话并归档", `归档运行中的需求时的确认不对：${JSON.stringify(ask)}`);
+    await save("44-lifecycle-archive-running");
+    await ui.confirmAsk(page);
+    await page.waitForFunction((q) => !!window.__banyan.state().requirements.find((r) => r.id === q)?.archivedAt, requirement, { timeout: 20_000 });
+    await sleep(800);
+    s = await state();
+    const endedNode = s.nodes.find((n) => n.id === node.id);
+    assert(endedNode && endedNode.status === "exited" && endedNode.exit?.endReason === "observed", `归档后需求的会话没有被结束：${JSON.stringify(endedNode)}`);
+    assert(await ended(pid), "归档后，需求的会话进程还在");
+    assert(existsSync(join(feature.path, ".git")), "归档删掉了功能的 worktree");
+    assert(s.view === "pages" && s.url === `#/p/${project}`, `归档后页面没有回到项目页：${s.view} ${s.url}`);
+    assert(s.nodes.some((n) => n.id === entry?.id), "归档后需求的入口会话不见了");
+    await save("45-lifecycle-requirement-archived-running");
+
+    // Taken back from the toast, then deleted: the confirmation lists what stays on disk.
+    await toastButton("恢复").click();
+    await page.waitForFunction((q) => !window.__banyan.state().requirements.find((r) => r.id === q)?.archivedAt, requirement, { timeout: 10_000 });
+    const logFrom = statSync(`${DATA}/server.log`).size;
+    await ui.openRowMenu(page, "data-req", requirement);
+    await ui.choose(page, "delete-requirement");
+    await page.waitForSelector("[role=alertdialog]", { timeout: 5000 });
+    await sleep(300);
+    const del = await ui.askText(page);
+    assert(del.kind === "delete-requirement" && del.confirm === "删除需求" && /一起移除的：1 个功能、2 个会话/.test(del.text) && del.kept.length === 1 && del.kept[0].includes(feature.branch), `删除需求前的确认不对：${JSON.stringify(del)}`);
+    await save("46-lifecycle-delete-requirement");
+    await ui.confirmAsk(page);
+    await page.waitForFunction((q) => !window.__banyan.state().requirements.some((r) => r.id === q), requirement, { timeout: 20_000 });
+    await sleep(1500);
+    s = await state();
+    const toast = await ui.toastText(page);
+    assert(s.requirements.every((r) => !r.includes(`[${project}]`)) && !s.features.some((f) => f.includes(`[${requirement}|`)) && !s.nodes.some((n) => n.req === requirement), `删除需求后还有它的记录：${JSON.stringify(s.requirements)}`);
+    assert(existsSync(join(feature.path, ".git")) && git(`${SAMPLES}/sample-backend`, "rev-parse", "--verify", `refs/heads/${feature.branch}`) === git(feature.path, "rev-parse", feature.branch), "删除需求删掉了 worktree 或分支");
+    assert(s.view === "pages" && s.url === `#/p/${project}`, `删除需求后页面不对：${s.view} ${s.url}`);
+    assert(/留在原处/.test(toast), `页面没有说明 worktree 留在原处：${toast}`);
+    await save("47-lifecycle-requirement-deleted");
+    const after = await askedAgainFor(gone, logFrom);
+    assert(after.tried.length === 0 && after.panesLeft === 0, `页面还在要已删除会话的终端：${JSON.stringify(after)}`);
+    life.requirement = null;
+    return { ask, sessionEnded: { status: endedNode.status, endReason: endedNode.exit.endReason, processGone: true, entryKept: entry?.id ?? null }, delete: del, worktreeKept: feature.path, branch: feature.branch, toast, ...after };
+  },
+
+  // me: a repository that a feature still uses is not removed; a project with a session running in
+  // it is deleted: the directory of the person's own and every worktree stay, and the page is back
+  // at the list of projects.
+  async me() {
+    const { project, dir } = life;
+    await ui.dismissDialogs(page);
+    assert(project && dir, "前面的步骤没有留下项目");
+    await ui.ensurePanel(page, "toggle-sidebar", true);
+    const requirement = await createRequirement("收尾", "把剩下的事收完。");
+    const node = await newFeature("backend", "lifecycle-project");
+    await acceptTrust(node.id);
+    await waitReady(node.id);
+    const feature = await featureByTitle("lifecycle-project");
+    let s = await state();
+    const gone = s.nodes.filter((n) => n.req === requirement).map((n) => n.id);
+    const repo = s.repos.find((r) => r.split(" ")[1] === "backend")?.split(" ")[0];
+    assert(repo, `状态里没有 backend 仓库：${JSON.stringify(s.repos)}`);
+    // A repository that a feature still uses is not removed: the confirmation says which feature, and cannot be answered.
+    const repoMenu = await ui.openRowMenu(page, "data-repo", repo);
+    assert(offers(repoMenu) === "edit-repo,delete-repo", `仓库这一行的菜单不对：${JSON.stringify(repoMenu)}`);
+    await ui.choose(page, "delete-repo");
+    await page.waitForSelector("[role=alertdialog]", { timeout: 5000 });
+    await sleep(300);
+    const refused = await ui.askText(page);
+    assert(refused.disabled === true && /还有 1 个功能在用它：“lifecycle-project”/.test(refused.text), `在用的仓库的确认不对：${JSON.stringify(refused)}`);
+    await save("48-lifecycle-remove-repo-in-use");
+    await ui.cancelAsk(page);
+    assert((await state()).repos.some((r) => r.startsWith(`${repo} `)), "取消后仓库不见了");
+
+    // The project, while a session runs in it.
+    const pid = node.pid;
+    const logFrom = statSync(`${DATA}/server.log`).size;
+    await ui.openRowMenu(page, "data-project", project);
+    await ui.choose(page, "delete-project");
+    await page.waitForSelector("[role=alertdialog]", { timeout: 5000 });
+    await sleep(300);
+    const ask = await ui.askText(page);
+    assert(ask.kind === "delete-project" && ask.confirm === "结束会话并删除" && /一起移除的：1 个需求、1 个功能、2 个会话、1 个仓库的登记/.test(ask.text) && ask.kept.length === 1 && /项目目录和本地仓库不动/.test(ask.text), `删除项目前的确认不对：${JSON.stringify(ask)}`);
+    await save("49-lifecycle-delete-project-running");
+    await ui.confirmAsk(page);
+    await page.waitForFunction((p) => !window.__banyan.state().projects.some((x) => x.id === p), project, { timeout: 20_000 });
+    await sleep(1500);
+    s = await state();
+    const toast = await ui.toastText(page);
+    const left = await leftOfProject(project);
+    assert(left.projects === 0 && left.requirements === 0 && left.repos === 0, `删除项目后还有它的记录：${JSON.stringify(left)}`);
+    assert(!s.features.some((f) => f.startsWith(`${feature.id} `)) && !s.nodes.some((n) => gone.includes(n.id)), "删除项目后还有它的功能或会话");
+    assert(await ended(pid), "删除项目后，它的会话进程还在");
+    assert(!!(await page.$('[data-page="home"]')) && s.url === "#/", `删除项目后页面没有回到项目列表：${s.view} ${s.url}`);
+    assert(existsSync(dir) && existsSync(join(feature.path, ".git")) && git(`${SAMPLES}/sample-backend`, "rev-parse", "--verify", `refs/heads/${feature.branch}`) === git(feature.path, "rev-parse", feature.branch), "删除项目动了项目目录、worktree 或分支");
+    await save("50-lifecycle-project-deleted");
+    const after = await askedAgainFor(gone, logFrom);
+    assert(after.tried.length === 0 && after.panesLeft === 0, `页面还在要已删除会话的终端：${JSON.stringify(after)}`);
+    life.project = null;
+    return { repoMenu: offers(repoMenu), refused, ask, processEnded: true, projectDirectoryKept: dir, worktreeKept: feature.path, branch: feature.branch, pageAfterwards: { view: s.view, url: s.url }, toast, ...after, projectsLeft: s.projects };
+  },
+});
+
+
 // ---------- main ----------
 
 const titles = {
@@ -1166,6 +1521,11 @@ const titles = {
   s: "AT-36（改在候选代码的克隆上）：在真实仓库的功能 worktree 里修改、构建并测试候选代码",
   p: "补充：多行粘贴进入输入框而不被提交（AT-19）",
   v: "补充：Shift+Enter 在输入框里换行；会话结束的提示独占一行（终端层的回归检查）",
+  ma: "管理：项目改名、改目录（边栏一行的菜单；右键是同一个菜单）",
+  mb: "管理：需求编辑、归档、恢复（归档的需求收进边栏的“已归档”）",
+  mc: "管理：功能从卡片改名、移除，会话在运行时先结束；边栏的菜单和对话框关掉后键盘回到会话",
+  md: "管理：会话运行时归档需求；恢复后删除需求，worktree 和分支留在原处",
+  me: "管理：在用的仓库不能移除；删除会话在运行的项目，目录保留，页面回到项目列表",
 };
 
 {

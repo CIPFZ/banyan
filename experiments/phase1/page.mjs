@@ -3,6 +3,11 @@
 //
 // The tree of a requirement is its main view; a session's terminal is entered from a card and left
 // with "回到树" (the session keeps running).
+//
+// What can be done to a project, a requirement, a repository or a feature is in the menu at the end
+// of its row or at the corner of its card ("more"); right-clicking opens the same menu. Before
+// something is taken out of the workbench, a confirmation says what leaves, what stays and what
+// still runs.
 export const entered = () => !!window.__banyan?.connected?.() && !!window.__banyan.state?.();
 
 export const connected = (page, timeout = 20_000) => page.waitForFunction(entered, null, { timeout });
@@ -119,5 +124,88 @@ export async function treeShot(page, file) {
   if (active) await selectSession(page, active);
 }
 
-/** The newest toast, if any. */
+/** The newest toast, if any (the newest comes first in the page). */
 export const toastText = (page) => page.evaluate(() => document.querySelector("[data-sonner-toast]")?.textContent ?? "");
+
+/** One text, as the page shows it, or "". */
+export const shownText = (page, selector) => page.evaluate((s) => document.querySelector(s)?.textContent?.replace(/\s+/g, " ").trim() ?? "", selector);
+
+/** What the menu on screen offers. */
+export const menuItems = (page) =>
+  page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((e) => ({ action: e.dataset.action, text: e.textContent.replace(/\s+/g, " ").trim(), disabled: e.getAttribute("aria-disabled") === "true" })));
+
+const MENU_UP = { timeout: 5000 };
+
+/** Opens the menu at the end of a row of the sidebar (the row is found by data-project, data-req or data-repo). Its button has its place only while the row is pointed at; right-clicking the row opens the same menu. */
+export async function openRowMenu(page, attr, id, { rightClick = false } = {}) {
+  const row = `[data-slot="sidebar"] [data-slot="item"]:has([${attr}="${id}"])`;
+  await page.hover(row);
+  await page.waitForTimeout(250);
+  if (rightClick) await page.click(row, { button: "right" });
+  else await page.click(`${row} [data-action="row-more"]`);
+  await page.waitForSelector("[role=menu]", MENU_UP);
+  await page.waitForTimeout(250);
+  return menuItems(page);
+}
+
+/** Opens the menu of a session's card in the tree (a feature's), or the one at the right of the tree's title (the requirement's). */
+export async function openTreeMenu(page, where, nodeId) {
+  if (where === "card") {
+    const card = `[role="treeitem"][data-node="${nodeId}"]`;
+    await page.hover(card);
+    await page.waitForTimeout(250);
+    await page.click(`${card} [data-action="card-more"]`);
+  } else await page.click('[data-slot="tree-view"] [data-action="tree-more"]');
+  await page.waitForSelector("[role=menu]", MENU_UP);
+  await page.waitForTimeout(250);
+  return menuItems(page);
+}
+
+/** Chooses an item of the menu on screen. */
+export async function choose(page, action) {
+  await page.click(`[role="menu"] [data-action="${action}"]`);
+  await page.waitForSelector("[role=menu]", { state: "detached", ...MENU_UP }).catch(() => undefined);
+  await page.waitForTimeout(350);
+}
+
+/** Closes the menu on screen without choosing. */
+export async function closeMenu(page) {
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("[role=menu]", { state: "detached", ...MENU_UP }).catch(() => undefined);
+  await page.waitForTimeout(350);
+}
+
+/** Closes a form or a confirmation that a failed step left open, without touching a session: nothing is sent to a terminal, and a key is pressed only while a form is open (it keeps the keyboard to itself). */
+export async function dismissDialogs(page) {
+  for (let i = 0; i < 3 && (await page.$("[role=alertdialog], [role=dialog]")); i++) {
+    if (await page.$("[role=alertdialog]")) await page.click('[role="alertdialog"] button:has-text("取消")').catch(() => page.keyboard.press("Escape"));
+    else await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+  }
+}
+
+/** The confirmation on screen: what it says, the button that answers it, and whether that button can be pressed. Null when there is none. */
+export async function askText(page) {
+  return page.evaluate(() => {
+    const d = document.querySelector("[role=alertdialog]");
+    if (!d) return null;
+    const ok = d.querySelector('[data-action="confirm"]');
+    return { kind: d.dataset.kind ?? "", text: d.textContent.replace(/\s+/g, " ").trim(), confirm: ok?.textContent.trim() ?? "", disabled: ok ? ok.disabled : null, kept: [...d.querySelectorAll('[data-slot="kept-list"] li')].map((e) => e.textContent.replace(/\s+/g, " ").trim()) };
+  });
+}
+
+const ASK_GONE = { state: "detached", timeout: 30000 };
+
+/** Answers the confirmation on screen with its own button. The dialog closes when the workbench has done it. */
+export async function confirmAsk(page) {
+  await page.click('[role="alertdialog"] [data-action="confirm"]');
+  await page.waitForSelector("[role=alertdialog]", ASK_GONE);
+  await page.waitForTimeout(350);
+}
+
+/** Answers the confirmation on screen with "取消". */
+export async function cancelAsk(page) {
+  await page.click('[role="alertdialog"] [data-action="cancel"], [role="alertdialog"] button:has-text("取消")');
+  await page.waitForSelector("[role=alertdialog]", { state: "detached", ...MENU_UP });
+  await page.waitForTimeout(350);
+}

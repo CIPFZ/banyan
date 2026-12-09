@@ -82,7 +82,7 @@ export async function observe(page) {
       })),
       projects: (s?.projects ?? []).map((p) => `${p.id} ${p.name}`),
       repos: (s?.repos ?? []).map((r) => `${r.id} ${r.name} ${r.kind}:${r.cloneStatus} ${r.location}`),
-      requirements: (s?.requirements ?? []).map((r) => `${r.id} [${r.projectId}] ${r.title}`),
+      requirements: (s?.requirements ?? []).map((r) => `${r.id} [${r.projectId}] ${r.title}${r.archivedAt ? " (已归档)" : ""}`),
       features: (s?.features ?? []).map((f) => `${f.id} [${r(f.requirementId)}|${f.repoId}] ${f.title} ${f.branch} ${f.path}`),
     };
     function r(id) {
