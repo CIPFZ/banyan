@@ -202,7 +202,13 @@ async function endSessions(nodes: NodeInfo[]): Promise<void> {
     else await api(`/api/nodes/${n.id}/stop`, { method: "terminate" });
   }
   const ids = new Set(nodes.map((n) => n.id));
-  await waitFor((s) => s.nodes.every((n) => !ids.has(n.id) || !isRunning(n)), 300);
+  try {
+    await waitFor((s) => s.nodes.every((n) => !ids.has(n.id) || !isRunning(n)), 300);
+  } catch {
+    // Nothing was taken out yet: that comes after. Say what to do, since starting the page again would not help.
+    const names = (getWorkbench().state?.nodes ?? []).filter((n) => ids.has(n.id) && isRunning(n)).map((n) => `“${n.name}”`).join("、");
+    throw new Error(`${names || "有会话"}收到结束的请求后 15 秒内没有结束，所以什么都没有移除。可以稍后再试，或先在那个会话里点“结束会话”。`);
+  }
 }
 
 // ---- putting a requirement aside, and taking it back ----
