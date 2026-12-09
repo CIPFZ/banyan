@@ -1,0 +1,708 @@
+{
+ "date": "2026-12-09",
+ "environment": {
+  "node": "v22.23.3",
+  "tclaude": "@tencent/tclaude 0.1.12",
+  "git": "git version 2.35.1",
+  "holder": "direct",
+  "permissionMode": "default",
+  "dataDir": "/root/.banyan-verify-ui",
+  "note": "受控验证：sample-backend、sample-frontend 是明确标注的示例仓库；自用一步使用真实仓库的候选克隆。所有回复来自真实的 Claude Code 会话，输入由无头浏览器经页面发送。"
+ },
+ "steps": [
+  {
+   "code": "a",
+   "title": "创建项目、导入仓库、创建需求、选仓库开 Claude Code",
+   "ok": true,
+   "at": "2026-12-09T04:06:53.879Z",
+   "seconds": 7,
+   "project": "p_cco942secq",
+   "repo": "r_23u4fowrqi",
+   "requirement": "q_obbizre3vc",
+   "entryNode": {
+    "id": "n_19q1ozdksb",
+    "status": "none",
+    "cwd": "/root/.banyan-verify-ui/projects/p_cco942secq"
+   },
+   "feature": {
+    "id": "f_dichqqqcfi",
+    "project": "p_cco942secq",
+    "repo": "r_23u4fowrqi",
+    "title": "token-renewal",
+    "branch": "banyan/token-renewal-dichqq",
+    "path": "/root/.banyan-verify-ui/worktrees/p_cco942secq/f_dichqqqcfi"
+   },
+   "node": {
+    "id": "n_rugcpe80bm",
+    "pid": 1108551,
+    "status": "running"
+   },
+   "trustPromptAnsweredInTerminal": true,
+   "claudeCodeWorkingDirectory": "▝▝   ▝▝   ~/.banyan-verify-ui/worktrees/p_cco942secq/f_dichqqqcfi"
+  },
+  {
+   "code": "b",
+   "title": "让 Claude Code 修改代码、运行测试并提交",
+   "ok": true,
+   "at": "2026-12-09T04:09:41.364Z",
+   "seconds": 167,
+   "turnSeconds": 167,
+   "state": "waiting",
+   "authorizationPrompts": [
+    {
+     "at": "12:08:58",
+     "attention": "permission:Bash(node --version && npm test 2>&1 | tail -n 25)"
+    },
+    {
+     "at": "12:08:59",
+     "attention": "permission:Bash(node --version && npm test 2>&1 | tail -n 25)"
+    },
+    {
+     "at": "12:09:07",
+     "attention": "permission:Edit(src/accounts.js)"
+    },
+    {
+     "at": "12:09:08",
+     "attention": "permission:Edit(src/accounts.js)"
+    },
+    {
+     "at": "12:09:09",
+     "attention": "permission:Edit(test/accounts.test.js)"
+    },
+    {
+     "at": "12:09:13",
+     "attention": "permission:Edit(test/accounts.test.js)"
+    },
+    {
+     "at": "12:09:16",
+     "attention": "permission:Bash(npm test 2>&1 | grep -vE '^\\s*(---|\\.\\.\\.|duration_ms|type:)' | tail …)"
+    },
+    {
+     "at": "12:09:26",
+     "attention": "permission:Bash(set -e W=/root/.banyan-verify-ui/worktrees/p_cco942secq/f_dichqqqcfi …)"
+    },
+    {
+     "at": "12:09:36",
+     "attention": "permission:Bash(git add src/accounts.js test/accounts.test.js && git commit -q -F - <…)"
+    }
+   ],
+   "branch": "banyan/token-renewal-dichqq",
+   "commits": [
+    "6e0e54f feat: 新增授权续期 renewToken，默认有效期调整为 1800 秒"
+   ],
+   "worktreeStatus": "(clean)",
+   "originalCheckout": {
+    "branch": "main",
+    "status": "(clean)"
+   },
+   "reply": "  上累加；如果你要的是累加，告诉我，我改实现和对应的两个测试。\n✻ Churned for 2m 25s · done 12:09 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "c",
+   "title": "刷新页面，回到同一会话和工作目录",
+   "ok": true,
+   "at": "2026-12-09T04:09:43.110Z",
+   "seconds": 2,
+   "url": "#/p/p_cco942secq/r/q_obbizre3vc/n/n_rugcpe80bm",
+   "sameProcess": 1108551,
+   "runCount": 1,
+   "status": "running",
+   "cwd": "/root/.banyan-verify-ui/worktrees/p_cco942secq/f_dichqqqcfi",
+   "head": "中断",
+   "screenReplayed": true
+  },
+  {
+   "code": "d",
+   "title": "第二个仓库的前端会话",
+   "ok": true,
+   "at": "2026-12-09T04:14:04.843Z",
+   "seconds": 262,
+   "turnSeconds": 256,
+   "feature": {
+    "id": "f_ims5dvavx0",
+    "project": "p_cco942secq",
+    "repo": "r_6t5508hzaf",
+    "title": "expiry-display",
+    "branch": "banyan/expiry-display-ims5dv",
+    "path": "/root/.banyan-verify-ui/worktrees/p_cco942secq/f_ims5dvavx0"
+   },
+   "reply": "  - 测试改过期断言、补续期用例\n✻ Sautéed for 4m 9s · done 12:14 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "e",
+   "title": "项目 CC 讨论需求",
+   "ok": true,
+   "at": "2026-12-09T04:14:52.642Z",
+   "seconds": 48,
+   "nodeId": "n_19q1ozdksb",
+   "cwd": "/root/.banyan-verify-ui/projects/p_cco942secq",
+   "trustPromptAnsweredInTerminal": true,
+   "turnSeconds": 43,
+   "replyNotice": "已回复，等你继续",
+   "reply": "  “榕树-17”目前只在本次会话内记住：你要求不读写文件，所以我没有写入持久记忆，需要持久化请告诉我。\n✻ Brewed for 28s · done 12:14 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "f",
+   "title": "切换节点保留输入，切回后继续原讨论；收起边栏",
+   "ok": true,
+   "at": "2026-12-09T04:15:14.946Z",
+   "seconds": 22,
+   "drafts": {
+    "projectCc": "我们的方案代号是什么？只",
+    "backend": "不运行任何命令，",
+    "frontendShowedNeither": true
+   },
+   "sidebarHidden": {
+    "termWidthWithSidebar": 1184,
+    "termWidth": 1400,
+    "sameProcess": 1118704,
+    "restored": true
+   },
+   "projectReply": "● 方案代号是“榕树-17”。\n✻ Churned for 3s · done 12:15 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+   "backendReply": "  test/accounts.test.js 新增 5 个测试（续期返回同一账号并换发新令牌、每次续期令牌不同、已过期账号可续期、账号不存在时抛错且不新建账号、默认有效期为 1800 秒）。\n✻ Cooked for 6s · done 12:15 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "g",
+   "title": "另一节点出现工具授权：提示可达，当前输入保留",
+   "ok": true,
+   "at": "2026-12-09T04:15:35.424Z",
+   "seconds": 20,
+   "notice": "等待工具授权：Bash(npm test 2>&1 | grep -v -e 'nvm' -e 'npmrc')",
+   "stayedOn": {
+    "node": "n_19q1ozdksb",
+    "draftKept": true
+   },
+   "pendingUntilAnsweredMs": 14641,
+   "dialog": " Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Run the project's test suite\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n npm test 2>&1 | grep -v -e 'nvm' -e 'npmrc'\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n This command requires approval\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don’t ask again for: npm test *\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n Esc to cancel · Tab to amend",
+   "clearedBy": "PostToolUse(Bash)",
+   "clearedConfirmedByEvent": true
+  },
+  {
+   "code": "h",
+   "title": "另一节点提出澄清问题",
+   "ok": true,
+   "at": "2026-12-09T04:16:04.348Z",
+   "seconds": 29,
+   "notice": "等待澄清回答：令牌到期时间用“分钟”还是“小时”显示？",
+   "stayedOn": "n_19q1ozdksb",
+   "draftKept": true,
+   "dialog": "  Thought for 10s\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n ☐ 时间单位\n令牌到期时间用“分钟”还是“小时”显示？\n❯ 1. 分钟\n     保持现有行为，如“59 分钟后到期”。默认有效期正好 60 分钟，按分钟显示更精确，现有测试无需改动单位。\n  2. 小时\n     改为如“1 小时后到期”。显示更粗略，不足 1 小时或带零头的剩余时间需要另行约定显示方式（例如“1 小时 30 分钟”），现有测试的断言都要相应调整。\n  3. Type something.\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  4. Chat about this\nEnter to select · ↑/↓ to navigate · Esc to cancel",
+   "clearedAfterAnswer": true
+  },
+  {
+   "code": "i",
+   "title": "从工作台请求撤回",
+   "ok": true,
+   "at": "2026-12-09T04:16:14.747Z",
+   "seconds": 10,
+   "noticeCleared": true,
+   "clearConfirmedByClaudeCodeEvent": false,
+   "agentStateAfterwards": "unknown",
+   "lastClear": "screen: dialog no longer visible, no Claude Code event",
+   "focusStayedOn": "n_19q1ozdksb",
+   "draftKept": true,
+   "screenAfter": "❯ 请运行 npm test。\n  Did not run 1 call\n  ⎿  $ npm test 2>&1 | grep -v -e 'nvm' -e 'npmrc'; echo \"exit: ${PIPESTATUS[0]}\"\n  ⎿  Interrupted · What should Claude do instead?\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "j",
+   "title": "同一仓库的第二个功能：两个 worktree 的未提交改动互不混入",
+   "ok": true,
+   "at": "2026-12-09T04:20:51.405Z",
+   "seconds": 277,
+   "renewal": {
+    "id": "f_dichqqqcfi",
+    "project": "p_cco942secq",
+    "repo": "r_23u4fowrqi",
+    "title": "token-renewal",
+    "branch": "banyan/token-renewal-dichqq",
+    "path": "/root/.banyan-verify-ui/worktrees/p_cco942secq/f_dichqqqcfi",
+    "status": " M README.md",
+    "authorizationPrompts": [
+     {
+      "at": "12:20:39",
+      "attention": "permission:Edit(f_dichqqqcfi/README.md)"
+     }
+    ]
+   },
+   "export": {
+    "id": "f_g42yrpnk3g",
+    "project": "p_cco942secq",
+    "repo": "r_23u4fowrqi",
+    "title": "account-export",
+    "branch": "banyan/account-export-g42yrp",
+    "path": "/root/.banyan-verify-ui/worktrees/p_cco942secq/f_g42yrpnk3g",
+    "status": " M src/accounts.js\n?? test/export.test.js",
+    "authorizationPrompts": [
+     {
+      "at": "12:19:23",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "12:19:24",
+      "attention": "permission:Write(test/export.test.js)"
+     },
+     {
+      "at": "12:19:28",
+      "attention": "permission:Edit(src/accounts.js)"
+     },
+     {
+      "at": "12:19:33",
+      "attention": "permission:Bash(npm test 2>&1; echo \"exit=$?\")"
+     }
+    ]
+   },
+   "sameLine": {
+    "renewalCommitted": "1800",
+    "renewalWorking": "1800",
+    "exportCommitted": "3600",
+    "exportWorking": "7200"
+   },
+   "contents": {
+    "renewalHasRenewToken": true,
+    "renewalHasExport": false,
+    "exportHasRenewToken": false,
+    "exportHasExport": true
+   },
+   "cards": [
+    "项目 CC",
+    "token-renewal 分支 banyan/token-renewal-dichqq 已提交 1 · 未提交 1",
+    "expiry-display 分支 banyan/expiry-display-ims5dv 无新提交 · 无未提交改动",
+    "account-export 分支 banyan/account-export-g42yrp 无新提交 · 未提交 2"
+   ]
+  },
+  {
+   "code": "k",
+   "title": "结束会话后继续原会话",
+   "ok": true,
+   "at": "2026-12-09T04:21:05.216Z",
+   "seconds": 14,
+   "ended": {
+    "status": "exited",
+    "exitCode": 130,
+    "signal": 0,
+    "endReason": "observed",
+    "head": "继续会话"
+   },
+   "resumed": {
+    "resumedFrom": "4fa93a58-ebc9-4070-9bc2-2aba0ef60742",
+    "sameConversation": true
+   },
+   "worktreeStatus": "M README.md",
+   "reply": "✻ Baked for 4s · done 12:21 PM\n                                                                                                                                                     ● high · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents"
+  },
+  {
+   "code": "l",
+   "title": "工作台重启后显示实际状态，未提交改动仍在",
+   "ok": true,
+   "at": "2026-12-09T04:21:49.435Z",
+   "seconds": 44,
+   "url": "#/p/p_cco942secq/r/q_obbizre3vc/n/n_rugcpe80bm",
+   "reenteredWithoutPassphrase": true,
+   "nodesAfterRestart": [
+    {
+     "name": "项目 CC",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "token-renewal",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "expiry-display",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    },
+    {
+     "name": "account-export",
+     "status": "exited",
+     "exitCode": null,
+     "signal": null,
+     "endReason": "previous-server"
+    }
+   ],
+   "headOfFirstNode": "继续会话 · 会话已结束工作目录和未提交的改动都还在。可以继续原来的对话。退出码未知 · 随上一次 Banyan 服务结束/root/.banyan-verify-ui/projects/p_cco942secq继续会话另开新会话",
+   "paneWhenReopened": "",
+   "exportReply": "  的输出）没有包含在内；除此之外没有任何过滤。这次没有修改或提交任何文件，改动仍是未暂存、未提交状态。\n✻ Churned for 9s · done 12:21 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "m",
+   "title": "试整合：同一行的冲突可见，两份提交均可读",
+   "ok": true,
+   "at": "2026-12-09T04:21:49.501Z",
+   "seconds": 0,
+   "branches": [
+    "banyan/token-renewal-dichqq",
+    "banyan/account-export-g42yrp"
+   ],
+   "mergeReportedConflict": true,
+   "report": "Auto-merging src/accounts.js\nCONFLICT (content): Merge conflict in src/accounts.js\nAutomatic merge failed; fix conflicts and then commit the result.",
+   "conflictedFiles": [
+    "UU src/accounts.js",
+    "A  test/export.test.js"
+   ],
+   "conflictMarkers": "// 账号池后端（示例仓库，仅用于 Banyan 验收）\n<<<<<<< HEAD\nconst crypto = require(\"node:crypto\");\n\nconst DEFAULT_TTL_SECONDS = 1800;\n=======\nconst DEFAULT_TTL_SECONDS = 7200;",
+   "commitsPerFeature": {
+    "renewal": [
+     "d70da7e docs: 补充令牌续期说明",
+     "6e0e54f feat: 新增授权续期 renewToken，默认有效期调整为 1800 秒"
+    ],
+    "export": [
+     "8fdc427 feat: 账号导出 exportAccounts，默认有效期改为 120 分钟"
+    ]
+   },
+   "trialWorktreeRemoved": true
+  },
+  {
+   "code": "z",
+   "title": "保存受控验证的证据",
+   "ok": true,
+   "at": "2026-12-09T04:21:49.501Z",
+   "seconds": 0,
+   "file": "/root/banyan-candidate/src/experiments/phase1/evidence//2026-12-09-p1-lifecycle.json",
+   "stepsSoFar": 13
+  },
+  {
+   "code": "s",
+   "title": "AT-36（改在候选代码的克隆上）：在真实仓库的功能 worktree 里修改、构建并测试候选代码",
+   "ok": true,
+   "at": "2026-12-09T04:34:55.495Z",
+   "seconds": 786,
+   "clone": "/root/.banyan-verify-samples-run10/banyan-candidate",
+   "candidateCommit": "2f1a86a test: the scenario checks the life cycle with real Claude Code",
+   "branch": "banyan/git-helpers-tests-rlbh0n",
+   "commit": "6ec7508 test: 补充 repoKey 的地址写法用例",
+   "files": [
+    "workbench/test/git.test.ts"
+   ],
+   "worktreeStatus": "(clean)",
+   "workbenchNotRestarted": true,
+   "workbenchPid": 1124684,
+   "olderSessionRunningThroughout": {
+    "id": "n_50gduqycmq",
+    "pid": 1124872
+   },
+   "authorizationPrompts": [
+    {
+     "at": "12:30:00",
+     "attention": "permission:Bash(echo \"--- targets ---\"; ls -d /root/banyan-candidate/src/workbench/no…)"
+    },
+    {
+     "at": "12:30:08",
+     "attention": "permission:Bash(ln -sfn /root/banyan-candidate/src/workbench/node_modules workbench/n…)"
+    },
+    {
+     "at": "12:31:42",
+     "attention": "permission:Edit(test/git.test.ts)"
+    },
+    {
+     "at": "12:31:43",
+     "attention": "permission:Bash(cd /root/.banyan-verify-ui/worktrees/p_c0bizpadyr/f_rlbh0nj8mb/workbe…)"
+    },
+    {
+     "at": "12:31:45",
+     "attention": "permission:Bash(cd /root/.banyan-verify-ui/worktrees/p_c0bizpadyr/f_rlbh0nj8mb/workbe…)"
+    },
+    {
+     "at": "12:31:49",
+     "attention": "permission:Bash(npm test 2>&1 | tail -45; echo \"test exit: ${PIPESTATUS[0]}\")"
+    },
+    {
+     "at": "12:31:50",
+     "attention": "permission:Bash(npm test 2>&1 | tail -45; echo \"test exit: ${PIPESTATUS[0]}\")"
+    },
+    {
+     "at": "12:31:51",
+     "attention": "permission:Bash(npm test 2>&1 | tail -45; echo \"test exit: ${PIPESTATUS[0]}\")"
+    },
+    {
+     "at": "12:31:53",
+     "attention": "permission:Bash(npm test 2>&1 | tail -45; echo \"test exit: ${PIPESTATUS[0]}\")"
+    },
+    {
+     "at": "12:32:09",
+     "attention": "permission:Bash(out=$(mktemp /tmp/banyan-npm-test.XXXXXX); npm test > \"$out\" 2>&1; ec…)"
+    },
+    {
+     "at": "12:32:10",
+     "attention": "permission:Bash(out=$(mktemp /tmp/banyan-npm-test.XXXXXX); npm test > \"$out\" 2>&1; ec…)"
+    },
+    {
+     "at": "12:32:11",
+     "attention": "permission:Bash(out=$(mktemp /tmp/banyan-npm-test.XXXXXX); npm test > \"$out\" 2>&1; ec…)"
+    },
+    {
+     "at": "12:32:12",
+     "attention": "permission:Bash(out=$(mktemp /tmp/banyan-npm-test.XXXXXX); npm test > \"$out\" 2>&1; ec…)"
+    },
+    {
+     "at": "12:32:24",
+     "attention": "permission:Read(tmp/banyan-npm-test.wQZKzk)"
+    },
+    {
+     "at": "12:32:29",
+     "attention": "permission:Read(tmp/banyan-npm-test.wQZKzk)"
+    },
+    {
+     "at": "12:33:43",
+     "attention": "permission:Edit(test/git.test.ts)"
+    },
+    {
+     "at": "12:33:45",
+     "attention": "permission:Bash(npm run typecheck 2>&1 | tail -8; echo \"typecheck exit: ${PIPESTATUS[…)"
+    },
+    {
+     "at": "12:33:46",
+     "attention": "permission:Bash(npm run typecheck 2>&1 | tail -8; echo \"typecheck exit: ${PIPESTATUS[…)"
+    },
+    {
+     "at": "12:33:47",
+     "attention": "permission:Bash(npm run typecheck 2>&1 | tail -8; echo \"typecheck exit: ${PIPESTATUS[…)"
+    },
+    {
+     "at": "12:33:48",
+     "attention": "permission:Bash(npm run typecheck 2>&1 | tail -8; echo \"typecheck exit: ${PIPESTATUS[…)"
+    },
+    {
+     "at": "12:34:06",
+     "attention": "permission:Bash(git -C /root/.banyan-verify-ui/worktrees/p_c0bizpadyr/f_rlbh0nj8mb di…)"
+    },
+    {
+     "at": "12:34:07",
+     "attention": "permission:Bash(ls -la /tmp/banyan-npm-test.* && rm -f /tmp/banyan-npm-test.* && echo…)"
+    },
+    {
+     "at": "12:34:27",
+     "attention": "permission:Bash(cd /root/.banyan-verify-ui/worktrees/p_c0bizpadyr/f_rlbh0nj8mb && git…)"
+    }
+   ],
+   "reply": "  - 地址带查询串或片段时 .git 会留在键里，例如 https://github.com/owner/repo.git?tab=x 得到 github.com/owner/repo.git，而 repoBasename 会去掉查询串。\n✻ Crunched for 11m 48s · done 12:34 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  },
+  {
+   "code": "o",
+   "title": "AT-36：承载工作台未重启，原终端仍能交流",
+   "ok": true,
+   "at": "2026-12-09T04:35:15.620Z",
+   "seconds": 20,
+   "olderSession": {
+    "id": "n_50gduqycmq",
+    "sameProcess": 1124872,
+    "reply": "  DEFAULT_TTL_SECONDS 从 3600 改为 7200，npm test 6 个用例全部通过，所有改动都留在工作区，未暂存也未提交。\n✻ Cogitated for 5s · done 12:35 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+   },
+   "reopenedSample": {
+    "node": "n_19q1ozdksb",
+    "reply": "✻ Crunched for 2s · done 12:35 PM\n                                                                                                                                                     ● high · /effort\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents"
+   },
+   "workbenchPidAfter": 1124684,
+   "sameWorkbenchProcessAsBeforeSelfUse": true
+  },
+  {
+   "code": "ma",
+   "title": "管理：项目改名、改目录（边栏一行的菜单；右键是同一个菜单）",
+   "ok": true,
+   "at": "2026-12-09T04:40:38.316Z",
+   "seconds": 5,
+   "project": "p_gu1lla9jvk",
+   "menu": "edit-project,delete-project",
+   "byRightClick": "edit-project,delete-project",
+   "form": {
+    "title": "编辑项目",
+    "name": "生命周期（受控验证）",
+    "directory": "/root/.banyan-verify-ui/projects/p_gu1lla9jvk"
+   },
+   "name": "生命周期管理（受控验证）",
+   "dir": "/root/.banyan-verify-samples-run10/persons-project-dir",
+   "crumb": "生命周期管理（受控验证）概览",
+   "row": "生命周期管理（受控验证）",
+   "shownDirectory": "/root/.banyan-verify-samples-run10/persons-project-dir"
+  },
+  {
+   "code": "mb",
+   "title": "管理：需求编辑、归档、恢复（归档的需求收进边栏的“已归档”）",
+   "ok": true,
+   "at": "2026-12-09T04:40:48.883Z",
+   "seconds": 11,
+   "requirement": "q_jthv6ziuai",
+   "menu": "edit-requirement,archive-requirement,delete-requirement",
+   "treeMenu": "edit-requirement,archive-requirement,delete-requirement",
+   "archivedMenu": "edit-requirement,restore-requirement,delete-requirement",
+   "brief": "改过的说明：还要核对记住登录的那一步。",
+   "titleShown": "登录流程梳理（已修订）",
+   "briefShown": "改过的说明：还要核对记住登录的那一步。",
+   "putAsideAtOnce": true,
+   "pageAfterwards": "#/p/p_gu1lla9jvk",
+   "toast": "已归档“登录流程梳理（已修订）”恢复",
+   "restoredToast": "已恢复“登录流程梳理（已修订）”",
+   "restoredFromToast": true,
+   "mark": "已归档",
+   "titleAfterRestoring": "登录流程梳理（已修订）"
+  },
+  {
+   "code": "mc",
+   "title": "管理：功能从卡片改名、移除，会话在运行时先结束；边栏的菜单和对话框关掉后键盘回到会话",
+   "ok": true,
+   "at": "2026-12-09T04:41:52.836Z",
+   "seconds": 64,
+   "node": "n_g0fpfd77fd",
+   "cardMenu": "rename-feature,remove-feature",
+   "keyboardBackAfter": {
+    "menu": true,
+    "dialog": true,
+    "typedReached": true
+   },
+   "renamed": {
+    "from": "lifecycle-rename",
+    "to": "lifecycle-renamed",
+    "branch": "banyan/lifecycle-rename-p002ag",
+    "sameBranch": true
+   },
+   "ask": {
+    "kind": "delete-feature",
+    "text": "移除功能“lifecycle-renamed”？这个功能和它的会话会从 Banyan 移除，无法撤销。worktree 之后可以用 git worktree remove 清理。“lifecycle-renamed”还在运行。确认后会先结束它。worktree、分支和提交都留在原处：lifecycle-renamed · banyan/lifecycle-rename-p002ag · 没有未提交的改动取消结束会话并移除",
+    "confirm": "结束会话并移除",
+    "disabled": false,
+    "kept": [
+     "lifecycle-renamed · banyan/lifecycle-rename-p002ag · 没有未提交的改动"
+    ]
+   },
+   "processEnded": true,
+   "worktreeKept": "/root/.banyan-verify-ui/worktrees/p_gu1lla9jvk/f_p002ag6r2t",
+   "branch": "banyan/lifecycle-rename-p002ag",
+   "toast": "已移除“lifecycle-renamed”worktree、分支和提交保留在 /root/.banyan-verify-ui/worktrees/p_gu1lla9jvk/f_p002ag6r2t",
+   "tried": [],
+   "panesLeft": 0
+  },
+  {
+   "code": "md",
+   "title": "管理：会话运行时归档需求；恢复后删除需求，worktree 和分支留在原处",
+   "ok": true,
+   "at": "2026-12-09T04:42:47.651Z",
+   "seconds": 55,
+   "ask": {
+    "kind": "archive-requirement",
+    "text": "归档需求“登录流程梳理（已修订）”？它会从需求列表收进“已归档”。树、记录和 worktree 都保留，可以打开查看、继续会话，也可以恢复。“lifecycle-archive”还在运行。确认后会先结束它。取消结束会话并归档",
+    "confirm": "结束会话并归档",
+    "disabled": false,
+    "kept": []
+   },
+   "sessionEnded": {
+    "status": "exited",
+    "endReason": "observed",
+    "processGone": true,
+    "entryKept": "n_a1vk0um4pr"
+   },
+   "delete": {
+    "kind": "delete-requirement",
+    "text": "删除需求“登录流程梳理（已修订）”？需求会从 Banyan 移除，无法撤销。一起移除的：1 个功能、2 个会话。worktree、分支和提交都留在原处：lifecycle-archive · banyan/lifecycle-archive-3j3wp9 · 没有未提交的改动取消删除需求",
+    "confirm": "删除需求",
+    "disabled": false,
+    "kept": [
+     "lifecycle-archive · banyan/lifecycle-archive-3j3wp9 · 没有未提交的改动"
+    ]
+   },
+   "worktreeKept": "/root/.banyan-verify-ui/worktrees/p_gu1lla9jvk/f_3j3wp9frz2",
+   "branch": "banyan/lifecycle-archive-3j3wp9",
+   "toast": "已删除需求“登录流程梳理（已修订）”1 个功能的 worktree、分支和提交留在原处",
+   "tried": [],
+   "panesLeft": 0
+  },
+  {
+   "code": "me",
+   "title": "管理：在用的仓库不能移除；删除会话在运行的项目，目录保留，页面回到项目列表",
+   "ok": true,
+   "at": "2026-12-09T04:43:41.260Z",
+   "seconds": 54,
+   "repoMenu": "edit-repo,delete-repo",
+   "refused": {
+    "kind": "delete-repo",
+    "text": "移除仓库“backend”？仓库的登记会从项目里移除，本地仓库本身不受影响。还有 1 个功能在用它：“lifecycle-project”。先移除这些功能，才能移除仓库。取消移除仓库",
+    "confirm": "移除仓库",
+    "disabled": true,
+    "kept": []
+   },
+   "ask": {
+    "kind": "delete-project",
+    "text": "删除项目“生命周期管理（受控验证）”？项目会从 Banyan 移除，无法撤销。一起移除的：1 个需求、1 个功能、2 个会话、1 个仓库的登记。“lifecycle-project”还在运行。确认后会先结束它。worktree、分支和提交都留在原处：lifecycle-project · banyan/lifecycle-project-0zkhvi · 没有未提交的改动项目目录和本地仓库不动。取消结束会话并删除",
+    "confirm": "结束会话并删除",
+    "disabled": false,
+    "kept": [
+     "lifecycle-project · banyan/lifecycle-project-0zkhvi · 没有未提交的改动"
+    ]
+   },
+   "processEnded": true,
+   "projectDirectoryKept": "/root/.banyan-verify-samples-run10/persons-project-dir",
+   "worktreeKept": "/root/.banyan-verify-ui/worktrees/p_gu1lla9jvk/f_0zkhvilejq",
+   "branch": "banyan/lifecycle-project-0zkhvi",
+   "pageAfterwards": {
+    "view": "pages",
+    "url": "#/"
+   },
+   "toast": "已删除项目“生命周期管理（受控验证）”磁盘上的项目目录、worktree、分支和提交都保留",
+   "tried": [],
+   "panesLeft": 0,
+   "projectsLeft": [
+    "p_cco942secq 账号池（受控验证）",
+    "p_c0bizpadyr Banyan 自用（受控验证）"
+   ]
+  },
+  {
+   "code": "v",
+   "title": "补充：Shift+Enter 在输入框里换行；会话结束的提示独占一行（终端层的回归检查）",
+   "ok": true,
+   "at": "2026-12-09T04:44:52.351Z",
+   "seconds": 47,
+   "node": "n_rugcpe80bm",
+   "typed": [
+    "❯ 第一行：按 Shift+Enter 之前",
+    "  第二行：按 Shift+Enter 之后 "
+   ],
+   "promptsBefore": 0,
+   "promptsAfterTyping": 0,
+   "lastLines": [
+    "[Banyan] 本次运行已结束，记录和工作目录保留。──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏸ manual mode on"
+   ],
+   "exit": {
+    "exitCode": 130,
+    "signal": 0,
+    "endReason": "observed"
+   }
+  },
+  {
+   "code": "p",
+   "title": "补充：多行粘贴进入输入框而不被提交（AT-19）",
+   "ok": true,
+   "at": "2026-12-09T04:44:59.460Z",
+   "seconds": 7,
+   "pastedLines": [
+    "第一行：核对多行粘贴。",
+    "第二行：请不要读取文件，只回复“收到”两个字。"
+   ],
+   "inInputBoxBeforeSubmit": true,
+   "promptsBefore": 1,
+   "promptsAfterPaste": 1,
+   "reply": "● 收到\n✻ Baked for 2s · done 12:44 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  }
+ ],
+ "browserConsoleErrors": [
+  "requestfailed: http://127.0.0.1:7690/api/state net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_50gduqycmq' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_x96hl1k9k3' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_rugcpe80bm' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/control' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED",
+  "requestfailed: http://127.0.0.1:7690/api/state net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: WebSocket connection to 'ws://127.0.0.1:7690/ws/term/n_19q1ozdksb' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+ ],
+ "notes": [
+  "a～o 是一次整段运行（12:06–12:35，本地时间）。ma～me 第一次接在它后面跑时，me 步停在脚本自己找仓库上：工作台里这时有两个叫 backend 的仓库，脚本拿了另一个项目的那个，页面上没有可点的行。改了脚本之后，先用页面自己的菜单把这一轮留下的管理项目删掉（它的会话在运行，确认框列出并先结束了它），再在同一构建、同一份数据上按名字把 ma～me 从头跑了一遍并入（12:40–12:43）。v、p 是随后按名字补跑的（12:44）。"
+ ]
+}

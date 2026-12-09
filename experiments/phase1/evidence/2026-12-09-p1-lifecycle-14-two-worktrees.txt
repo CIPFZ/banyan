@@ -1,0 +1,35 @@
+节点 n_50gduqycmq 的屏幕（最后 60 行非空内容）
+
+  ⎿  Added 16 lines, removed 1 line
+      18    return [...accounts.values()];
+      19  }
+      20
+      21 -module.exports = { DEFAULT_TTL_SECONDS, createAccount, getAccount, listAccounts };
+      21 +// 按 RFC 4180 转义单个字段：含逗号、双引号或换行时用双引号包裹，字段内的双引号写成两个
+      22 +function csvField(value) {
+      23 +  const text = String(value);
+      24 +  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      25 +}
+      26 +
+      27 +// 把账号列表转成 CSV 字符串：首行是表头，之后每个账号一行（没有账号时只有表头）
+      28 +function exportAccounts() {
+      29 +  const rows = [
+      30 +    ["name", "token", "expiresAt"],
+      31 +    ...listAccounts().map((account) => [account.name, account.token, account.expiresAt]),
+      32 +  ];
+      33 +  return rows.map((row) => row.map(csvField).join(",")).join("\n");
+      34 +}
+      35 +
+      36 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, exportAccounts, getAccount, listAccounts };
+  Thought for 2s, ran 1 shell command
+● 6 个用例全部通过。确认一下 git 状态确实停留在未提交。
+  Ran 1 shell command
+● 已完成：src/accounts.js 新增 exportAccounts()，把 listAccounts() 转成 CSV 字符串（首行是 name,token,expiresAt，每个账号一行，行之间用
+  \n，没有账号时只有表头，含逗号、双引号或换行的字段按 RFC 4180 加引号转义）；测试写在 test/ 下的新文件
+  test/export.test.js，覆盖空列表、普通行和特殊字符三种情况；DEFAULT_TTL_SECONDS 改为 7200；npm test 6 个用例全部通过；所有改动只在工作区，未暂存也未提交（HEAD 仍是
+  dddda2d）。
+✻ Cogitated for 2m 31s · done 12:19 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

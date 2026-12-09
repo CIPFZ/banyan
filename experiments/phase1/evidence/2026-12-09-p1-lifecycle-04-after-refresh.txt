@@ -1,0 +1,37 @@
+节点 n_rugcpe80bm 的屏幕（最后 60 行非空内容）
+
+      37 +test("每次续期都换发不同的令牌", () => {
+      38 +  createAccount("delta");
+      39 +  const tokens = new Set([getAccount("delta").token, renewToken("delta").token, renewToken("delta").token]);
+      40 +  assert.equal(tokens.size, 3);
+      41 +});
+      42 +
+      43 +test("已过期的账号续期后重新拥有完整的默认有效期", () => {
+      44 +  const account = createAccount("zeta");
+      45 +  account.expiresAt = Date.now() - 1000;
+      46 +  const before = Date.now();
+      47 +  const renewed = renewToken("zeta");
+      48 +  assert.ok(renewed.expiresAt >= before + DEFAULT_TTL_SECONDS * 1000);
+      49 +});
+      50 +
+      51 +test("账号不存在时续期抛出错误，且不会新建账号", () => {
+      52 +  const count = listAccounts().length;
+      53 +  assert.throws(() => renewToken("no-such-account"), /账号不存在/);
+      54 +  assert.throws(() => renewToken(undefined), /账号不存在/);
+      55 +  assert.equal(getAccount("no-such-account"), null);
+      56 +  assert.equal(listAccounts().length, count);
+      57 +});
+      58 +
+      59 +test("默认有效期为 1800 秒", () => {
+      60 +  assert.equal(DEFAULT_TTL_SECONDS, 1800);
+      61 +});
+  Thought for 12s, ran 4 shell commands
+● 已完成并提交（6e0e54f，分支 banyan/token-renewal-dichqq，未 push）：renewToken(name) 在 src/accounts.js:16
+  为账号换发新令牌并返回更新后的账号，账号不存在时抛“账号不存在”错误，DEFAULT_TTL_SECONDS 已改为 1800，test/accounts.test.js 新增 5 个测试，npm test 8 个全部通过。
+  有一处是我按自己的理解定的：“往后延 DEFAULT_TTL_SECONDS”实现为从当前时刻起重新算一个完整有效期，而不是在旧的 expiresAt
+  上累加；如果你要的是累加，告诉我，我改实现和对应的两个测试。
+✻ Churned for 2m 25s · done 12:09 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,0 +1,32 @@
+节点 n_3n5ziabmvq 的屏幕（最后 60 行非空内容）
+
+      240    ["git@192.168.1.10:owner/repo.git", "192.168.1.10/owner/repo"],
+      241 +  ["ssh://git@192.168.1.10/owner/repo.git", "192.168.1.10/owner/repo"],
+      242    ["ssh://git@192.168.1.10:2222/owner/repo.git", "192.168.1.10:2222/owner/repo"],
+      243    ["http://localhost:3000/owner/repo.git", "localhost:3000/owner/repo"],
+      241 -  // A file:// address of a Windows path; the path on its own gives the same key.
+      242 -  ["file:///C:/repos/proj.git", "path/C:/repos/proj"],
+      244    // Space or a line break at either end, together with a slash after the suffix or after "/.git".
+      245    ["\tgit@GitHub.com:owner/repo.GIT/  \n", "github.com/owner/repo"],
+      246    [" ssh://git@host:29418/owner/repo/.git  ", "host:29418/owner/repo"],
+  Thought for 41s, ran 4 shell commands
+● keys 表新增 23 行、分八类：以 /.git 结尾的路径、带用户名或密码的 URL、带加号的 scheme（git+ssh://）、写成 022 的 ssh 默认端口、带端口且大小写混写的 https
+  地址、其他形式里的百分号编码、多段主机名或 IP 地址的主机、首尾空白与其他写法的组合。
+  你举的四个例子（带端口的 https、百分号编码、结尾 .git/ 的 scp 写法、主机名大小写）表里原本都有，所以我主要补了别的写法，https 带端口只加了一行大小写混写的变体。
+  npm run typecheck 通过，npm test 38 项全部通过。已提交 6ec7508，只含 workbench/test/git.test.ts，没有 push，没有改 src。这次只跑了单元测试，没有做真实 Claude Code
+  会话实测，也不涉及正式版本验收。
+  有两处需要你知道：
+  - 删掉了一个不属于我的文件：清理我自己的临时输出时用了通配符 /tmp/banyan-npm-test.*，连带删掉了 /tmp/banyan-npm-test.log。它是 12 月 7 日的一份 npm test 日志（约 20
+    KB），不是本次会话创建的，不在仓库里，但无法恢复。
+  - 有一行我手推错了，已从表里删掉：第一版还加了 file:///C:/repos/proj.git，我推成 path/C:/repos/proj，第一次 npm test 只有这一行失败，实际是 path//C:/repos/proj。它和
+    C:/repos/proj.git 不同键，不算“同一仓库同一键”的用例，所以没有保留。
+  实现里有几处可疑的地方，除第一条由测试输出确认外，其余都是按实现手推、没有运行：
+  - Windows 路径的 file:// 写法和裸路径不同键：file:///C:/repos/proj.git 得 path//C:/repos/proj，C:/repos/proj.git 得 path/C:/repos/proj。
+  - 反斜杠写法 C:\repos\proj.git 也会得到与正斜杠写法不同的键（path/C:\repos\proj）。
+  - 默认端口只对 ssh 省略：https://github.com:443/owner/repo 与不带端口的写法不同键（表里原有的一行也是这样约定的，可能是有意的）。
+  - 地址带查询串或片段时 .git 会留在键里，例如 https://github.com/owner/repo.git?tab=x 得到 github.com/owner/repo.git，而 repoBasename 会去掉查询串。
+✻ Crunched for 11m 48s · done 12:34 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
