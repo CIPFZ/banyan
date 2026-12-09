@@ -32,7 +32,7 @@
 
 ## 两个构建怎么比
 
-被比的构建各自留在 `/root/banyan-perf-builds/<名字>`（`workbench/dist` 和 `kit`，加一个指向已装依赖的链接；改之前的是 `before`，每换一个会话新做一个终端的那一版是 `next`）。同一个浏览器里先量它，再量 `workbench`（当前源码的构建），其余条件相同。
+被比的构建各自留在 `/root/banyan-perf-builds/<名字>`（`workbench/dist` 和 `kit`，加一个指向已装依赖的链接；这台机器上留着改之前的 `before` 和 `b7d03c6`）。同一个浏览器里先量它，再量 `workbench`（当前源码的构建），其余条件相同。
 
 改页面源码期间要和正在验收的构建比，可以把页面单独构建到别处（`npx vite build --outDir <目录> --emptyOutDir`），拷进一份 `dist/public`，不碰正在被验收的 `workbench/dist`。
 
