@@ -28,7 +28,7 @@ export function TerminalStage({ node }: { node: NodeInfo | null }) {
       terminals.select(null, false);
       return;
     }
-    terminals.ensure(id);
+    // The one terminal shows this session now; the keyboard goes to it when the person came for it.
     terminals.select(id, takeFocus());
   }, [id]);
 

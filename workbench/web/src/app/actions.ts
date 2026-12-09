@@ -2,6 +2,7 @@
 // with what to do about it; nothing is reported as done before the server confirmed it.
 import { toast } from "sonner";
 import { api, type NodeInfo, type Repo } from "@/lib/api";
+import { getRoute } from "@/state/route";
 import { terminals } from "@/terminal/term";
 
 /** Requests in flight, so that a second click does not start a session twice. */
@@ -20,8 +21,9 @@ export function startSession(node: NodeInfo, mode: "new" | "resume" = "new"): vo
   once(`start:${node.id}`, mode === "resume" ? "没能继续原会话" : "没能启动 Claude Code", async () => {
     const result = await api<{ restored?: string }>(`/api/nodes/${node.id}/start`, { mode });
     if (result.restored) toast("工作目录已重建", { description: result.restored });
-    terminals.ensure(node.id);
-    terminals.select(node.id, true);
+    // The session on screen gets its screen (when it had none) and the keyboard. One that is not on
+    // screen, started from its card in the tree, is left running: its screen comes when it is entered.
+    if (getRoute().nodeId === node.id) terminals.select(node.id, true);
   });
 }
 
