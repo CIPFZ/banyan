@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
+import { backToTerminal } from "@/app/focus";
 import { backToTree, openSession, type View } from "@/app/useView";
 
 const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
@@ -103,7 +104,7 @@ export function Toolbar({
               <EllipsisVertical />
             </IconButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={4} className="w-56">
+          <DropdownMenuContent align="end" sideOffset={4} className="w-56" onCloseAutoFocus={backToTerminal}>
             {view.node ? (
               <>
                 <DropdownMenuCheckboxItem
@@ -142,7 +143,7 @@ export function Toolbar({
       </div>
 
       <Dialog open={keys} onOpenChange={setKeys}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="sm:max-w-sm" onCloseAutoFocus={backToTerminal}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[15px]">
               <Keyboard className="size-4 text-muted-foreground" />

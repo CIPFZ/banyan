@@ -1,8 +1,11 @@
 // No project chosen: the projects, or for a first visit the three steps that lead to a session.
-import { ChevronRight, FolderGit2, Plus } from "lucide-react";
+// Each project's card carries what can be done to the project (app/lifecycle.tsx).
+import { FolderGit2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { navigate } from "@/state/route";
 import { useStateValue } from "@/state/store";
+import { ItemCard, projectMenu } from "@/app/lifecycle";
+import type { DialogKind } from "@/app/Sidebar";
 
 const STEPS = [
   ["新建项目", "给它起个名字。项目级 Claude Code 会有一个工作目录。"],
@@ -10,7 +13,7 @@ const STEPS = [
   ["新建需求，开一个会话", "项目级 Claude Code 讨论方案；选一个仓库，新建功能，就在独立的 worktree 里打开 Claude Code。"],
 ] as const;
 
-export function Home({ onNewProject }: { onNewProject: () => void }) {
+export function Home({ onNewProject, onDialog }: { onNewProject: () => void; onDialog: (dialog: DialogKind) => void }) {
   const state = useStateValue();
   const projects = state?.projects ?? [];
   return (
@@ -42,16 +45,16 @@ export function Home({ onNewProject }: { onNewProject: () => void }) {
         ) : (
           <ul className="mt-5 flex flex-col gap-2">
             {projects.map((p) => {
-              const requirements = (state?.requirements ?? []).filter((r) => r.projectId === p.id).length;
+              const requirements = (state?.requirements ?? []).filter((r) => r.projectId === p.id && !r.archivedAt).length;
               const repos = (state?.repos ?? []).filter((r) => r.projectId === p.id).length;
               return (
                 <li key={p.id}>
-                  <button
-                    type="button"
+                  <ItemCard
+                    menu={projectMenu(p, onDialog)}
+                    label={`项目“${p.name}”的更多操作`}
                     data-project={p.id}
                     data-action="open-project"
                     onClick={() => navigate({ projectId: p.id, requirementId: null, nodeId: null })}
-                    className="flex w-full items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
                   >
                     <FolderGit2 className="size-5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
@@ -64,8 +67,7 @@ export function Home({ onNewProject }: { onNewProject: () => void }) {
                         <span className="font-mono text-[11px]">{p.dir}</span>
                       </span>
                     </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </button>
+                  </ItemCard>
                 </li>
               );
             })}

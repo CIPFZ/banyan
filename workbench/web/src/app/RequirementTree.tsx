@@ -4,12 +4,17 @@
 // person sees who takes part, who hangs under whom and who is blocked, and from where they enter a
 // session's Claude Code. To the right, what has lately happened in the requirement.
 //
+// What can be done to the requirement and to its features is reached here too: the requirement's
+// menu is at the right of its title, and a feature's at the corner of its card (app/lifecycle.tsx).
+//
 // It is drawn as a diagram, with every card at a place computed for it (state/treeLayout.ts), so
 // that later phases add to it rather than replace it: deeper sessions go one level down, and what
 // is shared or delivered between sessions will be lines between cards.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CodeXml, Maximize2, MessagesSquare, Minus, Play, Plus, RotateCcw } from "lucide-react";
+import { Archive, ArchiveRestore, CodeXml, EllipsisVertical, Maximize2, MessagesSquare, Minus, Play, Plus, RotateCcw } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/IconButton";
 import { Segmented } from "@/components/Segmented";
 import { StatusChip } from "@/components/StatusMark";
 import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
@@ -18,6 +23,9 @@ import { ago, shortEndText, statusOf, worktreeSummary } from "@/lib/status";
 import { fetchRequirementTimeline, useStateValue } from "@/state/store";
 import { CARD, edgePath, layoutTree, wrappedPaths, type Placed } from "@/state/treeLayout";
 import { startSession } from "@/app/actions";
+import { backToTerminal } from "@/app/focus";
+import { MenuItems, MoreButton, MoreOnRightClick, featureMenu, requirementMenu, restoreRequirement } from "@/app/lifecycle";
+import type { DialogKind } from "@/app/Sidebar";
 import { openSession, type View } from "@/app/useView";
 
 /** The steps of zoom a person can choose between; 1 is the page's own size. */
@@ -68,14 +76,18 @@ function tooltipOf(state: State | null, node: NodeInfo): string {
   return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : ""].filter(Boolean).join("\n");
 }
 
-function TreeCard({ state, placed }: { state: State | null; placed: Placed }) {
+function TreeCard({ state, placed, onDialog }: { state: State | null; placed: Placed; onDialog: (d: DialogKind) => void }) {
   const node = placed.node;
   const status = statusOf(node);
+  const feature = featureOf(state, node);
   const resumable = !!node.run?.prompts;
   const canStart = node.status === "none" || node.status === "exited";
   const startLabel = resumable ? "继续会话" : "启动 Claude Code";
   const Icon = node.kind === "project" ? MessagesSquare : CodeXml;
-  return (
+  // Only a feature has a life cycle of its own here: rename it, remove it. The entry session is the
+  // requirement's; what can be done to the requirement is at the right of the tree's title.
+  const menu = feature ? featureMenu(feature, onDialog) : null;
+  const card = (
     <div
       role="treeitem"
       aria-level={placed.depth + 1}
@@ -102,27 +114,34 @@ function TreeCard({ state, placed }: { state: State | null; placed: Placed }) {
       <div className="mt-auto flex items-center gap-2">
         <StatusChip tone={status.tone} label={status.label} title={status.detail} />
         <span className="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{detailOf(node)}</span>
-        {/* The session's one action appears over the top-right corner while the card is pointed at,
-            so that the lines of the card keep the whole width. */}
-        {canStart ? (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="absolute top-1.5 right-1.5 size-6 rounded-md bg-card text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
-            aria-label={startLabel}
-            title={startLabel}
-            data-action={resumable ? "resume" : "start"}
-            onClick={(e) => {
-              e.stopPropagation();
-              startSession(node, resumable ? "resume" : "new");
-            }}
-          >
-            {resumable ? <RotateCcw /> : <Play />}
-          </Button>
-        ) : null}
       </div>
+      {/* What can be done from the card appears over its top-right corner while the card is pointed
+          at (index.css), so that the lines of the card keep the whole width. */}
+      {canStart || menu ? (
+        <div className="tcard-actions flex">
+          {canStart ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 rounded-md bg-card text-muted-foreground hover:text-foreground"
+              aria-label={startLabel}
+              title={startLabel}
+              data-action={resumable ? "resume" : "start"}
+              onClick={(e) => {
+                e.stopPropagation();
+                startSession(node, resumable ? "resume" : "new");
+              }}
+            >
+              {resumable ? <RotateCcw /> : <Play />}
+            </Button>
+          ) : null}
+          {menu ? <MoreButton label={`功能“${node.name}”的更多操作`} items={menu} action="card-more" className="bg-card" /> : null}
+        </div>
+      ) : null}
     </div>
   );
+  // Right-clicking a feature's card opens the same menu as its corner.
+  return menu ? <MoreOnRightClick items={menu}>{card}</MoreOnRightClick> : card;
 }
 
 /** The latest events of the requirement, read now and then while the tree is on screen. */
@@ -152,12 +171,17 @@ function readZoom(): number {
   }
 }
 
-export function RequirementTree({ view, onNewFeature }: { view: View; onNewFeature: () => void }) {
+export function RequirementTree({ view, onNewFeature, onDialog }: { view: View; onNewFeature: () => void; onDialog: (d: DialogKind) => void }) {
   const state = useStateValue();
   const { requirement } = view;
   const own = useMemo(() => (state?.nodes ?? []).filter((n) => n.requirementId === requirement?.id), [state, requirement?.id]);
   const busy = own.filter((n) => n.status === "running").length;
   const waiting = own.filter((n) => n.attention).length;
+  // A requirement that was put aside can be looked at and its sessions continued, but it is not
+  // worked in: it is taken back first.
+  const putAside = !!requirement?.archivedAt;
+  // What can be done to the requirement itself; taking it back has its own button beside the menu.
+  const menu = (requirement ? requirementMenu(requirement, onDialog) : []).filter((item) => item.action !== "restore-requirement");
   const events = useActivity(requirement?.id);
   const activity = useMemo(() => activityOf(events, own).slice(-40).reverse(), [events, own]);
 
@@ -204,9 +228,24 @@ export function RequirementTree({ view, onNewFeature }: { view: View; onNewFeatu
     <div className="absolute inset-0 flex min-w-0 flex-col bg-background" data-slot="tree-view">
       <header className="flex shrink-0 items-start gap-4 px-6 pt-4 pb-3">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[17px] leading-6 font-semibold" title={requirement?.title}>
-            {requirement?.title}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="min-w-0 truncate text-[17px] leading-6 font-semibold" title={requirement?.title}>
+              {requirement?.title}
+            </h1>
+            {putAside ? (
+              <span className="archived-chip" data-slot="archived-mark" title="这个需求已归档：它不在需求列表里，树和记录都保留">
+                <Archive />
+                已归档
+              </span>
+            ) : null}
+          </div>
+          {/* What the requirement is about, as the person wrote it. The whole of it is in the tooltip
+              and in 编辑需求; a line of it here tells requirements apart. */}
+          {requirement?.brief ? (
+            <p className="mt-0.5 truncate text-[12px] text-secondary-foreground" title={requirement.brief} data-slot="brief">
+              {requirement.brief}
+            </p>
+          ) : null}
           <p className="mt-0.5 text-[12px] text-muted-foreground tabular-nums">
             {own.length} 个会话
             {busy ? ` · ${busy} 个运行中` : ""}
@@ -226,10 +265,29 @@ export function RequirementTree({ view, onNewFeature }: { view: View; onNewFeatu
             />
           </div>
         </div>
-        <Button data-action="new-feature" className="mt-0.5" onClick={onNewFeature} disabled={!requirement}>
-          <Plus />
-          新建功能
-        </Button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {putAside ? (
+            <Button variant="outline" data-action="restore-requirement" className="mt-0.5" title="回到需求列表；树和记录不变" onClick={() => void restoreRequirement(requirement!.id)}>
+              <ArchiveRestore />
+              恢复到需求列表
+            </Button>
+          ) : (
+            <Button data-action="new-feature" className="mt-0.5" onClick={onNewFeature} disabled={!requirement}>
+              <Plus />
+              新建功能
+            </Button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label="更多" data-action="tree-more" className="mt-1.5">
+                <EllipsisVertical />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={4} className="w-48" onCloseAutoFocus={backToTerminal} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <MenuItems items={menu} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1 border-t border-border">
@@ -244,7 +302,7 @@ export function RequirementTree({ view, onNewFeature }: { view: View; onNewFeatu
                     ))}
                   </svg>
                   {layout.cards.map((p) => (
-                    <TreeCard key={p.node.id} state={state} placed={p} />
+                    <TreeCard key={p.node.id} state={state} placed={p} onDialog={onDialog} />
                   ))}
                 </div>
               </div>

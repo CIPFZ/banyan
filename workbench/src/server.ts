@@ -803,7 +803,8 @@ export async function startServer(cfg: Config): Promise<Running> {
         const feature = store.feature(m[1]!);
         if (!feature) throw new HttpError(404, "功能不存在");
         const body = (await readBody(req)) as { title?: unknown };
-        const title = text(body.title, 80);
+        // As long as a feature's name may be when it is created.
+        const title = text(body.title, 120);
         if (!title) throw new HttpError(400, "功能名称不能为空");
         feature.title = title;
         // The session is named after its feature; the branch keeps the name it was given.

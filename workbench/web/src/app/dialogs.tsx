@@ -1,6 +1,7 @@
 // The forms of the workbench: new project, new requirement, new feature, add or edit a repository,
-// and a confirmation before something is ended or removed. Each is a sheet with a clear title, a
-// line on what it is for, and one main action named after what it does.
+// and a confirmation before something is ended. Each is a sheet with a clear title, a line on what
+// it is for, and one main action named after what it does. The forms and confirmations of the life
+// cycle (renaming, putting aside, deleting) are in app/lifecycle.tsx, on the same Form.
 import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertDialog,
@@ -20,7 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/Segmented";
 import { api, request, type Feature, type NodeInfo, type Project, type Repo, type Requirement, type State } from "@/lib/api";
-import { removeRepo, retryClone, startSession } from "@/app/actions";
+import { retryClone, startSession } from "@/app/actions";
+import { backFromDialog } from "@/app/focus";
 import { navigate } from "@/state/route";
 import { getWorkbench } from "@/state/store";
 
@@ -29,7 +31,7 @@ interface Open {
   onOpenChange: (open: boolean) => void;
 }
 
-function Field({ label, hint, children, htmlFor }: { label: string; hint?: string; children: ReactNode; htmlFor?: string }) {
+export function Field({ label, hint, children, htmlFor }: { label: string; hint?: string; children: ReactNode; htmlFor?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={htmlFor} className="text-[13px]">
@@ -42,7 +44,7 @@ function Field({ label, hint, children, htmlFor }: { label: string; hint?: strin
 }
 
 /** Submits once, keeps the form open with the reason when it fails. */
-function useSubmit(onSubmit: () => Promise<void>, after: () => void) {
+export function useSubmit(onSubmit: () => Promise<void>, after: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
@@ -62,9 +64,9 @@ function useSubmit(onSubmit: () => Promise<void>, after: () => void) {
   return { error, busy, submit };
 }
 
-/** Waits until the workbench's state has caught up with what was just created. */
-async function waitFor(cond: (state: State) => boolean): Promise<void> {
-  for (let i = 0; i < 100; i++) {
+/** Waits until the workbench's state has caught up with what was just done (50 ms steps). */
+export async function waitFor(cond: (state: State) => boolean, tries = 100): Promise<void> {
+  for (let i = 0; i < tries; i++) {
     const state = getWorkbench().state;
     if (state && cond(state)) return;
     await new Promise((r) => setTimeout(r, 50));
@@ -72,7 +74,7 @@ async function waitFor(cond: (state: State) => boolean): Promise<void> {
   throw new Error("工作台没有及时更新状态，请刷新页面后再看");
 }
 
-function Form({
+export function Form({
   open,
   onOpenChange,
   title,
@@ -89,7 +91,7 @@ function Form({
         if (!form.busy) onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" onCloseAutoFocus={backFromDialog}>
         <form onSubmit={form.submit} noValidate className="flex flex-col gap-4">
           <DialogHeader className="pr-6">
             <DialogTitle className="text-[15px]">{title}</DialogTitle>
@@ -196,6 +198,7 @@ export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { r
   const form = useSubmit(
     async () => {
       if (!requirement) throw new Error("请先选择一个需求");
+      if (requirement.archivedAt) throw new Error("这个需求已归档。恢复它之后再新建功能");
       if (!repoId) throw new Error("请选择一个仓库");
       const created = await api<{ feature: Feature; node: NodeInfo }>(`/api/requirements/${requirement.id}/features`, {
         repoId,
@@ -246,13 +249,12 @@ export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { r
   );
 }
 
-export function RepoDialog({ projectId, repo, open, onOpenChange }: Open & { projectId: string | null; repo: Repo | null }) {
+export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Open & { projectId: string | null; repo: Repo | null; /** Asks before the repository is removed; the form closes. */ onRemove: (repoId: string) => void }) {
   const editing = !!repo;
   const [kind, setKind] = useState<"local" | "git">("local");
   const [location, setLocation] = useState("");
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => {
     if (open) {
       setKind(repo?.kind ?? "local");
@@ -303,7 +305,7 @@ export function RepoDialog({ projectId, repo, open, onOpenChange }: Open & { pro
                   重试克隆
                 </Button>
               ) : null}
-              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmRemove(true)}>
+              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onRemove(repo!.id)}>
                 移除
               </Button>
             </>
@@ -362,25 +364,12 @@ export function RepoDialog({ projectId, repo, open, onOpenChange }: Open & { pro
           <Textarea id="repo-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} className="min-h-16 text-[13px]" placeholder="这个仓库负责什么" />
         </Field>
       </Form>
-      <Confirm
-        open={confirmRemove}
-        onOpenChange={setConfirmRemove}
-        title={`移除“${repo?.name ?? ""}”？`}
-        confirmLabel="移除"
-        destructive
-        onConfirm={() => {
-          if (repo) removeRepo(repo);
-          setConfirmRemove(false);
-          onOpenChange(false);
-        }}
-      >
-        它会从项目里消失。按 Git 地址克隆的副本一并删除；本地仓库本身不受影响。已有功能在开发的仓库不能移除。
-      </Confirm>
     </>
   );
 }
 
-/** Asks before an action that cannot be taken back in the page. */
+/** Asks before an action that cannot be taken back in the page. The confirmations of the life
+ *  cycle (app/lifecycle.tsx) wait for the workbench before they close; this one does not. */
 export function Confirm({
   open,
   onOpenChange,
@@ -392,7 +381,7 @@ export function Confirm({
 }: Open & { title: string; confirmLabel: string; onConfirm: () => void; destructive?: boolean; children: ReactNode }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={backFromDialog}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-[13px]">{children}</AlertDialogDescription>

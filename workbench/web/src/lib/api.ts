@@ -25,6 +25,8 @@ export interface Requirement {
   title: string;
   brief: string;
   createdAt: string;
+  /** Set while the requirement is put aside: its tree and records stay, it leaves the list. */
+  archivedAt?: string;
 }
 export interface WorktreeInfo {
   branch: string;

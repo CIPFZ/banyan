@@ -180,23 +180,58 @@
   }
 }
 
-/* Rows of the sidebar and the session list. */
+/* Rows of the sidebar. A row is a button that opens what it names, and at its end a "more" button
+ * with what can be done to the project, the requirement or the repository. The button is there for
+ * the pointer and the keyboard, and takes its place only while the row is pointed at: the name
+ * keeps the whole width until then, and what follows the name does not move. */
 @layer components {
   .row {
-    @apply flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground/90 transition-colors outline-none select-none;
+    @apply flex h-8 w-full items-center rounded-md pr-1 pl-2 text-[13px] text-foreground/90 transition-colors select-none;
   }
-  .row:hover {
+  .row:hover,
+  .row:has(:focus-visible) {
     @apply bg-foreground/[0.05];
   }
   .row[data-selected="true"],
   .row[data-selected="true"]:hover {
     @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground;
   }
+  .row-main {
+    @apply flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none;
+  }
+  .row-main:focus-visible,
   .row:focus-visible {
     @apply ring-2 ring-ring/40;
   }
   .row:disabled {
     @apply pointer-events-none opacity-50;
+  }
+  .more-button {
+    @apply mx-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-4;
+  }
+  /* In a row or a card of a page the button has no width until the row or card is pointed at,
+   * focused with the keyboard, or its menu is open. */
+  [data-slot="item"] > .more-button {
+    @apply w-0 overflow-hidden opacity-0;
+  }
+  [data-slot="item"]:hover > .more-button,
+  [data-slot="item"]:has(:focus-visible) > .more-button,
+  [data-slot="item"] > .more-button[data-state="open"] {
+    @apply w-6 opacity-100;
+  }
+  /* A card of the project's pages, with the same "more" button at its end. */
+  .pcard {
+    @apply flex w-full items-center rounded-lg border border-border bg-card py-3 pr-3 pl-4 text-left transition-colors hover:bg-muted/50;
+  }
+  .pcard-main {
+    @apply flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none;
+  }
+  .pcard-main:focus-visible {
+    @apply ring-2 ring-ring/40;
+  }
+  /* That a requirement is put aside: a word in the corner of its title, not a colour of its own. */
+  .archived-chip {
+    @apply inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-[11px] font-medium text-muted-foreground [&_svg]:size-3;
   }
   .section-title {
     @apply px-2 pt-4 pb-1 text-[11px] font-medium text-muted-foreground select-none;
@@ -305,6 +340,17 @@
   }
   .tcard:focus-visible {
     @apply ring-2 ring-ring/50;
+  }
+  /* What can be done from a card (start or continue the session, the feature's menu) appears
+   * over its top-right corner while the card is pointed at, so that the lines of the card keep the
+   * whole width. */
+  .tcard-actions {
+    @apply absolute top-1.5 right-1.5 items-center gap-0.5 opacity-0 transition-opacity;
+  }
+  .tcard:hover .tcard-actions,
+  .tcard:has(:focus-visible) .tcard-actions,
+  .tcard:has([data-state="open"]) .tcard-actions {
+    @apply opacity-100;
   }
   .kbd {
     @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background px-1 text-[11px] text-muted-foreground;

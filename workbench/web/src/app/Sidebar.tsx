@@ -1,15 +1,29 @@
-// The sidebar: the projects, and under the chosen one its requirements and repositories. Two
-// levels at most. It shows where things are and what is going on; nothing here needs reading
-// in detail.
-import { ChevronDown, ChevronRight, FolderGit2, GitBranch, LayoutGrid, Plus } from "lucide-react";
+// The sidebar: the projects, and under the chosen one its overview, its requirements, its
+// repositories and the requirements that were put aside. Two levels at most. It shows where
+// things are and what is going on; nothing here needs reading in detail.
+//
+// Each row opens what it names. At its end sits a "more" button, there for the pointer and the
+// keyboard and shown while the row is pointed at, with what can be done to the project, the
+// requirement or the repository; right-clicking the row opens the same menu (app/lifecycle.tsx).
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, GitBranch, LayoutGrid, Plus } from "lucide-react";
+import { cn } from "cn";
 import { StatusMark } from "@/components/StatusMark";
-import type { NodeInfo, Repo } from "@/lib/api";
+import type { NodeInfo, Repo, Requirement } from "@/lib/api";
 import { statusOf, type Tone } from "@/lib/status";
 import { navigate } from "@/state/route";
 import { useStateValue } from "@/state/store";
+import { MoreButton, MoreOnRightClick, projectMenu, repoMenu, requirementMenu, type MenuItem } from "@/app/lifecycle";
 import type { View } from "@/app/useView";
 
-export type DialogKind = "project" | "requirement" | "feature" | { kind: "repo"; repo: Repo | null };
+/** What the page asks: a new project, requirement, feature or repository, or one of the dialogs
+ *  of the life cycle about the thing with that id (app/lifecycle.tsx). */
+export type DialogKind =
+  | "project"
+  | "requirement"
+  | "feature"
+  | { kind: "repo"; repo: Repo | null }
+  | { kind: "edit-project" | "delete-project" | "edit-requirement" | "archive-requirement" | "delete-requirement" | "rename-feature" | "delete-feature" | "delete-repo"; id: string };
 
 const CLONE_LABEL: Record<Repo["cloneStatus"], string> = { none: "", pending: "克隆中", ready: "", error: "克隆失败" };
 
@@ -47,16 +61,56 @@ function Label({ children, action, onAdd }: { children: string; action?: string;
   );
 }
 
+/** A row: a button that opens what it names, and, when there is something to do to it, at its end
+ *  the menu of that. A row without a menu only opens. */
+function Row({ selected, menu, more, children, ...button }: { selected?: boolean; menu?: MenuItem[]; more: string; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const row = (
+    <div className="row" data-slot="item" data-selected={selected}>
+      <button type="button" {...button} className="row-main">
+        {children}
+      </button>
+      {menu ? <MoreButton label={more} items={menu} /> : null}
+    </div>
+  );
+  return menu ? <MoreOnRightClick items={menu}>{row}</MoreOnRightClick> : row;
+}
+
 export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: DialogKind) => void; width: number }) {
   const state = useStateValue();
   const { project, requirement } = view;
   const projects = state?.projects ?? [];
-  const requirements = (state?.requirements ?? []).filter((r) => r.projectId === project?.id);
+  const own = (state?.requirements ?? []).filter((r) => r.projectId === project?.id);
+  // A requirement that was put aside leaves the list; it is kept under "已归档" further down.
+  const requirements = own.filter((r) => !r.archivedAt);
+  const archived = own.filter((r) => !!r.archivedAt);
   const repos = (state?.repos ?? []).filter((r) => r.projectId === project?.id);
+  const [showArchived, setShowArchived] = useState(false);
 
-  // A requirement opens on its tree: where its sessions and how they are doing are seen from
+  // A requirement opens on its tree: where its sessions are and how they are doing are seen from
   // there, and a session is entered from there.
-  const openRequirement = (requirementId: string, projectId: string) => navigate({ projectId, requirementId, nodeId: null });
+  const openRequirement = (r: Requirement, projectId: string) => navigate({ projectId, requirementId: r.id, nodeId: null });
+
+  const requirementRow = (r: Requirement, projectId: string) => {
+    const signal = signalOf((state?.nodes ?? []).filter((n) => n.requirementId === r.id));
+    const active = r.id === requirement?.id;
+    return (
+      <Row
+        key={r.id}
+        selected={active}
+        menu={requirementMenu(r, onDialog)}
+        more={`需求“${r.title}”的更多操作`}
+        data-req={r.id}
+        data-action="open-requirement"
+        title={r.title}
+        onClick={() => openRequirement(r, projectId)}
+      >
+        <StatusMark tone={signal.tone} />
+        <span className="min-w-0 flex-1 truncate">{r.title}</span>
+        {signal.waiting ? <span className="text-[11px] font-medium text-attention tabular-nums">{signal.waiting}</span> : null}
+        {active ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+      </Row>
+    );
+  };
 
   return (
     <nav aria-label="项目" style={{ width }} className="flex shrink-0 flex-col gap-px overflow-y-auto bg-window p-2 select-none" data-slot="sidebar">
@@ -66,10 +120,10 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
         const selected = p.id === project?.id;
         return (
           <div key={p.id} className="flex flex-col gap-px">
-            <button
-              type="button"
-              className="row"
-              data-selected={selected}
+            <Row
+              selected={selected}
+              menu={projectMenu(p, onDialog)}
+              more={`项目“${p.name}”的更多操作`}
               data-project={p.id}
               data-action={selected ? "collapse-project" : "open-project"}
               aria-expanded={selected}
@@ -79,49 +133,25 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
               <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
               <span className={selected ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1 truncate"}>{p.name}</span>
               {selected ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : null}
-            </button>
+            </Row>
             {selected ? (
               <div className="ml-[13px] flex flex-col gap-px border-l border-window-border pl-1.5">
-                <button
-                  type="button"
-                  className="row"
-                  data-selected={!requirement}
-                  data-action="open-overview"
+                <Row selected={!requirement} more="概览" data-action="open-overview"
                   onClick={() => navigate({ projectId: p.id, requirementId: null, nodeId: null })}
                 >
                   <LayoutGrid className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">概览</span>
-                </button>
+                </Row>
                 <Label action="new-requirement" onAdd={() => onDialog("requirement")}>需求</Label>
                 {requirements.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有需求</p> : null}
-                {requirements.map((r) => {
-                  const signal = signalOf((state?.nodes ?? []).filter((n) => n.requirementId === r.id));
-                  const active = r.id === requirement?.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      className="row"
-                      data-selected={active}
-                      data-req={r.id}
-                      data-action="open-requirement"
-                      title={r.title}
-                      onClick={() => openRequirement(r.id, p.id)}
-                    >
-                      <StatusMark tone={signal.tone} />
-                      <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                      {signal.waiting ? <span className="text-[11px] font-medium text-attention tabular-nums">{signal.waiting}</span> : null}
-                      {active ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" /> : null}
-                    </button>
-                  );
-                })}
+                {requirements.map((r) => requirementRow(r, p.id))}
                 <Label action="add-repo" onAdd={() => onDialog({ kind: "repo", repo: null })}>项目仓库</Label>
                 {repos.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有仓库</p> : null}
                 {repos.map((repo) => (
-                  <button
+                  <Row
                     key={repo.id}
-                    type="button"
-                    className="row"
+                    menu={repoMenu(repo, onDialog)}
+                    more={`仓库“${repo.name}”的更多操作`}
                     data-repo={repo.id}
                     data-action="edit-repo"
                     title={[repo.location, repo.note].filter(Boolean).join("\n")}
@@ -130,8 +160,22 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
                     <GitBranch className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{repo.name}</span>
                     <span className={repo.cloneStatus === "error" ? "shrink-0 text-[11px] text-attention" : "shrink-0 text-[11px] text-muted-foreground"}>{CLONE_LABEL[repo.cloneStatus]}</span>
-                  </button>
+                  </Row>
                 ))}
+                {/* Requirements that were put aside, closed until asked for: out of the way, not gone. */}
+                {archived.length ? (
+                  <>
+                    <button type="button" className="row" data-slot="item" data-action="toggle-archive" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                      <span className="row-main">
+                        <Archive className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">已归档</span>
+                        <span className="text-[11px] text-muted-foreground tabular-nums" data-slot="archived-count">{archived.length}</span>
+                      </span>
+                      <ChevronRight className={cn("ml-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform", showArchived && "rotate-90")} />
+                    </button>
+                    {showArchived ? <div className="flex flex-col gap-px" data-slot="archived">{archived.map((r) => requirementRow(r, p.id))}</div> : null}
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>

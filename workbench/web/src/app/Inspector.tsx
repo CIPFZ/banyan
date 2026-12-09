@@ -8,7 +8,7 @@ import { StatusChip } from "@/components/StatusMark";
 import { nodeById, type NodeInfo, type TimelineEntry } from "@/lib/api";
 import { ago, describe, shortTime, statusOf, unconfirmedText } from "@/lib/status";
 import { fetchTimeline, useStateValue } from "@/state/store";
-import { copyText, endSession, interruptSession, releaseSession, removeFeature, startSession } from "@/app/actions";
+import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
 import { Confirm } from "@/app/dialogs";
 import type { View } from "@/app/useView";
 
@@ -42,8 +42,6 @@ function Section({ title, children, action }: { title: string; children: ReactNo
   );
 }
 
-type Confirming = "end" | "remove" | null;
-
 /** What is in the feature's worktree but not committed. */
 function pendingText(w: { staged: number; unstaged: number; untracked: number } | null | undefined): string {
   if (!w) return "工作目录不存在";
@@ -53,9 +51,9 @@ function pendingText(w: { staged: number; unstaged: number; untracked: number } 
   return `${pending} 个文件：${parts.join("，")}`;
 }
 
-function NodeSection({ state, node, onRemoved, onClose }: { state: ReturnType<typeof useStateValue>; node: NodeInfo; onRemoved: () => void; onClose: () => void }) {
+function NodeSection({ state, node, onClose }: { state: ReturnType<typeof useStateValue>; node: NodeInfo; onClose: () => void }) {
   const status = statusOf(node);
-  const [confirming, setConfirming] = useState<Confirming>(null);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const feature = node.featureId ? state?.features.find((f) => f.id === node.featureId) ?? null : null;
   const repo = node.repoId ? state?.repos.find((r) => r.id === node.repoId) ?? null : null;
   const requirement = state?.requirements.find((r) => r.id === node.requirementId) ?? null;
@@ -129,13 +127,8 @@ function NodeSection({ state, node, onRemoved, onClose }: { state: ReturnType<ty
             </button>
           ) : null}
           {running ? (
-            <button type="button" data-action="end-session" className="text-primary underline-offset-2 hover:underline" onClick={() => setConfirming("end")}>
+            <button type="button" data-action="end-session" className="text-primary underline-offset-2 hover:underline" onClick={() => setConfirmingEnd(true)}>
               结束会话…
-            </button>
-          ) : null}
-          {feature && !running && node.status !== "unverified" ? (
-            <button type="button" data-action="remove-feature" className="text-destructive underline-offset-2 hover:underline" onClick={() => setConfirming("remove")}>
-              移除功能…
             </button>
           ) : null}
         </div>
@@ -146,31 +139,17 @@ function NodeSection({ state, node, onRemoved, onClose }: { state: ReturnType<ty
       </Section>
 
       <Confirm
-        open={confirming === "end"}
-        onOpenChange={(open) => !open && setConfirming(null)}
+        open={confirmingEnd}
+        onOpenChange={(open) => !open && setConfirmingEnd(false)}
         title="结束这个会话？"
         confirmLabel="结束会话"
         destructive
         onConfirm={() => {
           endSession(node);
-          setConfirming(null);
+          setConfirmingEnd(false);
         }}
       >
         Claude Code 的进程会被终止，正在进行的回复会中断。工作目录和未提交的改动都保留，之后可以继续原会话。
-      </Confirm>
-      <Confirm
-        open={confirming === "remove"}
-        onOpenChange={(open) => !open && setConfirming(null)}
-        title={`移除功能“${node.name}”？`}
-        confirmLabel="移除功能"
-        destructive
-        onConfirm={() => {
-          if (feature) removeFeature(node, feature.id);
-          setConfirming(null);
-          onRemoved();
-        }}
-      >
-        这个会话和功能的记录会从 Banyan 里移除。worktree、分支和提交都保留在 {node.cwd}。
       </Confirm>
     </>
   );
@@ -245,11 +224,11 @@ function RequirementSection({ view }: { view: View }) {
   );
 }
 
-export function Inspector({ view, width, onRemoved, onClose }: { view: View; width: number; onRemoved: () => void; onClose: () => void }) {
+export function Inspector({ view, width, onClose }: { view: View; width: number; onClose: () => void }) {
   const state = useStateValue();
   return (
     <aside aria-label="检查器" style={{ width }} className="flex shrink-0 flex-col overflow-y-auto bg-background select-none" data-slot="inspector">
-      {view.node ? <NodeSection state={state} node={view.node} onRemoved={onRemoved} onClose={onClose} /> : <RequirementSection view={view} />}
+      {view.node ? <NodeSection state={state} node={view.node} onClose={onClose} /> : <RequirementSection view={view} />}
     </aside>
   );
 }

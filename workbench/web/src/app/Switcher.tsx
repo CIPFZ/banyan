@@ -5,6 +5,7 @@ import { StatusMark } from "@/components/StatusMark";
 import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
 import { statusOf } from "@/lib/status";
 import { useStateValue } from "@/state/store";
+import { backToTerminal } from "@/app/focus";
 import { openSession } from "@/app/useView";
 
 interface Group {
@@ -19,7 +20,8 @@ function groupsOf(state: State | null): Group[] {
   for (const project of state.projects) {
     for (const requirement of state.requirements.filter((r) => r.projectId === project.id)) {
       const nodes = state.nodes.filter((n) => n.requirementId === requirement.id);
-      if (nodes.length) out.push({ key: requirement.id, heading: `${project.name} › ${requirement.title}`, nodes });
+      // The sessions of a requirement that was put aside stay reachable; the heading says which.
+      if (nodes.length) out.push({ key: requirement.id, heading: `${project.name} › ${requirement.title}${requirement.archivedAt ? "（已归档）" : ""}`, nodes });
     }
   }
   return out;
@@ -36,7 +38,7 @@ export function Switcher({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const state = useStateValue();
   const groups = groupsOf(state);
   return (
-    <CommandDialog title="切换会话" description="按名称、仓库或分支找到会话" open={open} onOpenChange={onOpenChange} className="sm:max-w-lg">
+    <CommandDialog title="切换会话" description="按名称、仓库或分支找到会话" open={open} onOpenChange={onOpenChange} onCloseAutoFocus={backToTerminal} className="sm:max-w-lg">
       <Command>
         <CommandInput placeholder="搜索会话…" />
         <CommandList className="max-h-80">

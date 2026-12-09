@@ -2,20 +2,19 @@
 // is and how it is doing, and what can be done to it. It replaces the tree while the person is in
 // the session; leaving does not end the session.
 import { useState } from "react";
-import { ChevronLeft, Copy, EllipsisVertical, Flag, FolderX, Play, Power, RotateCcw, Square } from "lucide-react";
+import { ChevronLeft, Copy, EllipsisVertical, Flag, Play, Power, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusChip } from "@/components/StatusMark";
 import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
 import { statusOf } from "@/lib/status";
-import { copyText, endSession, interruptSession, releaseSession, removeFeature, startSession } from "@/app/actions";
+import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
+import { backToTerminal } from "@/app/focus";
 import { backToTree } from "@/app/useView";
 import { Confirm } from "@/app/dialogs";
 
-type Confirming = "end" | "remove" | null;
-
 export function NodeHeader({ state, node }: { state: State | null; node: NodeInfo }) {
-  const [confirming, setConfirming] = useState<Confirming>(null);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const status = statusOf(node);
   const feature = featureOf(state, node);
   const repo = repoOf(state, node.repoId);
@@ -60,7 +59,7 @@ export function NodeHeader({ state, node }: { state: State | null; node: NodeInf
               <EllipsisVertical />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={4} className="w-60">
+          <DropdownMenuContent align="end" sideOffset={4} className="w-60" onCloseAutoFocus={backToTerminal}>
             <DropdownMenuItem onSelect={() => copyText(node.cwd, "目录")} data-action="copy-path">
               <Copy />
               复制工作目录
@@ -80,50 +79,29 @@ export function NodeHeader({ state, node }: { state: State | null; node: NodeInf
             {node.status === "running" ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setConfirming("end")} data-action="end-session">
+                <DropdownMenuItem variant="destructive" onSelect={() => setConfirmingEnd(true)} data-action="end-session">
                   <Power />
                   结束会话…
                 </DropdownMenuItem>
               </>
             ) : null}
-            {feature && node.status !== "running" && node.status !== "unverified" ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setConfirming("remove")} data-action="remove-feature">
-                  <FolderX />
-                  移除功能…
-                </DropdownMenuItem>
-              </>
-            ) : null}
+            {/* Removing the feature is done to the feature, so it is in the menu of its card in the tree. */}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
       <Confirm
-        open={confirming === "end"}
-        onOpenChange={(open) => !open && setConfirming(null)}
+        open={confirmingEnd}
+        onOpenChange={(open) => !open && setConfirmingEnd(false)}
         title="结束这个会话？"
         confirmLabel="结束会话"
         destructive
         onConfirm={() => {
           endSession(node);
-          setConfirming(null);
+          setConfirmingEnd(false);
         }}
       >
         Claude Code 的进程会被终止，正在进行的回复会中断。工作目录和未提交的改动都保留，之后可以继续原会话。
-      </Confirm>
-      <Confirm
-        open={confirming === "remove"}
-        onOpenChange={(open) => !open && setConfirming(null)}
-        title={`移除功能“${node.name}”？`}
-        confirmLabel="移除功能"
-        destructive
-        onConfirm={() => {
-          if (feature) removeFeature(node, feature.id);
-          setConfirming(null);
-        }}
-      >
-        这个会话和功能的记录会从 Banyan 里移除。worktree、分支和提交都保留在 {node.cwd}。
       </Confirm>
     </div>
   );

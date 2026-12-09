@@ -16,10 +16,11 @@ import { Switcher } from "@/app/Switcher";
 import { TerminalStage } from "@/app/TerminalStage";
 import { Toolbar } from "@/app/Toolbar";
 import { NewFeatureDialog, NewProjectDialog, NewRequirementDialog, RepoDialog } from "@/app/dialogs";
+import { LifecycleDialogs } from "@/app/lifecycle";
 import { terminals } from "@/terminal/term";
 import { Home } from "@/app/pages/Home";
 import { Overview } from "@/app/pages/Overview";
-import { backToTree, useView } from "@/app/useView";
+import { useView } from "@/app/useView";
 import { LIMITS, getLayout, useLayout } from "@/state/layout";
 import { addChord, addPlain, isCommand } from "@/state/shortcuts";
 import { logout, markSeen, start, useWorkbench } from "@/state/store";
@@ -79,6 +80,7 @@ export default function App() {
   }, [wb.state]);
 
   const closeDialog = () => setDialog(null);
+  const repoForm = dialog && typeof dialog === "object" && dialog.kind === "repo" ? dialog : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-window text-foreground">
@@ -107,7 +109,7 @@ export default function App() {
              when open, stands to the right of this whole view. */}
           <div className="relative min-w-0 flex-1">
             {/* The tree, where the person sees how the requirement's sessions are doing and enters one. */}
-            {inTree ? <RequirementTree view={view} onNewFeature={() => setDialog("feature")} /> : null}
+            {inTree ? <RequirementTree view={view} onNewFeature={() => setDialog("feature")} onDialog={setDialog} /> : null}
 
             {/* The session on screen, or the project's pages. It only lies under the tree: the
                 terminals' host element stays in the page for as long as the page lives, so that a
@@ -116,7 +118,7 @@ export default function App() {
               {node ? <NodeHeader state={wb.state} node={node} /> : null}
               <div className="relative min-h-0 flex-1 bg-terminal">
                 <TerminalStage node={requirement ? node : null} />
-                {wb.state && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} /> : null}
+                {wb.state && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} onDialog={setDialog} /> : null}
                 {!wb.state && !wb.loggedOut ? (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-window text-[13px] text-muted-foreground" role="status">
                     正在连接 Banyan…
@@ -129,7 +131,7 @@ export default function App() {
           {showInspector ? (
             <>
               <SplitHandle side="right" width={layout.inspectorWidth} min={LIMITS.inspectorWidth[0]} max={LIMITS.inspectorWidth[1]} onChange={(w) => setLayout({ inspectorWidth: w })} label="调整检查器宽度" />
-              <Inspector view={view} width={layout.inspectorWidth} onRemoved={backToTree} onClose={() => setLayout({ inspector: false })} />
+              <Inspector view={view} width={layout.inspectorWidth} onClose={() => setLayout({ inspector: false })} />
             </>
           ) : null}
         </main>
@@ -140,10 +142,13 @@ export default function App() {
       <NewFeatureDialog requirement={requirement} open={dialog === "feature"} onOpenChange={(open) => !open && closeDialog()} />
       <RepoDialog
         projectId={project?.id ?? null}
-        repo={dialog && typeof dialog === "object" ? dialog.repo : null}
-        open={!!dialog && typeof dialog === "object"}
+        repo={repoForm?.repo ?? null}
+        open={!!repoForm}
         onOpenChange={(open) => !open && closeDialog()}
+        // "移除" in the form hands over to the confirmation, which is one of the life cycle's.
+        onRemove={(repoId) => setDialog({ kind: "delete-repo", id: repoId })}
       />
+      <LifecycleDialogs dialog={dialog} onClose={closeDialog} />
       <Switcher open={switcher} onOpenChange={setSwitcher} />
       <Toaster theme="dark" position="bottom-right" closeButton />
 
