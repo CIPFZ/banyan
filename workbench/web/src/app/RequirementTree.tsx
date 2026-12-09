@@ -199,7 +199,9 @@ export function RequirementTree({ view, onNewFeature }: { view: View; onNewFeatu
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-slot="tree-view">
+    // The tree takes the whole height of the main area whatever the activity column holds: it was
+    // as tall as that column, so a requirement with nothing in it had its cards cut off.
+    <div className="absolute inset-0 flex min-w-0 flex-col bg-background" data-slot="tree-view">
       <header className="flex shrink-0 items-start gap-4 px-6 pt-4 pb-3">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[17px] leading-6 font-semibold" title={requirement?.title}>
