@@ -1,0 +1,85 @@
+{
+ "10": {
+  "sessions": 10,
+  "mirrors": {
+   "cpuSecondsPer10": 0.51,
+   "memoryMB": 97
+  },
+  "clients": {
+   "cpuSecondsPer10": 0.58,
+   "messagesPerSecond": 111,
+   "kBPerSecond": 334,
+   "memoryMB": 137
+  },
+  "typing": {
+   "n": 30,
+   "p50": 0.5,
+   "p95": 0.9,
+   "max": 2.6
+  },
+  "requests": {
+   "n": 30,
+   "p50": 1.1,
+   "p95": 1.5,
+   "max": 3.3,
+   "statekB": 8
+  },
+  "memoryAfterStopMB": 140
+ },
+ "30": {
+  "sessions": 30,
+  "mirrors": {
+   "cpuSecondsPer10": 1.13,
+   "memoryMB": 177
+  },
+  "clients": {
+   "cpuSecondsPer10": 1.28,
+   "messagesPerSecond": 340,
+   "kBPerSecond": 1004,
+   "memoryMB": 216
+  },
+  "typing": {
+   "n": 30,
+   "p50": 0.5,
+   "p95": 0.6,
+   "max": 1.4
+  },
+  "requests": {
+   "n": 30,
+   "p50": 1.4,
+   "p95": 1.6,
+   "max": 3.2,
+   "statekB": 30
+  },
+  "memoryAfterStopMB": 226
+ },
+ "100": {
+  "sessions": 100,
+  "mirrors": {
+   "cpuSecondsPer10": 3.02,
+   "memoryMB": 357
+  },
+  "clients": {
+   "cpuSecondsPer10": 4.28,
+   "messagesPerSecond": 1164,
+   "kBPerSecond": 3344,
+   "memoryMB": 481
+  },
+  "typing": {
+   "n": 30,
+   "p50": 0.5,
+   "p95": 0.6,
+   "max": 2.7
+  },
+  "requests": {
+   "n": 30,
+   "p50": 3.3,
+   "p95": 4.2,
+   "max": 8.4,
+   "statekB": 101
+  },
+  "memoryAfterStopMB": 525
+ },
+ "label": "after",
+ "at": "2026-12-09T08:33:02.014Z"
+}

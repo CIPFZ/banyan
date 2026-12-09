@@ -1,0 +1,174 @@
+{
+ "label": "after",
+ "at": "2026-12-09T09:48:45.097Z",
+ "build": {
+  "renderer": "dom",
+  "dpr": 1,
+  "userAgent": "HeadlessChrome/159.0.8154.6 Safari/537.36"
+ },
+ "typing": {
+  "n": 40,
+  "p50": 26.1,
+  "p95": 34.5,
+  "max": 34.8,
+  "longTasks": 0,
+  "longestPause": 0,
+  "pausedMs": 0,
+  "frames": 392,
+  "framesOver50": 0,
+  "worstFrame": 17,
+  "page": {
+   "scriptMsPerSecond": 5,
+   "layoutMsPerSecond": 1,
+   "styleMsPerSecond": 1,
+   "busyMsPerSecond": 26,
+   "heapMB": 18,
+   "domNodes": 1146
+  }
+ },
+ "burst": {
+  "ms": 748,
+  "longTasks": 0,
+  "longestPause": 0,
+  "pausedMs": 0,
+  "frames": 67,
+  "framesOver50": 3,
+  "worstFrame": 133,
+  "page": {
+   "scriptMsPerSecond": 558,
+   "layoutMsPerSecond": 7,
+   "styleMsPerSecond": 10,
+   "busyMsPerSecond": 777,
+   "heapMB": 16,
+   "domNodes": 323
+  }
+ },
+ "sessions": [
+  {
+   "sessions": 12,
+   "idle": {
+    "longTasks": 0,
+    "longestPause": 0,
+    "pausedMs": 0,
+    "frames": 354,
+    "framesOver50": 0,
+    "worstFrame": 17,
+    "page": {
+     "scriptMsPerSecond": 3,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 32,
+     "heapMB": 12,
+     "domNodes": 269
+    }
+   },
+   "busy": {
+    "drawing": 10,
+    "typing": {
+     "n": 40,
+     "p50": 25.7,
+     "p95": 33,
+     "max": 33.5
+    },
+    "longTasks": 4,
+    "longestPause": 499,
+    "pausedMs": 1710,
+    "frames": 957,
+    "framesOver50": 4,
+    "worstFrame": 517,
+    "page": {
+     "scriptMsPerSecond": 3,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 19,
+     "heapMB": 10,
+     "domNodes": 289
+    }
+   }
+  },
+  {
+   "sessions": 53,
+   "idle": {
+    "longTasks": 27,
+    "longestPause": 168,
+    "pausedMs": 3412,
+    "frames": 529,
+    "framesOver50": 27,
+    "worstFrame": 183,
+    "page": {
+     "scriptMsPerSecond": 6,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 43,
+     "heapMB": 24,
+     "domNodes": 836
+    }
+   },
+   "busy": {
+    "drawing": 30,
+    "typing": {
+     "n": 40,
+     "p50": 26,
+     "p95": 32.8,
+     "max": 33.2
+    },
+    "longTasks": 27,
+    "longestPause": 428,
+    "pausedMs": 6945,
+    "frames": 1016,
+    "framesOver50": 28,
+    "worstFrame": 433,
+    "page": {
+     "scriptMsPerSecond": 3,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 20,
+     "heapMB": 11,
+     "domNodes": 346
+    }
+   }
+  },
+  {
+   "sessions": 184,
+   "idle": {
+    "longTasks": 98,
+    "longestPause": 202,
+    "pausedMs": 11446,
+    "frames": 770,
+    "framesOver50": 99,
+    "worstFrame": 217,
+    "page": {
+     "scriptMsPerSecond": 14,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 68,
+     "heapMB": 25,
+     "domNodes": 383
+    }
+   },
+   "busy": {
+    "drawing": 100,
+    "typing": {
+     "n": 40,
+     "p50": 26,
+     "p95": 34.7,
+     "max": 36.1
+    },
+    "longTasks": 91,
+    "longestPause": 425,
+    "pausedMs": 22348,
+    "frames": 1262,
+    "framesOver50": 97,
+    "worstFrame": 450,
+    "page": {
+     "scriptMsPerSecond": 3,
+     "layoutMsPerSecond": 0,
+     "styleMsPerSecond": 0,
+     "busyMsPerSecond": 22,
+     "heapMB": 14,
+     "domNodes": 403
+    }
+   }
+  }
+ ]
+}

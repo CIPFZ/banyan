@@ -1,8 +1,15 @@
-// One xterm.js terminal, for the session on screen. It is made when the first session is shown and
-// kept for the life of the page; the page hands it from session to session. What the session before
-// showed is let go, and the new session's screen arrives from the workbench (which keeps every
-// session's screen) before the pane is shown. So a page with a hundred sessions costs what one
-// terminal costs, where it used to hold a live terminal for every session ever looked at.
+// One terminal, for the session on screen. The page holds no other: a session that is not on
+// screen has no terminal here (the workbench keeps every session's screen), so a page with a
+// hundred sessions costs what one terminal costs, where it used to hold a live terminal for every
+// session ever looked at, each parsing and drawing in the background.
+//
+// Making a terminal, and its drawing, is the costlier part of entering a session, so the terminal
+// is kept for the next session shown in its place, and let go of only when its screen has to start
+// over in a way that may not be trusted (the watch below). Nothing of the session shown before
+// reaches the next one: before a new screen the terminal is given its full reset (RIS), written
+// like anything else, so that it comes after whatever was still waiting to be drawn. That this is
+// so is looked at by `modes.mjs` of the measurements (keys go out plainly, text wraps, mouse
+// tracking and character sets are off).
 //
 // React never reconciles this element: this class owns it, and only reports whether the session on
 // screen has a screen to show. Carried over from the phase-1 page, where it was verified with real
@@ -23,13 +30,23 @@ const RENDERER_KEY = "banyan.terminal.renderer";
 /** As much scrollback as the workbench keeps of a session's screen: that is what comes back when
  *  the session is shown again, so more would only hold what is never seen. */
 const SCROLLBACK = 2000;
+/** How long the screen of the session on screen may take to arrive after the workbench was reached.
+ *  A session that is shown again gets it in a few tens of milliseconds; when none has come in this
+ *  time something is stuck, and the terminal is made anew. */
+const SCREEN_WITHIN_MS = 5000;
+/** How often the page tells the workbench what a key cost, for its log. */
+const REPORT_EVERY_MS = 60_000;
+const REPORTED_KEYS = 240;
 
-/** The session on screen and the one terminal that shows it. */
+/** A session on screen and the terminal that shows it. */
 export interface Pane {
   id: string;
   root: HTMLElement;
+  /** The terminal showing this session; kept when the showing ends, for the session shown next. */
   term: Terminal;
+  fit: FitAddon;
   renderer: Renderer;
+  observer: ResizeObserver;
   ws: WebSocket | null;
   size: { cols: number; rows: number };
   /** Whether anything of this session is on screen: a replayed screen or output that arrived. */
@@ -47,15 +64,6 @@ interface Remembered {
   text: string;
 }
 
-const NOTE = "\x1b[33m";
-/** How long the screen of the session on screen may take to arrive after the workbench was reached.
- *  A session that is shown again gets it in a few milliseconds; when none has come in this time,
- *  something is stuck (the terminal library, or its drawing), and the terminal is made anew. */
-const SCREEN_WITHIN_MS = 5000;
-/** How often the page tells the workbench what a key cost, for its log. */
-const REPORT_EVERY_MS = 60_000;
-const REPORTED_KEYS = 240;
-
 /** One key, as the person who typed it feels it: when it left the terminal, when the workbench's
  *  answer came (the program's echo: the workbench, the program and the network both ways), and when
  *  that answer was drawn in a frame. */
@@ -64,6 +72,11 @@ interface Pulse {
   arrived?: number;
   drawn?: number;
 }
+
+const NOTE = "\x1b[33m";
+/** The terminal's own full reset: everything a program set is as it was when the terminal was
+ *  made. Being written, not called, it keeps its place in the order of what is written. */
+const RESET = "\x1bc";
 
 const middle = (xs: number[], part: number): number | null => {
   if (!xs.length) return null;
@@ -81,11 +94,8 @@ function screenOf(p: Pane): string {
 export class Terminals {
   private host: HTMLElement | null = null;
   private pane: Pane | null = null;
-  /** The terminal with no session on screen (the person is on the tree): kept for the next session,
-   *  as making one costs a drawing context and the browser allows a few of them. */
-  private idle: Pane | null = null;
-  private fit: FitAddon | null = null;
-  private observer: ResizeObserver | null = null;
+  /** The pane let go of most recently, with its terminal: kept for the session shown next. */
+  private spare: Pane | null = null;
   private seen = new Map<string, Remembered>();
   /** Sessions that left the workbench: nothing is shown or asked for them again. */
   private gone = new Set<string>();
@@ -157,16 +167,18 @@ export class Terminals {
   /** Tells when a session starts or stops having a screen, or being shown (React reads again). */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   private notify(): void {
     for (const l of this.listeners) l();
   }
 
-  /** Shows a session in the one terminal, taking the place of the session shown before it (the
-   *  workbench keeps that one's screen, so nothing of it is lost). With no session, the terminal is
-   *  let go of the page and waits. */
+  /** Shows a session in the one place the page has for a terminal, in the place of the session
+   *  shown before it (the workbench keeps that one's screen, so nothing of it is lost). With no
+   *  session, nothing is held. */
   select(id: string | null, focus: boolean): void {
     if (id && this.gone.has(id)) return;
     if (id && this.pane?.id === id) {
@@ -183,7 +195,8 @@ export class Terminals {
     const before = this.pane;
     if (before) {
       this.remade.delete(before.id);
-      // Let go of what it showed, keeping where the person had scrolled to and the screen as it was.
+      // Where the person had scrolled to, and the screen as it was, are kept for when the session
+      // is shown again.
       const b = before.term.buffer.active;
       const earlier = this.seen.get(before.id);
       if (!this.gone.has(before.id)) {
@@ -192,46 +205,52 @@ export class Terminals {
           text: before.screen ? screenOf(before) : (earlier?.text ?? ""),
         });
       }
-      if (before.ws) {
-        before.ws.onclose = null;
-        before.ws.close();
-        before.ws = null;
-      }
-      before.id = "";
-      before.root.dataset.node = "";
+      // Hidden and kept, with its terminal, for the session shown next. There is one such pane at
+      // most: the one kept is taken by the session shown next.
+      this.spare = null;
+      this.release(before);
+      this.spare = before;
+      this.pane = null;
     }
     this.focusWhenReady = focus;
     if (!id || !this.host || this.stopped) {
-      this.pane = null;
-      if (before) {
-        before.screen = false;
-        before.ready = false;
-        before.root.classList.remove("ready");
-        before.root.remove();
-        this.idle = before;
-      }
       this.notify();
       return;
     }
-    const p = before ?? this.idle ?? this.create();
-    this.idle = null;
+    const kept = this.spare;
+    const p = kept ?? this.create();
+    this.spare = null;
     this.pane = p;
     p.id = id;
     p.root.dataset.node = id;
-    p.screen = false;
-    this.setReady(p, false);
     this.host.append(p.root);
-    this.refit(p);
+    p.observer.observe(p.root);
+    // Nothing of what the terminal showed before is kept, and the pane stays out of sight until
+    // the workbench's screen of this session is written.
+    if (kept) this.startOver(p, true);
+    this.sendSize(p);
     this.connect(p);
     this.notify();
   }
 
+  /** A new pane with its terminal, shown to nobody yet. */
   private create(): Pane {
     if (!this.host) throw new Error("terminals have no host element yet");
     const root = document.createElement("div");
     root.className = "term-pane active";
     this.host.append(root);
+    const p: Pane = { id: "", root, term: undefined as unknown as Terminal, fit: undefined as unknown as FitAddon, renderer: "dom", observer: new ResizeObserver(() => this.pane === p && this.sendSize(p)), ws: null, size: { cols: 0, rows: 0 }, screen: false, ready: false };
+    p.observer.observe(root);
+    this.mount(p);
+    // Fitted before anything is written: a screen is drawn for the size the session has, and would
+    // come out wrapped at the terminal's starting width until it was fitted.
+    this.sendSize(p);
+    return p;
+  }
 
+  /** The terminal in a pane, with all that is attached to it: made for a pane that has none, it
+   *  lives as long as the page shows sessions in it. */
+  private mount(p: Pane): void {
     const term = new Terminal({
       cursorBlink: true,
       scrollback: SCROLLBACK,
@@ -241,11 +260,10 @@ export class Terminals {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    this.fit = fit;
-    term.open(root);
-    const renderer = this.loadRenderer(term);
-
-    const p: Pane = { id: "", root, term, renderer, ws: null, size: { cols: 0, rows: 0 }, screen: false, ready: false };
+    term.open(p.root);
+    p.term = term;
+    p.fit = fit;
+    p.renderer = this.loadRenderer(term);
 
     term.onData((d) => {
       if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d }));
@@ -297,9 +315,39 @@ export class Terminals {
       }
       return true;
     });
-    this.observer = new ResizeObserver(() => this.pane && this.sendSize(this.pane));
-    this.observer.observe(root);
-    return p;
+  }
+
+  /** A pane that is not shown any more: its socket is closed and its element leaves the page. Its
+   *  terminal stays, to show the next session in. */
+  private release(p: Pane): void {
+    p.observer.disconnect();
+    if (p.ws) {
+      p.ws.onclose = null;
+      p.ws.close();
+      p.ws = null;
+    }
+    this.setReady(p, false);
+    p.root.remove();
+  }
+
+  /** Ends a pane for good, its terminal with it. */
+  private dispose(p: Pane): void {
+    this.release(p);
+    // The add-ons (the fitting, the drawing) are let go of with it; the drawing gives up its
+    // context at once, which the browser would otherwise count against its few.
+    p.term.dispose();
+    p.screen = false;
+  }
+
+  /** The screen of the pane starts over: nothing of what was shown is kept. With `hidden`, the pane
+   *  stays out of sight until something new has been written (another session is to be shown here;
+   *  the connection had dropped and the workbench's screen is about to come); without it, what the
+   *  page says of a session that has no screen is shown at once (a new run is starting in it). */
+  private startOver(p: Pane, hidden: boolean): void {
+    p.term.write(RESET);
+    p.term.clearSelection();
+    p.screen = false;
+    this.setReady(p, !hidden);
   }
 
   /** The faster drawing, when the browser can do it; the person may have asked for the library's own. */
@@ -326,8 +374,8 @@ export class Terminals {
   }
 
   /** Drops what is kept of sessions that left the workbench (a feature, a requirement or a project
-   *  was deleted), and empties the terminal when one of them was on screen. Nothing is asked for
-   *  them again: there is nothing left to reach. */
+   *  was deleted), and shows nothing when one of them was on screen. Nothing is asked for them
+   *  again: there is nothing left to reach. */
   forgetMissing(live: Set<string>): void {
     for (const id of this.seen.keys()) {
       if (live.has(id)) continue;
@@ -353,7 +401,7 @@ export class Terminals {
 
   private refit(p: Pane | undefined): void {
     if (!p) return;
-    requestAnimationFrame(() => this.sendSize(p));
+    requestAnimationFrame(() => this.pane === p && this.sendSize(p));
   }
 
   /** The size of the pane changed while it was hidden (the layout moved): measure again. */
@@ -362,41 +410,24 @@ export class Terminals {
   }
 
   private sendSize(p: Pane): void {
-    const dims = this.fit?.proposeDimensions();
+    const dims = p.fit.proposeDimensions();
     if (!dims || !dims.cols || !dims.rows) return;
     // The terminal is fitted whenever the space it has no longer matches it, which can happen
     // while it was hidden or when the page was zoomed. The session is told only when its size
     // differs from the one the workbench was last given, so that showing a pane does not touch it.
-    if (dims.cols !== p.term.cols || dims.rows !== p.term.rows) this.fit?.fit();
+    if (dims.cols !== p.term.cols || dims.rows !== p.term.rows) p.fit.fit();
     if (p.term.cols === p.size.cols && p.term.rows === p.size.rows) return;
     p.size = { cols: p.term.cols, rows: p.term.rows };
     if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "resize", cols: p.term.cols, rows: p.term.rows }));
   }
 
+  /** Asks the workbench for the session's screen. With nothing shown of this session yet, the pane
+   *  stays out of sight until the workbench has said whether it has a screen; after a connection
+   *  that dropped, what was on screen stays until the answer comes. */
   private connect(p: Pane, attempt = 0): void {
     if (this.stopped || this.gone.has(p.id)) return;
-    // With nothing shown of this session yet, the pane stays out of sight until the workbench has
-    // said whether it has a screen. After a connection that dropped, what was on screen stays.
     if (!p.screen) this.setReady(p, false);
-    // What the terminal still has to draw (of the session before, when this one takes its place)
-    // is drawn first; then the screen is cleared (the library clears at once, it does not queue
-    // that) and the workbench is asked for this session's.
-    p.term.write("", () => {
-      if (this.pane !== p || p.ws || this.stopped || this.gone.has(p.id)) return;
-      if (!p.screen) p.term.reset();
-      this.open(p, attempt);
-    });
-  }
-
-  /** Ends a pane for good: its socket, its terminal and its element. */
-  private dispose(p: Pane): void {
-    if (p.ws) {
-      p.ws.onclose = null;
-      p.ws.close();
-      p.ws = null;
-    }
-    p.term.dispose();
-    p.root.remove();
+    this.open(p, attempt);
   }
 
   /** The workbench was reached for this session: its screen must arrive now. */
@@ -433,12 +464,9 @@ export class Terminals {
       if (p.ws !== ws) return;
       const msg = JSON.parse(String(ev.data));
       if (msg.t === "snapshot") {
-        // A screen was on show (the connection had dropped and is back): it gives way to the
-        // workbench's now, and the pane is out of sight for the moment in between.
-        if (p.screen) {
-          this.setReady(p, false);
-          p.term.reset();
-        }
+        // A screen was on show (the connection had dropped and is back): the workbench's now takes
+        // its place, and the pane is out of sight for the moment in between.
+        if (p.screen) this.startOver(p, true);
         // The workbench has no screen for a session that has not run in it; the page then says so
         // in its own words instead.
         p.screen = !!msg.d;
@@ -476,8 +504,7 @@ export class Terminals {
       } else if (msg.t === "reset") {
         // A new run started in this session: its screen replaces what the previous run left, and
         // the page says that Claude Code is starting until the run has written something.
-        p.term.reset();
-        p.screen = false;
+        this.startOver(p, false);
         this.notify();
       } else if (msg.t === "exit") {
         this.setReady(p, true);
@@ -488,7 +515,7 @@ export class Terminals {
     ws.onclose = () => {
       if (p.ws !== ws) return;
       p.ws = null;
-      if (!this.stopped && !this.gone.has(p.id)) setTimeout(() => this.connect(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+      if (!this.stopped && !this.gone.has(p.id)) setTimeout(() => this.pane === p && this.connect(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
     };
   }
 

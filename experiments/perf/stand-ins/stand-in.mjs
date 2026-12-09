@@ -37,7 +37,19 @@ const LINE = (i, width) => c("\x1b[38;5;247m", String(i).padStart(4, " "), " │
 
 if (options.mode === "echo") {
   process.stdout.write(`[stand-in] echo ${nodeId}\r\n`);
-  process.stdin.on("data", (d) => process.stdout.write(d));
+  // With `osc52`, every key is followed by the sequence Claude Code uses to put its own mouse
+  // selection on the clipboard: the page should honour it each time.
+  const copy = (what) => `\x1b]52;c;${Buffer.from(`copied:${what}`).toString("base64")}\x07`;
+  // With `hex`, what was received is written as hexadecimal: what the terminal made of a key.
+  process.stdin.on("data", (d) => process.stdout.write(options.osc52 ? d + copy(d) : options.hex ? `${Buffer.from(d).toString("hex")} ` : d));
+} else if (options.mode === "modes") {
+  // Sets every state a program can leave in a terminal: mouse tracking, focus reports, bracketed
+  // paste, margins, a graphics character set, origin mode, application cursor keys, insert mode,
+  // no wrapping, a hidden cursor, reverse video, the other screen, the kitty keyboard protocol,
+  // cleared tab stops, a saved cursor and a colour. Keeps stdin open, so the run goes on.
+  process.stdout.write("\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1005h\x1b[?1006h\x1b[?1004h\x1b[?2004h\x1b[?2026h\x1b[5;20r\x1b(0\x1b)0\x1b[?6h\x1b[?1h\x1b=\x1b[4h\x1b[?7l\x1b[?25l\x1b[?5h\x1b[?1049h\x1b[>5u\x1b[g\x1b7\x1b[38;5;196m\x1b[?2026h\x1b[H");
+  process.stdout.write("[stand-in] modes set\r\n");
+  process.stdin.on("data", () => undefined);
 } else if (options.mode === "burst") {
   // Prints many lines at once, then stays: what a tool's long output is like.
   const count = options.count ?? 20000;
