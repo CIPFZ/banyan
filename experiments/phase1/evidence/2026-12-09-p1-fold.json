@@ -1,0 +1,95 @@
+{
+ "date": "2026-12-09",
+ "environment": {
+  "node": "v22.23.3",
+  "tclaude": "@tencent/tclaude 0.1.12",
+  "git": "git version 2.35.1",
+  "holder": "direct",
+  "permissionMode": "default",
+  "dataDir": "/root/.banyan-verify-ui",
+  "note": "受控验证：sample-backend、sample-frontend 是明确标注的示例仓库；自用一步使用真实仓库的候选克隆。所有回复来自真实的 Claude Code 会话，输入由无头浏览器经页面发送。"
+ },
+ "steps": [
+  {
+   "code": "w",
+   "title": "补充：点所选的项目收起它的内容，再点展开，屏幕不变；点另一个项目则打开并展开",
+   "ok": true,
+   "at": "2026-12-09T05:26:09.035Z",
+   "seconds": 7,
+   "first": "p_cco942secq",
+   "second": "p_c0bizpadyr",
+   "onTree": {
+    "expanded": "true",
+    "action": "collapse-project",
+    "under": 4,
+    "view": "tree",
+    "url": "#/p/p_cco942secq/r/q_obbizre3vc",
+    "active": null
+   },
+   "folded": {
+    "expanded": "false",
+    "action": "expand-project",
+    "under": 0,
+    "view": "tree",
+    "url": "#/p/p_cco942secq/r/q_obbizre3vc",
+    "active": null
+   },
+   "shown": {
+    "expanded": "true",
+    "action": "collapse-project",
+    "under": 4,
+    "view": "tree",
+    "url": "#/p/p_cco942secq/r/q_obbizre3vc",
+    "active": null
+   },
+   "reached": {
+    "expanded": "true",
+    "action": "collapse-project",
+    "under": 4,
+    "view": "tree",
+    "url": "#/p/p_cco942secq/r/q_obbizre3vc",
+    "active": null
+   },
+   "inSession": {
+    "expanded": "false",
+    "action": "expand-project",
+    "under": 0,
+    "view": "session",
+    "url": "#/p/p_cco942secq/r/q_obbizre3vc/n/n_19q1ozdksb",
+    "active": "n_19q1ozdksb"
+   },
+   "other": {
+    "expanded": "true",
+    "action": "collapse-project",
+    "under": 3,
+    "view": "pages",
+    "url": "#/p/p_c0bizpadyr",
+    "active": null
+   },
+   "back": {
+    "expanded": "true",
+    "action": "collapse-project",
+    "under": 4,
+    "view": "pages",
+    "url": "#/p/p_cco942secq",
+    "active": null
+   }
+  },
+  {
+   "code": "p",
+   "title": "补充：多行粘贴进入输入框而不被提交（AT-19）",
+   "ok": true,
+   "at": "2026-12-09T05:26:15.285Z",
+   "seconds": 6,
+   "pastedLines": [
+    "第一行：核对多行粘贴。",
+    "第二行：请不要读取文件，只回复“收到”两个字。"
+   ],
+   "inInputBoxBeforeSubmit": true,
+   "promptsBefore": 1,
+   "promptsAfterPaste": 1,
+   "reply": "● 收到\n✻ Crunched for 2s · done 1:26 PM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts"
+  }
+ ],
+ "browserConsoleErrors": []
+}
