@@ -49,6 +49,10 @@ const cdp = await context.newCDPSession(page);
 // ---------- getting in, and the workbench's API as the page may call it ----------
 await page.goto("about:blank");
 await page.goto(`${ORIGIN}/`);
+// Another check of this kit may have asked the browser's storage for the library's own drawing; the
+// page is measured as it comes.
+await page.evaluate(() => localStorage.removeItem("banyan.terminal.renderer"));
+await page.goto(`${ORIGIN}/`);
 await page.waitForFunction(() => document.querySelector("[data-page=enter] input") || window.__banyan?.connected?.(), null, { timeout: 20000 });
 if (await page.$("[data-page=enter] input")) {
   await page.fill("[data-page=enter] input", PASSPHRASE);
@@ -116,7 +120,8 @@ const collect = () =>
     const P = window.__perf;
     const tasks = P.longTasks.splice(0);
     const frames = P.frames.splice(0);
-    return { longTasks: tasks.length, longestPause: Math.max(0, ...tasks), pausedMs: tasks.reduce((a, b) => a + b, 0), frames: frames.length, framesOver50: frames.filter((f) => f > 50).length, worstFrame: Math.max(0, ...frames) };
+    // With how the terminal was drawn at the end of the time measured: the page changes it by itself when a screen does not arrive.
+    return { longTasks: tasks.length, longestPause: Math.max(0, ...tasks), pausedMs: tasks.reduce((a, b) => a + b, 0), frames: frames.length, framesOver50: frames.filter((f) => f > 50).length, worstFrame: Math.max(0, ...frames), renderer: window.__banyan.renderer?.() ?? null };
   });
 
 async function metrics() {
@@ -192,6 +197,10 @@ async function measured(run) {
 
 await cdp.send("Performance.enable");
 const result = { label: LABEL, at: new Date().toISOString() };
+// What the page says of itself during the run (a screen that did not arrive and the terminal made anew), with when.
+page.on("console", (m) => {
+  if (/Banyan|WebGL/i.test(m.text())) (result.notes ??= []).push(`${new Date().toTimeString().slice(0, 8)} ${m.text().slice(0, 160)}`);
+});
 result.build = await page.evaluate(() => ({ renderer: window.__banyan.renderer?.() ?? "dom", dpr: devicePixelRatio, userAgent: navigator.userAgent.replace(/.*\(X11; Linux x86_64\) AppleWebKit\/[0-9.]+ \(KHTML, like Gecko\) /, "") }));
 
 // ---------- 1. typing in one session ----------
