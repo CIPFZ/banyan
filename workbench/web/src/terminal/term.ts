@@ -13,6 +13,8 @@ export interface Pane {
   root: HTMLElement;
   term: Terminal;
   fit: FitAddon;
+  /** Keeps the terminal fitted to its pane's size; stopped when the pane is dropped. */
+  observer: ResizeObserver;
   ws: WebSocket | null;
   size: { cols: number; rows: number };
   /** Whether anything of this session is on screen: a replayed screen or output that arrived. */
@@ -28,6 +30,8 @@ export class Terminals {
   private host: HTMLElement | null = null;
   private panes = new Map<string, Pane>();
   private active: string | null = null;
+  /** Sessions that left the workbench: their sockets are not reopened, and no pane is made for them. */
+  private gone = new Set<string>();
   private osc52Writes: { node: string; length: number }[] = [];
   private listeners = new Set<() => void>();
   /** Set when the workbench stopped accepting this page: sockets are then no longer reopened. */
@@ -102,7 +106,7 @@ export class Terminals {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(root);
-    const p: Pane = { id, root, term, fit, ws: null, size: { cols: 0, rows: 0 }, screen: false, ready: false };
+    const p: Pane = { id, root, term, fit, observer: new ResizeObserver(() => this.sendSize(p)), ws: null, size: { cols: 0, rows: 0 }, screen: false, ready: false };
     this.panes.set(id, p);
 
     term.onData((d) => {
@@ -153,9 +157,29 @@ export class Terminals {
       }
       return true;
     });
-    new ResizeObserver(() => this.sendSize(p)).observe(root);
+    p.observer.observe(root);
     this.connect(p);
     return p;
+  }
+
+  /** Drops the panes of sessions that are no longer in the workbench (a feature, a requirement or a
+   *  project was deleted). Their sockets are closed and not reopened: there is nothing left to reach. */
+  forgetMissing(live: Set<string>): void {
+    for (const [id, p] of this.panes) {
+      if (live.has(id)) continue;
+      this.gone.add(id);
+      p.observer.disconnect();
+      if (p.ws) {
+        p.ws.onclose = null;
+        p.ws.close();
+      }
+      p.ws = null;
+      if (this.active === id) this.active = null;
+      p.term.dispose();
+      p.root.remove();
+      this.panes.delete(id);
+    }
+    this.notify();
   }
 
   /** Shows one session's pane and hides the others without touching them. */
@@ -199,7 +223,7 @@ export class Terminals {
   }
 
   private connect(p: Pane, attempt = 0): void {
-    if (this.stopped) return;
+    if (this.stopped || this.gone.has(p.id)) return;
     // A session whose screen the page never received stays out of sight until it arrives. One
     // the page already shows stays as it is while the connection is gone.
     if (!p.screen) this.setReady(p, false);
@@ -236,7 +260,7 @@ export class Terminals {
     ws.onclose = () => {
       if (p.ws !== ws) return;
       p.ws = null;
-      if (!this.stopped) setTimeout(() => this.connect(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
+      if (!this.stopped && !this.gone.has(p.id)) setTimeout(() => this.connect(p, attempt + 1), Math.min(5000, 300 * 2 ** attempt));
     };
   }
 

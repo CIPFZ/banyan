@@ -16,6 +16,7 @@ import { Switcher } from "@/app/Switcher";
 import { TerminalStage } from "@/app/TerminalStage";
 import { Toolbar } from "@/app/Toolbar";
 import { NewFeatureDialog, NewProjectDialog, NewRequirementDialog, RepoDialog } from "@/app/dialogs";
+import { terminals } from "@/terminal/term";
 import { Home } from "@/app/pages/Home";
 import { Overview } from "@/app/pages/Overview";
 import { backToTree, useView } from "@/app/useView";
@@ -70,6 +71,12 @@ export default function App() {
   );
 
   const waiting = waitingIn(wb.state?.nodes ?? [], node?.id ?? null);
+
+  // A session that left the workbench (its feature, its requirement or its project was deleted)
+  // has no terminal left to show: its pane is dropped, and its socket is not reopened.
+  useEffect(() => {
+    if (wb.state) terminals.forgetMissing(new Set(wb.state.nodes.map((n) => n.id)));
+  }, [wb.state]);
 
   const closeDialog = () => setDialog(null);
 
