@@ -8,13 +8,13 @@
 | 主运行每一步的观察值 | [2026-12-04-p1-run.json](evidence/2026-12-04-p1-run.json) |
 | 补充运行的观察值（未提交改动隔离、在候选克隆上的自用） | [2026-12-04-p1-supplement.json](evidence/2026-12-04-p1-supplement.json) |
 | 页面换成 React 之后的复核：结论、逐步观察、发现的问题 | [React 页面的核对记录](evidence/2026-12-07-react-page.md) |
-| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树，以及树成为主界面的那一版 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json) |
+| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树、树成为主界面的那一版，以及工具栏精简的那一版；2026-12-09 带管理操作的那一版 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json)、[2026-12-09-p1-lifecycle.json](evidence/2026-12-09-p1-lifecycle.json) |
 | 页面截图和终端屏幕文本 | 第一版页面 `evidence/2026-12-04-p1-*.png`、`.txt`；React 页面 `evidence/2026-12-04-p1-ui-*`、`evidence/2026-12-07-p1-ui-*` |
 | 整段场景 | [acceptance.mjs](acceptance.mjs) |
 | 单步操作与观察 | [drive.mjs](drive.mjs) |
 | 建立两个示例仓库 | [make-samples.sh](make-samples.sh) |
 | 建立候选克隆（AT-36 一步用） | [make-candidate.sh](make-candidate.sh) |
-| 进入 React 页面的方式（页面上的定位标记） | [page.mjs](page.mjs) |
+| 进入 React 页面的方式（页面上的定位标记），包括行末和卡片上的菜单、确认框 | [page.mjs](page.mjs) |
 
 ## 再次运行
 
@@ -37,7 +37,7 @@ export BANYAN_PASSPHRASE=verify-only-7690
 # 4. 真实仓库的候选克隆（步骤 s 在它的 worktree 里修改并测试工作台自身）
 sh experiments/phase1/make-candidate.sh
 
-# 5. 整段场景：按 a～m、z、s、o 的顺序，用真实 Claude Code 做完第一阶段的验收路径
+# 5. 整段场景：按 a～m、z、s、o、ma～me 的顺序，用真实 Claude Code 做完第一阶段的验收路径
 BANYAN_DATA=~/.banyan-verify node experiments/phase1/acceptance.mjs
 ```
 
@@ -64,9 +64,10 @@ BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=y,s,o
 | g～i | 另一节点出现工具授权、澄清提问，以及从工作台请求撤回 |
 | j～m | 同仓库第二个功能、结束并继续会话、服务被强行终止后重启、试整合的冲突 |
 | s、o | AT-36：在候选克隆的 worktree 里修改并测试候选代码；承载工作台未重启，原终端仍能交流。o 要用 s 留在内存里的记录，两步要在同一次运行里 |
+| ma～me | 管理（2026-12-09 起），都在一个单独建的项目里，走页面自己的菜单和确认框：项目改名、换目录，右键是同一个菜单；需求编辑、归档、从提示和边栏的“已归档”恢复；功能从卡片改名、移除，会话在运行时先结束，边栏的菜单和对话框关掉后键盘回到会话；会话运行时归档、恢复后删除需求；在用的仓库不能移除，删除会话在运行的项目。每一步都核对了会话的进程确实结束、worktree 和分支还在、页面不再要已离开的会话的终端 |
 | n | 只按名字运行：直接在仓库当前提交的 worktree 里自用。候选代码没有提交到基线时，这一步会失败，第一次实测就是这样 |
 | y、p | 只按名字运行，用于已有状态：未提交改动的隔离、多行粘贴 |
-| r | 只按名字运行，用于已有状态：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支） |
+| r | 只按名字运行，用于已有状态：移除第一次自用尝试留下的功能节点（移除功能保留 worktree 和分支）。2026-12-09 起移除功能在卡片右上角的菜单里，这一步跟着改了，改后没有再运行 |
 | v | 只按名字运行，用于已有状态：Shift+Enter 在输入框里换行、会话结束的提示独占一行。它结束所用的那个会话 |
 
 ## 脚本做什么、不做什么
