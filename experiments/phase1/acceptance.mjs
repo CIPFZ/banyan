@@ -29,7 +29,7 @@ const RECORD = process.env.BANYAN_RECORD ?? "run";
 const PREFIX = RECORD === "run" ? "" : `${RECORD}-`;
 /** Steps that only run when asked for by name: they work on an existing run's state, or need the
  *  uncommitted code to be in the repository's history (n). */
-const EXTRA = ["n", "r", "y", "p", "v"];
+const EXTRA = ["n", "r", "y", "p", "v", "w"];
 const ORDER = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "z", "s", "o", "ma", "mb", "mc", "md", "me"];
 const skip = (process.argv.find((a) => a.startsWith("--skip="))?.slice(8) ?? "").split(",").filter(Boolean);
 
@@ -1495,6 +1495,82 @@ Object.assign(flows, {
     life.project = null;
     return { repoMenu: offers(repoMenu), refused, ask, processEnded: true, projectDirectoryKept: dir, worktreeKept: feature.path, branch: feature.branch, pageAfterwards: { view: s.view, url: s.url }, toast, ...after, projectsLeft: s.projects };
   },
+
+  // w: the row of the project the person is in. A click on it folds what is under it, and a further
+  // click shows it again; the screen does not change either time. Another project is opened, and
+  // shown open, by a click on its row (the owner asked for it on 2026-12-09). Only by name; no
+  // session is needed.
+  async w() {
+    await ui.dismissDialogs(page);
+    await ui.ensurePanel(page, "toggle-sidebar", true);
+    const s = await state();
+    const first = s.projects[0]?.split(" ")[0];
+    const second = s.projects[1]?.split(" ")[0];
+    assert(first && second, "要有两个项目才能试");
+    // Requirements as the page state lists them: "<id> [<project>] <title>[ (已归档)]".
+    const requirement = s.requirements.find((r) => r.includes(`[${first}]`) && !r.endsWith(" (已归档)"))?.split(" ")[0];
+    assert(requirement, "第一个项目里没有需求");
+    const row = (id) => `${SIDEBAR} [data-project="${id}"]`;
+    /** How many rows are shown under a project in the sidebar. */
+    const under = (id) =>
+      page.evaluate((p) => {
+        const button = document.querySelector(`[data-slot="sidebar"] [data-project="${p}"]`);
+        return button ? button.parentElement.parentElement.querySelectorAll(".row").length - 1 : -1;
+      }, id);
+    /** What the sidebar says about a project's row, and what is on screen. */
+    const look = async (id) => ({
+      expanded: await page.getAttribute(row(id), "aria-expanded"),
+      action: await page.getAttribute(row(id), "data-action"),
+      under: await under(id),
+      view: (await state()).view,
+      url: (await state()).url,
+      active: (await state()).active,
+    });
+    // On the tree of a requirement of the first project, with its rows shown under it.
+    await ui.showRequirement(page, requirement);
+    const onTree = await look(first);
+    assert(onTree.expanded === "true" && onTree.under >= 2 && onTree.url.endsWith(`/r/${requirement}`), `项目没有展开着：${JSON.stringify(onTree)}`);
+    // A click on the row of the project one is in folds what is under it; the tree stays on screen.
+    await page.click(row(first));
+    await sleep(500);
+    const folded = await look(first);
+    assert(folded.expanded === "false" && folded.action === "expand-project" && folded.under === 0, `点所选的项目没有收起：${JSON.stringify(folded)}`);
+    assert(folded.url === onTree.url && folded.view === "tree", `收起项目时屏幕变了：${JSON.stringify(folded)}`);
+    await save("51-folded-project");
+    // A further click shows it again; the screen has not changed either time.
+    await page.click(row(first));
+    await sleep(500);
+    const shown = await look(first);
+    assert(shown.expanded === "true" && shown.under === onTree.under && shown.url === onTree.url, `再点一次没有展开：${JSON.stringify(shown)}`);
+    // Folded, then found the driver's way: a requirement under a folded project is reached by showing the project first.
+    await page.click(row(first));
+    await sleep(400);
+    await ui.showRequirement(page, requirement);
+    const reached = await look(first);
+    assert(reached.expanded === "true" && reached.url === onTree.url, `从收起的项目找不到需求：${JSON.stringify(reached)}`);
+    // The same with a session on screen.
+    const entry = (await state()).nodes.find((n) => n.req === requirement && n.kind === "project");
+    await ui.selectSession(page, entry.id);
+    await sleep(500);
+    await page.click(row(first));
+    await sleep(500);
+    const inSession = await look(first);
+    assert(inSession.expanded === "false" && inSession.view === "session" && inSession.active === entry.id, `在会话里收起项目时屏幕变了：${JSON.stringify(inSession)}`);
+    await save("52-folded-in-session");
+    await page.click(row(first));
+    await sleep(400);
+    // Another project: a click on its row opens it and shows what is under it; the one before is closed by that.
+    await page.click(row(second));
+    await sleep(700);
+    const other = await look(second);
+    const closed = await look(first);
+    assert(other.expanded === "true" && other.under >= 1 && other.url === `#/p/${second}` && closed.expanded === "false" && closed.under === 0, `点另一个项目没有打开并展开它：${JSON.stringify({ other, closed })}`);
+    await page.click(row(first));
+    await sleep(700);
+    const back = await look(first);
+    assert(back.expanded === "true" && back.under === onTree.under && back.url === `#/p/${first}`, `回到第一个项目时没有展开：${JSON.stringify(back)}`);
+    return { first, second, onTree, folded, shown, reached, inSession, other, back };
+  },
 });
 
 
@@ -1527,6 +1603,7 @@ const titles = {
   mc: "管理：功能从卡片改名、移除，会话在运行时先结束；边栏的菜单和对话框关掉后键盘回到会话",
   md: "管理：会话运行时归档需求；恢复后删除需求，worktree 和分支留在原处",
   me: "管理：在用的仓库不能移除；删除会话在运行的项目，目录保留，页面回到项目列表",
+  w: "补充：点所选的项目收起它的内容，再点展开，屏幕不变；点另一个项目则打开并展开",
 };
 
 {

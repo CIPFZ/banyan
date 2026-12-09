@@ -28,10 +28,11 @@ export async function ensurePanel(page, action, on) {
   }
 }
 
+/** A project in the sidebar with what is under it. Another project is opened, and shown open, by a click on its row; the project the person is in is folded by such a click (since 2026-12-09), so its row is clicked only while it is folded. */
 export async function showProject(page, projectId) {
   await ensurePanel(page, "toggle-sidebar", true);
-  // The chosen project's row says "collapse-project"; either way a click shows the project.
-  await page.click(`[data-slot="sidebar"] [data-project="${projectId}"]`);
+  const row = page.locator(`[data-slot="sidebar"] [data-project="${projectId}"]`);
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
   await page.waitForTimeout(500);
 }
 
