@@ -2,9 +2,12 @@
 // repositories and the requirements that were put aside. Two levels at most. It shows where
 // things are and what is going on; nothing here needs reading in detail.
 //
-// Each row opens what it names. At its end sits a "more" button, there for the pointer and the
-// keyboard and shown while the row is pointed at, with what can be done to the project, the
-// requirement or the repository; right-clicking the row opens the same menu (app/lifecycle.tsx).
+// Each row opens what it names. A click on the row of another project opens that project; a
+// click on the row of the project the person is in folds what is under it, and a further click
+// shows it again (state/sidebar.ts). The screen does not change when it is folded.
+// At the end of a row sits a "more" button, there for the pointer and the keyboard and shown
+// while the row is pointed at, with what can be done to the project, the requirement or the
+// repository; right-clicking the row opens the same menu (app/lifecycle.tsx).
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Archive, ChevronDown, ChevronRight, FolderGit2, GitBranch, LayoutGrid, Plus } from "lucide-react";
 import { cn } from "cn";
@@ -12,6 +15,7 @@ import { StatusMark } from "@/components/StatusMark";
 import type { NodeInfo, Repo, Requirement } from "@/lib/api";
 import { statusOf, type Tone } from "@/lib/status";
 import { navigate } from "@/state/route";
+import { setFoldedProject, useFoldedProject } from "@/state/sidebar";
 import { useStateValue } from "@/state/store";
 import { MoreButton, MoreOnRightClick, projectMenu, repoMenu, requirementMenu, type MenuItem } from "@/app/lifecycle";
 import type { View } from "@/app/useView";
@@ -78,6 +82,7 @@ function Row({ selected, menu, more, children, ...button }: { selected?: boolean
 export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: DialogKind) => void; width: number }) {
   const state = useStateValue();
   const { project, requirement } = view;
+  const folded = useFoldedProject();
   const projects = state?.projects ?? [];
   const own = (state?.requirements ?? []).filter((r) => r.projectId === project?.id);
   // A requirement that was put aside leaves the list; it is kept under "已归档" further down.
@@ -118,6 +123,9 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
       {projects.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有项目</p> : null}
       {projects.map((p) => {
         const selected = p.id === project?.id;
+        // What is under a project shows while it is the one the person is in and they have not folded
+        // it by clicking its row again.
+        const open = selected && folded !== p.id;
         return (
           <div key={p.id} className="flex flex-col gap-px">
             <Row
@@ -125,16 +133,21 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
               menu={projectMenu(p, onDialog)}
               more={`项目“${p.name}”的更多操作`}
               data-project={p.id}
-              data-action={selected ? "collapse-project" : "open-project"}
-              aria-expanded={selected}
+              data-action={open ? "collapse-project" : "expand-project"}
+              aria-expanded={open}
               title={p.name}
-              onClick={() => navigate({ projectId: p.id, requirementId: null, nodeId: null })}
+              onClick={() => {
+                // The project the person is in is folded and shown again by its row; nothing else
+                // changes. Any other project is opened by the click.
+                if (selected) setFoldedProject(open ? p.id : null);
+                else navigate({ projectId: p.id, requirementId: null, nodeId: null });
+              }}
             >
               <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
               <span className={selected ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1 truncate"}>{p.name}</span>
-              {selected ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+              {open ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
             </Row>
-            {selected ? (
+            {open ? (
               <div className="ml-[13px] flex flex-col gap-px border-l border-window-border pl-1.5">
                 <Row selected={!requirement} more="概览" data-action="open-overview"
                   onClick={() => navigate({ projectId: p.id, requirementId: null, nodeId: null })}

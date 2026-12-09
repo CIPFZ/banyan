@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
+import { setFoldedProject } from "@/state/sidebar";
 import { backToTerminal } from "@/app/focus";
 import { backToTree, openSession, type View } from "@/app/useView";
 
@@ -65,7 +66,11 @@ export function Toolbar({
               type="button"
               data-action="open-project"
               className="max-w-48 truncate rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-foreground/5"
-              onClick={() => navigate({ projectId: project.id, requirementId: null, nodeId: null })}
+              // Going to the project itself shows it open in the sidebar, also when it was folded.
+              onClick={() => {
+                navigate({ projectId: project.id, requirementId: null, nodeId: null });
+                setFoldedProject(null);
+              }}
             >
               {project.name}
             </button>
