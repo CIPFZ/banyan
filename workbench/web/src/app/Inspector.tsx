@@ -1,13 +1,13 @@
 // The inspector: about the session on screen and what can be done to it. It is the place for
 // details that would crowd the list, and for the workbench's own record of what it saw.
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { Copy, Play, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/IconButton";
 import { StatusChip } from "@/components/StatusMark";
-import { nodeById, type NodeInfo, type TimelineEntry } from "@/lib/api";
+import { type Feature, type NodeInfo, type Project, type Requirement, type Repo, type TimelineEntry } from "@/lib/api";
 import { ago, describe, shortTime, statusOf, unconfirmedText } from "@/lib/status";
-import { fetchTimeline, useStateValue } from "@/state/store";
+import { fetchTimeline, sameFields, sameList, useSelected } from "@/state/store";
 import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
 import { Confirm } from "@/app/dialogs";
 import type { View } from "@/app/useView";
@@ -51,13 +51,19 @@ function pendingText(w: { staged: number; unstaged: number; untracked: number } 
   return `${pending} 个文件：${parts.join("，")}`;
 }
 
-function NodeSection({ state, node, onClose }: { state: ReturnType<typeof useStateValue>; node: NodeInfo; onClose: () => void }) {
+/** What the inspector says of a session besides itself: its feature, repository, requirement and project. */
+interface NodeFacts {
+  node: NodeInfo;
+  feature: Feature | null;
+  repo: Repo | null;
+  requirement: Requirement | null;
+  project: Project | null;
+}
+
+// Drawn again only when the session, or what it speaks of, changed.
+const NodeSection = memo(function NodeSection({ node, feature, repo, requirement, project, onClose }: NodeFacts & { onClose: () => void }) {
   const status = statusOf(node);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
-  const feature = node.featureId ? state?.features.find((f) => f.id === node.featureId) ?? null : null;
-  const repo = node.repoId ? state?.repos.find((r) => r.id === node.repoId) ?? null : null;
-  const requirement = state?.requirements.find((r) => r.id === node.requirementId) ?? null;
-  const project = requirement ? state?.projects.find((p) => p.id === requirement.projectId) ?? null : null;
   const resumable = !!node.run?.prompts;
   const running = node.status === "running";
 
@@ -153,7 +159,7 @@ function NodeSection({ state, node, onClose }: { state: ReturnType<typeof useSta
       </Confirm>
     </>
   );
-}
+});
 
 function Events({ nodeId }: { nodeId: string }) {
   const [entries, setEntries] = useState<TimelineEntry[]>([]);
@@ -192,10 +198,8 @@ function Events({ nodeId }: { nodeId: string }) {
   );
 }
 
-function RequirementSection({ view }: { view: View }) {
-  const state = useStateValue();
-  const { requirement, project } = view;
-  const nodes = (state?.nodes ?? []).filter((n) => n.requirementId === requirement?.id);
+// The requirement as a whole: drawn again only when it, its project or its sessions changed.
+const RequirementSection = memo(function RequirementSection({ requirement, project, sessions }: { requirement: Requirement | null; project: Project | null; sessions: NodeInfo[] }) {
   return (
     <>
       <div className="px-3 pt-3 pb-2">
@@ -209,26 +213,38 @@ function RequirementSection({ view }: { view: View }) {
       ) : null}
       <Section title="会话">
         <ul className="flex flex-col gap-1">
-          {nodes.map((n) => {
-            const entry = nodeById(state, n.id);
-            return entry ? (
-              <li key={n.id} className="flex items-center gap-2 text-[12px]">
-                <StatusChip tone={statusOf(n).tone} label={statusOf(n).label} />
-                <span className="min-w-0 flex-1 truncate">{n.name}</span>
-              </li>
-            ) : null;
-          })}
+          {sessions.map((n) => (
+            <li key={n.id} className="flex items-center gap-2 text-[12px]">
+              <StatusChip tone={statusOf(n).tone} label={statusOf(n).label} />
+              <span className="min-w-0 flex-1 truncate">{n.name}</span>
+            </li>
+          ))}
         </ul>
       </Section>
     </>
   );
-}
+});
 
 export function Inspector({ view, width, onClose }: { view: View; width: number; onClose: () => void }) {
-  const state = useStateValue();
+  const node = view.node;
+  // Read again at every change of the state, and the same as before while nothing of it changed.
+  const facts = useSelected(
+    (state): NodeFacts => ({
+      node: node!,
+      feature: node?.featureId ? (state?.features.find((f) => f.id === node.featureId) ?? null) : null,
+      repo: node?.repoId ? (state?.repos.find((r) => r.id === node.repoId) ?? null) : null,
+      requirement: node ? (state?.requirements.find((r) => r.id === node.requirementId) ?? null) : null,
+      project: null as Project | null,
+    }),
+    [node],
+    sameFields,
+  );
+  const project = useSelected((state) => (facts.requirement ? (state?.projects.find((p) => p.id === facts.requirement?.projectId) ?? null) : null), [facts.requirement]);
+  const sessions = useSelected((state) => (node ? NOTHING : (state?.nodes ?? []).filter((n) => n.requirementId === view.requirement?.id)), [node, view.requirement?.id], sameList);
   return (
     <aside aria-label="检查器" style={{ width }} className="flex shrink-0 flex-col overflow-y-auto bg-background select-none" data-slot="inspector">
-      {view.node ? <NodeSection state={state} node={view.node} onClose={onClose} /> : <RequirementSection view={view} />}
+      {node ? <NodeSection {...facts} project={project} onClose={onClose} /> : <RequirementSection requirement={view.requirement} project={view.project} sessions={sessions} />}
     </aside>
   );
 }
+const NOTHING: never[] = [];

@@ -1,6 +1,13 @@
 // The workbench as this page knows it: the state the server pushes over one socket, whether that
-// socket is up, and whether the person has entered. Components read it with useWorkbench().
-import { useSyncExternalStore } from "react";
+// socket is up, and whether the person has entered. Components read it with useWorkbench(), or,
+// better, the part of it they need with useSelected().
+//
+// The workbench sends its whole state at every change, however many sessions it holds. What did not
+// change between two of them is kept as it was (reconcile): an object that is equal to the one
+// before it is the same object again, so that a component which asked for a part of the state sees
+// nothing new when nothing of that part changed, and a push that changed one session costs what
+// that one session costs.
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { api, enter as enterWith, onAuthLost, request, authStatus, session, setSession, socketProtocols, type State } from "@/lib/api";
 import { terminals } from "@/terminal/term";
 
@@ -17,8 +24,38 @@ let wb: Workbench = { state: null, connected: false, loggedOut: !session(), conf
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<Workbench>): void {
+  // Nothing to tell when nothing changed (a push of the state in which nothing of it did).
+  if (Object.entries(patch).every(([k, v]) => (wb as unknown as Record<string, unknown>)[k] === v)) return;
   wb = { ...wb, ...patch };
   for (const l of listeners) l();
+}
+
+/** Whether two things the state holds are equal, all the way down. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  for (const k in x) if (!(k in y) || !same(x[k], y[k])) return false;
+  for (const k in y) if (!(k in x)) return false;
+  return true;
+}
+
+/** The list as it was when it holds the same things, each of them equal to the one before it. */
+function share<T>(before: T[] | undefined, next: T[]): T[] {
+  if (before && before.length === next.length && next.every((x, i) => same(before[i], x))) return before;
+  return next.map((x, i) => (before && same(before[i], x) ? before[i]! : x));
+}
+
+function reconcile(before: State | null, next: State): State {
+  if (!before) return next;
+  const projects = share(before.projects, next.projects);
+  const repos = share(before.repos, next.repos);
+  const requirements = share(before.requirements, next.requirements);
+  const features = share(before.features, next.features);
+  const nodes = share(before.nodes, next.nodes);
+  if (projects === before.projects && repos === before.repos && requirements === before.requirements && features === before.features && nodes === before.nodes) return before;
+  return { t: "state", projects, repos, requirements, features, nodes };
 }
 
 function subscribe(listener: () => void): () => void {
@@ -37,6 +74,39 @@ export function useWorkbench(): Workbench {
 /** The workbench's state alone: components that read only it re-render only when it changes. */
 export function useStateValue(): State | null {
   return useSyncExternalStore(subscribe, () => wb.state);
+}
+
+export function useConnected(): boolean {
+  return useSyncExternalStore(subscribe, () => wb.connected);
+}
+
+export function useLoggedOut(): boolean {
+  return useSyncExternalStore(subscribe, () => wb.loggedOut);
+}
+
+/** Whether two lists hold the same things, each in the same place. */
+export function sameList<T>(a: T[], b: T[]): boolean {
+  return a === b || (a.length === b.length && a.every((x, i) => Object.is(x, b[i])));
+}
+
+/** Whether two things have the same values (compared as they are, not all the way down). */
+export function sameFields<T extends object>(a: T, b: T): boolean {
+  if (a === b) return true;
+  for (const k in a) if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  for (const k in b) if (!(k in a)) return false;
+  return true;
+}
+
+/** A part of the workbench's state, as this component needs it. It is read again whenever the state
+ *  changes, but it is the same value as before when that part did not change, so that what is
+ *  memoised on it (a child component) is not drawn again. `select` may close over `deps`. */
+export function useSelected<T>(select: (state: State | null) => T, deps: unknown[] = [], sameValue: (a: T, b: T) => boolean = Object.is): T {
+  const state = useStateValue();
+  const read = useMemo(() => select, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  const value = useMemo(() => read(state), [read, state]);
+  const last = useRef(value);
+  if (!sameValue(last.current, value)) last.current = value;
+  return last.current;
 }
 
 let control: WebSocket | null = null;
@@ -93,7 +163,7 @@ function connect(): void {
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(String(ev.data));
-    if (msg.t === "state") set({ state: msg as State });
+    if (msg.t === "state") set({ state: reconcile(wb.state, msg as State) });
   };
   ws.onclose = () => {
     if (control !== ws) return;
@@ -140,6 +210,13 @@ export async function logout(): Promise<void> {
   control = null;
   await request("POST", "/api/logout", {}).catch(() => undefined);
   setSession(null);
+}
+
+/** Tells the workbench something about this page, for its log; false when it is not connected. */
+export function tell(message: object): boolean {
+  if (!control || control.readyState !== WebSocket.OPEN) return false;
+  control.send(JSON.stringify(message));
+  return true;
 }
 
 /** The person opened this session: replies and prompts in it are no longer news. */

@@ -8,15 +8,15 @@
 // At the end of a row sits a "more" button, there for the pointer and the keyboard and shown
 // while the row is pointed at, with what can be done to the project, the requirement or the
 // repository; right-clicking the row opens the same menu (app/lifecycle.tsx).
-import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { memo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Archive, ChevronDown, ChevronRight, FolderGit2, GitBranch, LayoutGrid, Plus } from "lucide-react";
 import { cn } from "cn";
 import { StatusMark } from "@/components/StatusMark";
-import type { NodeInfo, Repo, Requirement } from "@/lib/api";
+import type { NodeInfo, Project, Repo, Requirement } from "@/lib/api";
 import { statusOf, type Tone } from "@/lib/status";
 import { navigate } from "@/state/route";
 import { setFoldedProject, useFoldedProject } from "@/state/sidebar";
-import { useStateValue } from "@/state/store";
+import { sameList, useSelected } from "@/state/store";
 import { MoreButton, MoreOnRightClick, projectMenu, repoMenu, requirementMenu, type MenuItem } from "@/app/lifecycle";
 import type { View } from "@/app/useView";
 
@@ -79,25 +79,67 @@ function Row({ selected, menu, more, children, ...button }: { selected?: boolean
   return menu ? <MoreOnRightClick items={menu}>{row}</MoreOnRightClick> : row;
 }
 
+interface SidebarData {
+  projects: Project[];
+  /** Of the project the person is in: its requirements, and for each of them (in the same order) the strongest signal of its sessions. */
+  own: Requirement[];
+  repos: Repo[];
+  signals: { tone: Tone; waiting: number }[];
+}
+const NONE: never[] = [];
+
 export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: DialogKind) => void; width: number }) {
-  const state = useStateValue();
-  const { project, requirement } = view;
+  const projectId = view.project?.id ?? null;
   const folded = useFoldedProject();
-  const projects = state?.projects ?? [];
-  const own = (state?.requirements ?? []).filter((r) => r.projectId === project?.id);
+  // Only what the sidebar shows, and the same values as before while nothing of them changed: its
+  // rows are not drawn again for a change somewhere else in the workbench.
+  const data = useSelected(
+    (state) => {
+      const own = (state?.requirements ?? []).filter((r) => r.projectId === projectId);
+      const nodes = state?.nodes ?? [];
+      return {
+        projects: state?.projects ?? NONE,
+        own,
+        repos: (state?.repos ?? []).filter((r) => r.projectId === projectId),
+        signals: own.map((r) => signalOf(nodes.filter((n) => n.requirementId === r.id))),
+      };
+    },
+    [projectId],
+    (a, b) =>
+      sameList(a.projects, b.projects) &&
+      sameList(a.own, b.own) &&
+      sameList(a.repos, b.repos) &&
+      (a.signals === b.signals || (a.signals.length === b.signals.length && a.signals.every((x, i) => x.tone === b.signals[i]!.tone && x.waiting === b.signals[i]!.waiting))),
+  );
+  return <SidebarBody data={data} projectId={projectId} activeRequirement={view.requirement?.id ?? null} folded={folded} onDialog={onDialog} width={width} />;
+}
+
+const SidebarBody = memo(function SidebarBody({
+  data,
+  projectId,
+  activeRequirement,
+  folded,
+  onDialog,
+  width,
+}: {
+  data: SidebarData;
+  projectId: string | null;
+  activeRequirement: string | null;
+  folded: string | null;
+  onDialog: (d: DialogKind) => void;
+  width: number;
+}) {
+  const [showArchived, setShowArchived] = useState(false);
+  const { projects, own, repos, signals } = data;
   // A requirement that was put aside leaves the list; it is kept under "已归档" further down.
   const requirements = own.filter((r) => !r.archivedAt);
   const archived = own.filter((r) => !!r.archivedAt);
-  const repos = (state?.repos ?? []).filter((r) => r.projectId === project?.id);
-  const [showArchived, setShowArchived] = useState(false);
 
-  // A requirement opens on its tree: where its sessions are and how they are doing are seen from
-  // there, and a session is entered from there.
-  const openRequirement = (r: Requirement, projectId: string) => navigate({ projectId, requirementId: r.id, nodeId: null });
-
-  const requirementRow = (r: Requirement, projectId: string) => {
-    const signal = signalOf((state?.nodes ?? []).filter((n) => n.requirementId === r.id));
-    const active = r.id === requirement?.id;
+  const requirementRow = (r: Requirement) => {
+    const signal = signals[own.indexOf(r)]!;
+    const active = r.id === activeRequirement;
+    // A requirement opens on its tree: where its sessions are and how they are doing are seen from
+    // there, and a session is entered from there.
     return (
       <Row
         key={r.id}
@@ -107,7 +149,7 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
         data-req={r.id}
         data-action="open-requirement"
         title={r.title}
-        onClick={() => openRequirement(r, projectId)}
+        onClick={() => navigate({ projectId, requirementId: r.id, nodeId: null })}
       >
         <StatusMark tone={signal.tone} />
         <span className="min-w-0 flex-1 truncate">{r.title}</span>
@@ -122,7 +164,7 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
       <Label onAdd={() => onDialog("project")} action="new-project">项目</Label>
       {projects.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有项目</p> : null}
       {projects.map((p) => {
-        const selected = p.id === project?.id;
+        const selected = p.id === projectId;
         // What is under a project shows while it is the one the person is in and they have not folded
         // it by clicking its row again.
         const open = selected && folded !== p.id;
@@ -149,7 +191,10 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
             </Row>
             {open ? (
               <div className="ml-[13px] flex flex-col gap-px border-l border-window-border pl-1.5">
-                <Row selected={!requirement} more="概览" data-action="open-overview"
+                <Row
+                  selected={!activeRequirement}
+                  more="概览"
+                  data-action="open-overview"
                   onClick={() => navigate({ projectId: p.id, requirementId: null, nodeId: null })}
                 >
                   <LayoutGrid className="size-4 shrink-0 text-muted-foreground" />
@@ -157,7 +202,7 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
                 </Row>
                 <Label action="new-requirement" onAdd={() => onDialog("requirement")}>需求</Label>
                 {requirements.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有需求</p> : null}
-                {requirements.map((r) => requirementRow(r, p.id))}
+                {requirements.map(requirementRow)}
                 <Label action="add-repo" onAdd={() => onDialog({ kind: "repo", repo: null })}>项目仓库</Label>
                 {repos.length === 0 ? <p className="px-2 py-1 text-[12px] text-muted-foreground">还没有仓库</p> : null}
                 {repos.map((repo) => (
@@ -186,7 +231,7 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
                       </span>
                       <ChevronRight className={cn("ml-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform", showArchived && "rotate-90")} />
                     </button>
-                    {showArchived ? <div className="flex flex-col gap-px" data-slot="archived">{archived.map((r) => requirementRow(r, p.id))}</div> : null}
+                    {showArchived ? <div className="flex flex-col gap-px" data-slot="archived">{archived.map(requirementRow)}</div> : null}
                   </>
                 ) : null}
               </div>
@@ -196,4 +241,4 @@ export function Sidebar({ view, onDialog, width }: { view: View; onDialog: (d: D
       })}
     </nav>
   );
-}
+});

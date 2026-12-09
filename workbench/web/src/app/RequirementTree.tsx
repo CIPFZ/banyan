@@ -10,17 +10,17 @@
 // It is drawn as a diagram, with every card at a place computed for it (state/treeLayout.ts), so
 // that later phases add to it rather than replace it: deeper sessions go one level down, and what
 // is shared or delivered between sessions will be lines between cards.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, CodeXml, EllipsisVertical, Maximize2, MessagesSquare, Minus, Play, Plus, RotateCcw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/IconButton";
 import { Segmented } from "@/components/Segmented";
 import { StatusChip } from "@/components/StatusMark";
-import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
+import { featureOf, repoOf, type Feature, type NodeInfo, type Requirement, type Repo, type State } from "@/lib/api";
 import { activityOf, clockOf, type RequirementEvent } from "@/lib/activity";
 import { ago, shortEndText, statusOf, worktreeSummary } from "@/lib/status";
-import { fetchRequirementTimeline, useStateValue } from "@/state/store";
+import { fetchRequirementTimeline, sameList, useSelected } from "@/state/store";
 import { CARD, edgePath, layoutTree, wrappedPaths, type Placed } from "@/state/treeLayout";
 import { startSession } from "@/app/actions";
 import { backToTerminal } from "@/app/focus";
@@ -76,7 +76,8 @@ function tooltipOf(state: State | null, node: NodeInfo): string {
   return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : ""].filter(Boolean).join("\n");
 }
 
-function TreeCard({ state, placed, onDialog }: { state: State | null; placed: Placed; onDialog: (d: DialogKind) => void }) {
+// Drawn again only when its session, its feature or its place changed, not for every other card's.
+const TreeCard = memo(function TreeCard({ state, placed, onDialog }: { state: State | null; placed: Placed; onDialog: (d: DialogKind) => void }) {
   const node = placed.node;
   const status = statusOf(node);
   const feature = featureOf(state, node);
@@ -142,16 +143,25 @@ function TreeCard({ state, placed, onDialog }: { state: State | null; placed: Pl
   );
   // Right-clicking a feature's card opens the same menu as its corner.
   return menu ? <MoreOnRightClick items={menu}>{card}</MoreOnRightClick> : card;
-}
+});
 
-/** The latest events of the requirement, read now and then while the tree is on screen. */
+/** The latest events of the requirement, read now and then while its column is on screen. Kept as
+ *  they were when a reading found the same, so that the tree is not drawn again for a poll that
+ *  changed nothing. */
 function useActivity(requirementId: string | null | undefined): RequirementEvent[] {
   const [events, setEvents] = useState<RequirementEvent[]>([]);
   useEffect(() => {
     setEvents([]);
-    if (!requirementId) return;
+    if (!requirementId) return undefined;
     let live = true;
-    const load = () => fetchRequirementTimeline(requirementId).then((r) => live && setEvents(r.timeline)).catch(() => undefined);
+    const load = () =>
+      fetchRequirementTimeline(requirementId)
+        .then((r) => {
+          if (!live) return;
+          const text = JSON.stringify(r.timeline);
+          setEvents((before) => (JSON.stringify(before) === text ? before : r.timeline));
+        })
+        .catch(() => undefined);
     void load();
     const timer = window.setInterval(load, ACTIVITY_EVERY_MS);
     return () => {
@@ -171,10 +181,34 @@ function readZoom(): number {
   }
 }
 
+/** What the tree shows of the workbench's state: the requirement's sessions, and the features and repositories its cards speak of. */
+interface TreeData {
+  nodes: NodeInfo[];
+  features: Feature[];
+  repos: Repo[];
+}
+const NOTHING: never[] = [];
+
 export function RequirementTree({ view, onNewFeature, onDialog }: { view: View; onNewFeature: () => void; onDialog: (d: DialogKind) => void }) {
-  const state = useStateValue();
-  const { requirement } = view;
-  const own = useMemo(() => (state?.nodes ?? []).filter((n) => n.requirementId === requirement?.id), [state, requirement?.id]);
+  const requirementId = view.requirement?.id ?? null;
+  // Only the requirement's own things, and the same values as before while none of them changed.
+  const data = useSelected(
+    (state) => {
+      const nodes = (state?.nodes ?? []).filter((n) => n.requirementId === requirementId);
+      return {
+        nodes,
+        features: (state?.features ?? []).filter((f) => nodes.some((n) => n.featureId === f.id)),
+        repos: (state?.repos ?? []).filter((r) => nodes.some((n) => n.repoId === r.id)),
+      };
+    },
+    [requirementId],
+    (a, b) => sameList(a.nodes, b.nodes) && sameList(a.features, b.features) && sameList(a.repos, b.repos),
+  );
+  return <TreeBody data={data} requirement={view.requirement} onNewFeature={onNewFeature} onDialog={onDialog} />;
+}
+
+const TreeBody = memo(function TreeBody({ data, requirement, onNewFeature, onDialog }: { data: TreeData; requirement: Requirement | null; onNewFeature: () => void; onDialog: (d: DialogKind) => void }) {
+  const own = data.nodes;
   const busy = own.filter((n) => n.status === "running").length;
   const waiting = own.filter((n) => n.attention).length;
   // A requirement that was put aside can be looked at and its sessions continued, but it is not
@@ -182,8 +216,8 @@ export function RequirementTree({ view, onNewFeature, onDialog }: { view: View; 
   const putAside = !!requirement?.archivedAt;
   // What can be done to the requirement itself; taking it back has its own button beside the menu.
   const menu = (requirement ? requirementMenu(requirement, onDialog) : []).filter((item) => item.action !== "restore-requirement");
-  const events = useActivity(requirement?.id);
-  const activity = useMemo(() => activityOf(events, own).slice(-40).reverse(), [events, own]);
+  // The cards look features and repositories up as they would in the whole state.
+  const state = useMemo<TreeData & { t: "state"; projects: never[]; requirements: never[] }>(() => ({ t: "state", projects: NOTHING, repos: data.repos, requirements: NOTHING, features: data.features, nodes: data.nodes }), [data]);
 
   // The canvas is as wide as the view; the tree is laid out to fit it at the chosen zoom.
   const canvas = useRef<HTMLDivElement>(null);
@@ -324,25 +358,34 @@ export function RequirementTree({ view, onNewFeature, onDialog }: { view: View; 
           </div>
         </div>
 
-        <aside className="flex w-[300px] shrink-0 flex-col border-l border-border" aria-label="最近动态" data-slot="activity">
-          <h2 className="px-4 pt-3.5 pb-1.5 text-[11px] font-medium text-muted-foreground">最近动态</h2>
-          {activity.length ? (
-            <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-              {activity.map((a) => (
-                <li key={a.id} className="flex items-baseline gap-2 rounded-md px-2 py-[3px] text-[12px] leading-[18px]" data-kind={a.kind}>
-                  <span className="w-10 shrink-0 text-[11px] text-muted-foreground tabular-nums">{clockOf(a.at)}</span>
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="font-medium">{a.name}</span> <span className={a.kind === "waiting" ? "text-attention" : "text-muted-foreground"}>{a.text}</span>
-                  </span>
-                  {a.count > 1 ? <span className="shrink-0 text-[11px] text-muted-foreground">共 {a.count} 次</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 pb-3 text-[12px] text-muted-foreground">还没有动态。</p>
-          )}
-        </aside>
+        {/* Apart from the tree: it reads the requirement's events now and then, and is drawn by itself when they changed. */}
+        <ActivityColumn requirementId={requirement?.id ?? null} nodes={own} />
       </div>
     </div>
   );
-}
+});
+
+const ActivityColumn = memo(function ActivityColumn({ requirementId, nodes }: { requirementId: string | null; nodes: NodeInfo[] }) {
+  const events = useActivity(requirementId);
+  const activity = useMemo(() => activityOf(events, nodes).slice(-40).reverse(), [events, nodes]);
+  return (
+    <aside className="flex w-[300px] shrink-0 flex-col border-l border-border" aria-label="最近动态" data-slot="activity">
+      <h2 className="px-4 pt-3.5 pb-1.5 text-[11px] font-medium text-muted-foreground">最近动态</h2>
+      {activity.length ? (
+        <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          {activity.map((a) => (
+            <li key={a.id} className="flex items-baseline gap-2 rounded-md px-2 py-[3px] text-[12px] leading-[18px]" data-kind={a.kind}>
+              <span className="w-10 shrink-0 text-[11px] text-muted-foreground tabular-nums">{clockOf(a.at)}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium">{a.name}</span> <span className={a.kind === "waiting" ? "text-attention" : "text-muted-foreground"}>{a.text}</span>
+              </span>
+              {a.count > 1 ? <span className="shrink-0 text-[11px] text-muted-foreground">共 {a.count} 次</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 pb-3 text-[12px] text-muted-foreground">还没有动态。</p>
+      )}
+    </aside>
+  );
+});

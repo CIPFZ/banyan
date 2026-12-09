@@ -1,9 +1,11 @@
 // No project chosen: the projects, or for a first visit the three steps that lead to a session.
 // Each project's card carries what can be done to the project (app/lifecycle.tsx).
+import { memo } from "react";
 import { FolderGit2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { navigate } from "@/state/route";
-import { useStateValue } from "@/state/store";
+import { useSelected } from "@/state/store";
+import type { Project } from "@/lib/api";
 import { ItemCard, projectMenu } from "@/app/lifecycle";
 import type { DialogKind } from "@/app/Sidebar";
 
@@ -13,9 +15,29 @@ const STEPS = [
   ["新建需求，开一个会话", "项目级 Claude Code 讨论方案；选一个仓库，新建功能，就在独立的 worktree 里打开 Claude Code。"],
 ] as const;
 
+/** A project on the page, with how much is in it. */
+interface Row {
+  project: Project;
+  requirements: number;
+  repos: number;
+}
+
 export function Home({ onNewProject, onDialog }: { onNewProject: () => void; onDialog: (dialog: DialogKind) => void }) {
-  const state = useStateValue();
-  const projects = state?.projects ?? [];
+  // The projects and their counts, the same as before while none of them changed.
+  const rows = useSelected(
+    (state) =>
+      (state?.projects ?? []).map((project) => ({
+        project,
+        requirements: (state?.requirements ?? []).filter((r) => r.projectId === project.id && !r.archivedAt).length,
+        repos: (state?.repos ?? []).filter((r) => r.projectId === project.id).length,
+      })),
+    [],
+    (a, b) => a === b || (a.length === b.length && a.every((x, i) => x.project === b[i]!.project && x.requirements === b[i]!.requirements && x.repos === b[i]!.repos)),
+  );
+  return <HomeBody rows={rows} onNewProject={onNewProject} onDialog={onDialog} />;
+}
+
+const HomeBody = memo(function HomeBody({ rows: projects, onNewProject, onDialog }: { rows: Row[]; onNewProject: () => void; onDialog: (dialog: DialogKind) => void }) {
   return (
     <div className="absolute inset-0 z-10 overflow-y-auto bg-background" data-page="home">
       <div className="mx-auto flex w-full max-w-[660px] flex-col px-8 py-9">
@@ -44,9 +66,7 @@ export function Home({ onNewProject, onDialog }: { onNewProject: () => void; onD
           </ol>
         ) : (
           <ul className="mt-5 flex flex-col gap-2">
-            {projects.map((p) => {
-              const requirements = (state?.requirements ?? []).filter((r) => r.projectId === p.id && !r.archivedAt).length;
-              const repos = (state?.repos ?? []).filter((r) => r.projectId === p.id).length;
+            {projects.map(({ project: p, requirements, repos }) => {
               return (
                 <li key={p.id}>
                   <ItemCard
@@ -76,4 +96,4 @@ export function Home({ onNewProject, onDialog }: { onNewProject: () => void; onD
       </div>
     </div>
   );
-}
+});

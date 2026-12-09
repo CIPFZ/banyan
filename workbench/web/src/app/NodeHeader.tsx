@@ -1,23 +1,23 @@
 // The bar above the terminal of the session on screen: the way back to the tree, which session it
 // is and how it is doing, and what can be done to it. It replaces the tree while the person is in
 // the session; leaving does not end the session.
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ChevronLeft, Copy, EllipsisVertical, Flag, Play, Power, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusChip } from "@/components/StatusMark";
-import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
+import { type Feature, type NodeInfo, type Repo } from "@/lib/api";
 import { statusOf } from "@/lib/status";
 import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
 import { backToTerminal } from "@/app/focus";
 import { backToTree } from "@/app/useView";
 import { Confirm } from "@/app/dialogs";
 
-export function NodeHeader({ state, node }: { state: State | null; node: NodeInfo }) {
+// Drawn again only when the session, its feature or its repository changed: not for every change
+// in the workbench's state while the person is in the session.
+export const NodeHeader = memo(function NodeHeader({ node, feature, repo }: { node: NodeInfo; feature: Feature | null; repo: Repo | null }) {
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const status = statusOf(node);
-  const feature = featureOf(state, node);
-  const repo = repoOf(state, node.repoId);
   const resumable = !!node.run?.prompts;
   const where = node.kind === "project" ? "项目级会话" : [repo?.name, feature?.branch].filter(Boolean).join(" · ");
 
@@ -105,4 +105,4 @@ export function NodeHeader({ state, node }: { state: State | null; node: NodeInf
       </Confirm>
     </div>
   );
-}
+});

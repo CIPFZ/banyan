@@ -1,6 +1,6 @@
 // The bar across the top: how to show and hide the panels, where the person is, what waits for
 // them, and the way out. It stays clear of anything that belongs to the content below.
-import { useState, type ReactNode } from "react";
+import { memo, useState } from "react";
 import { ChevronRight, EllipsisVertical, Keyboard, LogOut, PanelLeft, PanelRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -8,6 +8,7 @@ import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
 import { setFoldedProject } from "@/state/sidebar";
+import { Attention, type Waiting } from "@/app/Attention";
 import { backToTerminal } from "@/app/focus";
 import { backToTree, openSession, type View } from "@/app/useView";
 
@@ -20,19 +21,21 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl Shift C / V", "复制 / 粘贴"],
 ];
 
-export function Toolbar({
+// Drawn again only when what it shows changed: the place, the panels, what waits, not for every
+// change in the workbench's state.
+export const Toolbar = memo(function Toolbar({
   view,
   layout,
   setLayout,
-  children,
+  waiting,
   onSwitch,
   onLogout,
 }: {
   view: View;
   layout: Layout;
   setLayout: (patch: Partial<Layout>) => void;
-  /** What waits for the person; sits at the trailing end. */
-  children: ReactNode;
+  /** What waits for the person in other sessions; sits at the trailing end. */
+  waiting: Waiting[];
   onSwitch: () => void;
   onLogout: () => void;
 }) {
@@ -102,7 +105,7 @@ export function Toolbar({
       {/* At the right: what waits for the person, and the rest behind "more". A button here has to
           be used often; everything else lives in the menu. */}
       <div className="ml-auto flex items-center gap-0.5">
-        {children}
+        <Attention items={waiting} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <IconButton label="更多" data-action="more" className="ml-1">
@@ -170,4 +173,4 @@ export function Toolbar({
       </Dialog>
     </header>
   );
-}
+});
