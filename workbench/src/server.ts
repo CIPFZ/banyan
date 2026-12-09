@@ -244,27 +244,45 @@ export async function startServer(cfg: Config): Promise<Running> {
   }
 
   let refreshing = false;
-  /** Re-reads feature worktrees (branch, commits, uncommitted changes). */
+  /** Re-reads feature worktrees (branch, commits, uncommitted changes), a few at a time: each is
+   *  two git programs, and a project with a hundred features must not queue them one behind the other. */
   async function refreshWorktrees(only?: Set<string>): Promise<void> {
     if (refreshing) return;
     refreshing = true;
     let changed = false;
     try {
-      for (const f of store.data.features) {
-        if (only && !only.has(f.id)) continue;
-        const info = await worktreeInfo(f.path, f.baseCommit);
-        if (JSON.stringify(info) !== JSON.stringify(worktrees.get(f.id) ?? null)) {
-          worktrees.set(f.id, info);
-          changed = true;
+      const wanted = store.data.features.filter((f) => !only || only.has(f.id));
+      // Features whose session is running go first: theirs are the ones that change.
+      wanted.sort((a, b) => Number(isRunning(b.id)) - Number(isRunning(a.id)));
+      const queue = [...wanted];
+      const next = async () => {
+        for (let f: Feature | undefined; (f = queue.shift()); ) {
+          const info = await worktreeInfo(f.path, f.baseCommit);
+          if (JSON.stringify(info) !== JSON.stringify(worktrees.get(f.id) ?? null)) {
+            worktrees.set(f.id, info);
+            changed = true;
+          }
         }
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, queue.length) }, next));
     } finally {
       refreshing = false;
     }
     if (changed) schedule();
   }
+  /** Whether the session of a feature is running in this workbench. */
+  const isRunning = (featureId: string): boolean => [...nodes.values()].some((x) => x.node.featureId === featureId && x.status === "running");
+  // What a page shows of each feature's worktree: re-read for the features whose sessions run
+  // every few seconds (they are the ones that change), and for all of them now and then, since a
+  // person may change a worktree with no session in it. It used to be all of them every time.
+  let sweeps = 0;
+  const ALL_EVERY = 8;
   const summaryTimer = setInterval(() => {
-    if (controlClients.size && store.data.features.length) void refreshWorktrees();
+    if (!controlClients.size || !store.data.features.length) return;
+    sweeps++;
+    if (sweeps % ALL_EVERY === 0) return void refreshWorktrees();
+    const running = new Set(store.data.features.filter((f) => isRunning(f.id)).map((f) => f.id));
+    if (running.size) void refreshWorktrees(running);
   }, SUMMARY_INTERVAL_MS);
   summaryTimer.unref();
 
@@ -846,7 +864,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         const body = (await readBody(req)) as { mode?: string; method?: string };
         if (m[2] === "start" || m[2] === "resume") {
           const resume = m[2] === "resume" || body.mode === "resume";
-          const restored = n.cwdExists ? undefined : await restoreDirectory(n);
+          const restored = n.cwdExistsNow ? undefined : await restoreDirectory(n);
           const run = await n.start({ resume });
           log(`node ${n.node.id}: ${resume ? "resume" : "new"} run ${run.runId.slice(0, 8)}`);
           return json(req, res, 200, { node: n.toJSON(), restored });
@@ -899,10 +917,34 @@ export async function startServer(cfg: Config): Promise<Running> {
           // The page says on connecting whether it was just loaded; the log keeps it, so that a
           // page that loads itself again can be told from one that only looks as if it did.
           ws.on("message", (raw) => {
-            let msg: { t?: unknown; kind?: unknown; navigation?: unknown; afterSeconds?: unknown; loads?: unknown; route?: unknown };
+            let msg: {
+              t?: unknown;
+              kind?: unknown;
+              navigation?: unknown;
+              afterSeconds?: unknown;
+              loads?: unknown;
+              route?: unknown;
+              renderer?: unknown;
+              keys?: unknown;
+              answerP50?: unknown;
+              answerP95?: unknown;
+              screenP50?: unknown;
+              screenP95?: unknown;
+              outputMessages?: unknown;
+              outputBytes?: unknown;
+            };
             try {
               msg = JSON.parse(String(raw));
             } catch {
+              return;
+            }
+            // What keys cost on the person's machine (terminal/term.ts): how the terminal feels
+            // there, with their network, can be read from this log. Only numbers come with it.
+            if (msg.t === "perf") {
+              const ms = (k: unknown) => (typeof k === "number" ? `${Math.round(k)} ms` : "—");
+              log(
+                `perf from the page at ${addressOf(req)}: ${typeof msg.keys === "number" ? msg.keys : 0} keys, to the workbench's answer p50 ${ms(msg.answerP50)}, p95 ${ms(msg.answerP95)}; on screen p50 ${ms(msg.screenP50)}, p95 ${ms(msg.screenP95)}; output ${typeof msg.outputBytes === "number" ? Math.round(msg.outputBytes / 1024) : 0} kB in ${typeof msg.outputMessages === "number" ? msg.outputMessages : 0} messages; drawn with ${typeof msg.renderer === "string" ? msg.renderer : "the document"}`,
+              );
               return;
             }
             if (msg.t !== "hello" || typeof msg.route !== "string") return;

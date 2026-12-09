@@ -12,6 +12,7 @@ import type { Holder, RunHandle, ExitInfo } from "./holders.js";
 import type { NodeEnv } from "./env.js";
 import { withNodeVars } from "./env.js";
 import type { Store, Node, Run, EndReason } from "./store.js";
+import { Tap } from "./tap.js";
 
 const { Terminal } = headless;
 const { SerializeAddon } = serialize;
@@ -115,6 +116,8 @@ export class NodeRuntime {
   /** Chunks written to the mirror but not parsed by it yet (xterm.js parses a tick later). */
   private unparsed = 0;
   private settled: (() => void)[] = [];
+  /** The stream written down for measurements; only when the workbench was started with --tap. */
+  private tap: Tap | null;
 
   constructor(
     readonly node: Node,
@@ -128,6 +131,7 @@ export class NodeRuntime {
   ) {
     this.mirror.loadAddon(this.serializer);
     this.runDir = join(cfg.dataDir, "nodes", node.id);
+    this.tap = cfg.tapDir ? new Tap(cfg.tapDir, node.id) : null;
     this.seenAt = node.createdAt;
     if (this.runDir.length + "/hooks.sock".length > MAX_SOCKET_PATH) {
       throw new Error(`数据目录过长，无法创建节点的 Unix 套接字：${this.runDir}`);
@@ -136,8 +140,24 @@ export class NodeRuntime {
     this.settingsFile = join(this.runDir, "settings.json");
   }
 
+  private cwdCheckedAt = 0;
+  private cwdThere = false;
+
+  /** Whether the session's directory is there. Every state the pages get says so of every session,
+   *  so the answer is kept for a moment rather than asked of the disk each time. */
   get cwdExists(): boolean {
-    return existsSync(this.node.cwd);
+    const now = Date.now();
+    if (now - this.cwdCheckedAt > 1000) {
+      this.cwdCheckedAt = now;
+      this.cwdThere = existsSync(this.node.cwd);
+    }
+    return this.cwdThere;
+  }
+
+  /** Of now, for the one moment it matters (before a session is started): asked of the disk again. */
+  get cwdExistsNow(): boolean {
+    this.cwdCheckedAt = 0;
+    return this.cwdExists;
   }
 
   get lastRun(): Run | undefined {
@@ -232,6 +252,8 @@ export class NodeRuntime {
 
   async start(opts: { resume?: boolean } = {}): Promise<Run> {
     if (this.status === "running" || this.status === "unverified") throw new Error("这个节点已有运行中的会话");
+    // Starting is the one moment the answer must be of now: a directory may have come back or gone.
+    this.cwdCheckedAt = 0;
     if (!this.cwdExists) throw new Error(`工作目录不存在：${this.node.cwd}`);
     const prev = this.lastRun;
     if (opts.resume) {
@@ -271,6 +293,7 @@ export class NodeRuntime {
     this.store.runs(this.node.id).push(run);
     this.store.save();
     this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}`, "info");
+    this.tap?.run(runId);
     // Pages drop what they showed of the previous run; the new run's first output follows on the same stream.
     for (const l of this.termListeners) l({ t: "reset", run: runId });
     this.adopt(handle, run);
@@ -281,6 +304,7 @@ export class NodeRuntime {
     this.handle = handle;
     this.status = "running";
     handle.onData((d) => {
+      this.tap?.program(d);
       this.writeToMirror(d);
       this.trackModes(d);
       if (this.attention) this.scheduleScreenCheck();
@@ -306,6 +330,7 @@ export class NodeRuntime {
     run.signal = info.signal;
     run.endReason = reason;
     this.store.save();
+    this.tap?.ended();
     this.status = "exited";
     this.agentState = "unknown";
     if (this.attention) this.clearAttention("run ended");
@@ -316,6 +341,7 @@ export class NodeRuntime {
 
   input(data: string): void {
     this.handle?.write(data);
+    this.tap?.person(data);
     // An Esc key from the person may interrupt the turn, and Claude Code sends no event for that.
     // Whether it is still working is then no longer known; say so rather than keep "working".
     if (data === "\x1b") this.interruptedFromHere();
@@ -329,6 +355,7 @@ export class NodeRuntime {
   resize(cols: number, rows: number): void {
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || rows < 5 || cols > 500 || rows > 200) return;
     this.size = { cols, rows };
+    this.tap?.size(cols, rows);
     this.mirror.resize(cols, rows);
     this.handle?.resize(cols, rows);
   }

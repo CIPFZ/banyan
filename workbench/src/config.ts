@@ -26,6 +26,8 @@ export interface Config {
   python: string;
   /** Other Host header values the workbench answers to, besides its own addresses. */
   extraHosts: string[];
+  /** Where every session's terminal stream is written down for measurements (experiments/perf); null when off. */
+  tapDir: string | null;
   kitDir: string;
 }
 
@@ -85,6 +87,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     python: flag(argv, "python") ?? "/usr/bin/python3",
     extraHosts: flags(argv, "allow-host"),
     kitDir: resolve(flag(argv, "kit") ?? kitDefault),
+    tapDir: flag(argv, "tap") ? resolve(flag(argv, "tap")!) : null,
   };
   if (!onPath(cfg.claudeCommand)) throw new Error(`找不到节点程序 ${cfg.claudeCommand}（--claude）`);
   if (!existsSync(cfg.python)) throw new Error(`找不到 hook 用的 Python：${cfg.python}（--python）`);

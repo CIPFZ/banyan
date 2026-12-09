@@ -193,28 +193,35 @@ export interface WorktreeInfo {
 export async function worktreeInfo(path: string, baseCommit: string | null): Promise<WorktreeInfo | null> {
   if (!existsSync(join(path, ".git"))) return null;
   try {
-    const [branch, commit, status, commits] = await Promise.all([
-      git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: path }),
-      git(["rev-parse", "--verify", "HEAD"], { cwd: path }),
-      git(["status", "--porcelain"], { cwd: path, timeout: 120_000 }),
+    // Two calls where it took four: one `status` tells the branch, its commit and what is not
+    // committed (in its second, exact format); the count of commits since the base is the other.
+    const [status, commits] = await Promise.all([
+      git(["status", "--porcelain=v2", "--branch"], { cwd: path, timeout: 120_000 }),
       baseCommit ? git(["rev-list", "--count", `${baseCommit}..HEAD`], { cwd: path }).catch(() => "") : Promise.resolve(""),
     ]);
+    let branch = "";
+    let commit = "";
     let staged = 0;
     let unstaged = 0;
     let untracked = 0;
     for (const line of status.split("\n")) {
-      if (!line) continue;
-      const [x, y] = [line[0]!, line[1]!];
-      if (x === "?" && y === "?") untracked++;
-      else {
-        if (x !== " ") staged++;
-        if (y !== " ") unstaged++;
-      }
+      // `# branch.head <name>`, `# branch.oid <commit>`; then `1 <XY> …` a changed path, `2 <XY> …`
+      // a rename or copy, `u <XY> …` an unmerged path, `? <path>` an untracked one. X is the index,
+      // Y the working tree; `.` means no change there.
+      if (line.startsWith("# branch.head ")) branch = line.slice(14);
+      else if (line.startsWith("# branch.oid ")) commit = line.slice(13) === "(initial)" ? "" : line.slice(13);
+      else if (line[0] === "1" || line[0] === "2") {
+        if (line[2] !== ".") staged++;
+        if (line[3] !== ".") unstaged++;
+      } else if (line[0] === "u") {
+        staged++;
+        unstaged++;
+      } else if (line[0] === "?") untracked++;
     }
     const n = Number(commits.trim());
     return {
-      branch: branch.trim(),
-      commit: commit.trim(),
+      branch,
+      commit,
       commits: Number.isFinite(n) ? n : 0,
       staged,
       unstaged,
