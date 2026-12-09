@@ -57,12 +57,19 @@ export async function backToTree(page) {
   await page.waitForTimeout(500);
 }
 
+/** The session on screen shows its screen: since 2026-12-09 the page holds one terminal, and a session entered again gets its screen from the workbench before it is shown. */
+export async function screenArrived(page) {
+  await page.waitForSelector(".term-pane.active.ready", { timeout: 15_000 });
+  await page.waitForTimeout(150);
+}
+
 /** Enters a session from its card in the tree. A session already on screen stays as it is. */
 export async function selectSession(page, id) {
   if ((await page.evaluate(() => window.__banyan.active())) === id) return;
   if (!(await page.$(`[role="treeitem"][data-node="${id}"]`))) await backToTree(page);
   await page.click(`[role="treeitem"][data-node="${id}"]`);
   await page.waitForFunction((node) => window.__banyan.active() === node, id, { timeout: 15_000 });
+  await screenArrived(page);
   await page.waitForTimeout(350);
 }
 
@@ -93,6 +100,7 @@ export async function gotoWaiting(page, nodeId) {
   await page.waitForSelector("[data-slot=attention-list]", { timeout: 5000 });
   await page.click(`[data-slot=attention-list] [data-action="goto"][data-node="${nodeId}"]`);
   await page.waitForFunction((id) => window.__banyan.active() === id, nodeId, { timeout: 15_000 });
+  await screenArrived(page);
   await page.waitForTimeout(700);
 }
 
