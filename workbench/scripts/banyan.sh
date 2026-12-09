@@ -68,8 +68,17 @@ build() {
   cd "$WORKBENCH"
   mkdir -p "$DATA" && chmod 700 "$DATA"
   echo "构建工作台…"
-  if [ ! -d node_modules/node-pty ]; then npm ci --no-audit --no-fund >"$DATA/build.log" 2>&1; fi
-  if [ ! -d web/node_modules ]; then npm --prefix web ci --no-audit --no-fund >>"$DATA/build.log" 2>&1; fi
+  # Dependencies are installed when missing, and again when the lock file is newer than what npm
+  # recorded as installed (a commit that changed them): left as they were, a build would either
+  # fail or be made with the old ones.
+  if [ ! -d node_modules/node-pty ] || [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    echo "安装依赖…"
+    npm ci --no-audit --no-fund >"$DATA/build.log" 2>&1 || { cat "$DATA/build.log"; exit 1; }
+  fi
+  if [ ! -d web/node_modules ] || [ ! -f web/node_modules/.package-lock.json ] || [ web/package-lock.json -nt web/node_modules/.package-lock.json ]; then
+    echo "安装页面的依赖…"
+    npm --prefix web ci --no-audit --no-fund >>"$DATA/build.log" 2>&1 || { cat "$DATA/build.log"; exit 1; }
+  fi
   if ! npm run build >>"$DATA/build.log" 2>&1; then
     cat "$DATA/build.log"
     echo "构建失败，原来的运行没有改动。" >&2
