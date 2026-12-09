@@ -1453,8 +1453,9 @@ Object.assign(flows, {
     const feature = await featureByTitle("lifecycle-project");
     let s = await state();
     const gone = s.nodes.filter((n) => n.req === requirement).map((n) => n.id);
-    const repo = s.repos.find((r) => r.split(" ")[1] === "backend")?.split(" ")[0];
-    assert(repo, `状态里没有 backend 仓库：${JSON.stringify(s.repos)}`);
+    // The repository of this project: another project may have one of the same name (the first steps registered "backend" too).
+    const repo = await page.evaluate((p) => window.__banyan.state().repos.find((r) => r.projectId === p && r.name === "backend")?.id ?? null, project);
+    assert(repo, `这个项目里没有 backend 仓库：${JSON.stringify(s.repos)}`);
     // A repository that a feature still uses is not removed: the confirmation says which feature, and cannot be answered.
     const repoMenu = await ui.openRowMenu(page, "data-repo", repo);
     assert(offers(repoMenu) === "edit-repo,delete-repo", `仓库这一行的菜单不对：${JSON.stringify(repoMenu)}`);
