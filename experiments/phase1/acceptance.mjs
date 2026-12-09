@@ -269,9 +269,39 @@ async function taken(id) {
     { timeout: 60_000 },
   );
 }
+/** What is in Claude Code's input box: the last line of its screen that starts with its prompt sign. */
+async function inputBox(id) {
+  const lines = (await screen(id)).split("\n").filter(Boolean);
+  const last = lines.findLast((l) => /^\s*❯/.test(l)) ?? "";
+  return last.replace(/^\s*❯\s*/, "").trim();
+}
+
+/** Waits until Claude Code echoes a key, which it does only once it reads the keyboard. A session
+ *  continued after a restart of the workbench shows its last screen before its program is up, and
+ *  what is typed until then is held by the terminal and read at once, as if pasted: on 2026-12-09
+ *  the question of step l went into the input box followed by a line break instead of being
+ *  submitted (five attempts to do the same steps on their own all submitted). One key is typed and
+ *  taken back; a draft already in the box says the program has taken keys since it was shown. */
+async function listening(id) {
+  if (await inputBox(id)) return;
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.type("x");
+    for (let j = 0; j < 10; j++) {
+      await sleep(200);
+      const box = await inputBox(id);
+      if (!/x/.test(box)) continue;
+      for (let k = 0; k < box.length; k++) await page.keyboard.press("Backspace");
+      for (let n = 0; n < 20 && (await inputBox(id)); n++) await sleep(150);
+      return;
+    }
+  }
+  throw new Error(`会话 ${id} 的 Claude Code 两分钟内没有读键盘`);
+}
+
 /** Types into the node's terminal the way an input method does, and optionally submits it. */
 async function ask(id, text, { submit = true } = {}) {
   await select(id);
+  await listening(id);
   await steps.ime(ctx, text);
   if (!submit) return;
   await page.keyboard.press("Enter");
@@ -672,9 +702,15 @@ const flows = {
     await page.waitForFunction((id) => !window.__banyan.state().nodes.find((n) => n.id === id)?.attention, frontend.id, { timeout: 40_000 });
     const node = await nodeState(frontend.id);
     const s = await state();
+    assert(s.focused === root.id && (await screen(root.id)).includes(draft), "撤回时项目 CC 的焦点或草稿丢失");
+    // The dialog is looked at in that session's own screen. The page keeps one terminal since
+    // 2026-12-09, so a session that is not on screen has no live screen: it is shown to be read,
+    // and the person's place (the project CC with its draft) is come back to.
+    await ui.selectSession(page, frontend.id);
     const text = await screen(frontend.id);
     await save("13-request-withdrawn", frontend.id);
-    assert(s.focused === root.id && (await screen(root.id)).includes(draft), "撤回时项目 CC 的焦点或草稿丢失");
+    await ui.selectSession(page, root.id);
+    assert((await screen(root.id)).includes(draft), "看完那个会话之后，项目 CC 的草稿丢失");
     assert(!/Do you want|proceed\?/i.test(text), "撤回后授权对话框仍在");
     assert(node.agent !== "working", "撤回后节点仍被显示为处理中");
     return {

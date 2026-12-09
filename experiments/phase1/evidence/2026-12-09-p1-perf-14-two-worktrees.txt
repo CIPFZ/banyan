@@ -1,0 +1,37 @@
+节点 n_vquhdi1hjn 的屏幕（最后 60 行非空内容）
+
+● Update(test/accounts.test.js)
+  ⎿  Added 22 lines
+      24    createAccount("beta");
+      25    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      26  });
+      27 +
+      28 +test("导出为带表头的 CSV，每个账号一行", () => {
+      29 +  createAccount("gamma");
+      30 +  const lines = exportAccounts().split("\n");
+      31 +  assert.equal(lines[0], "name,token,expiresAt");
+      32 +  assert.equal(lines.length, listAccounts().length + 1);
+      33 +  const { token, expiresAt } = getAccount("gamma");
+      34 +  assert.ok(lines.includes(`gamma,${token},${expiresAt}`));
+      35 +});
+      36 +
+      37 +test("字段含逗号、引号或换行时，用双引号包裹并把引号写成两个", () => {
+      38 +  const cases = [
+      39 +    ["a,b", '"a,b","tok_a,b"'],
+      40 +    ['c"d', '"c""d","tok_c""d"'],
+      41 +    ["e\nf", '"e\nf","tok_e\nf"'],
+      42 +  ];
+      43 +  for (const [name, quotedFields] of cases) {
+      44 +    createAccount(name);
+      45 +    const { expiresAt } = getAccount(name);
+      46 +    assert.ok(exportAccounts().includes(`${quotedFields},${expiresAt}`), JSON.stringify(name));
+      47 +  }
+      48 +});
+  Ran 1 shell command
+● 已完成：src/accounts.js 新增 exportAccounts()（表头 name,token,expiresAt，每账号一行，含逗号/引号/换行的字段按 CSV 规则转义），test/accounts.test.js 补了两个测试，DEFAULT_TTL_SECONDS 改为
+  7200，npm test 5 项全部通过，改动均未提交（git status 显示两个文件为已修改状态）。
+✻ Baked for 1m 50s · done 7:00 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

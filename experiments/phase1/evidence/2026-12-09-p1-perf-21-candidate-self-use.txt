@@ -1,0 +1,33 @@
+节点 n_egl0v2b5a2 的屏幕（最后 60 行非空内容）
+
+      230 +  // Percent-encoded on other spellings: ssh with no port; a percent-encoded letter, which is the
+      231 +  // same path as the plain one; lower-case hex digits. The scp-like form is not a URL and keeps
+      232 +  // its text as written.
+      233 +  ["ssh://git@github.com/owner/my%20repo.git", "github.com/owner/my repo"],
+      234 +  ["https://github.com/%6Fwner/repo.git", "github.com/owner/repo"],
+      235 +  ["https://git.example.com/%e7%bb%84/%e5%ba%93.git", "git.example.com/组/库"],
+      236 +  ["git@github.com:owner/my%20repo.git", "github.com/owner/my%20repo"],
+      237 +  // The scheme in mixed case: ssh with its default port written out, https with another port,
+      238 +  // and file with the suffix followed by a slash.
+      239 +  ["SsH://git@github.com:22/owner/repo.git", "github.com/owner/repo"],
+      240 +  ["Https://github.com:8443/owner/repo.git", "github.com:8443/owner/repo"],
+      241 +  ["File:///srv/git/remote.git/", "path//srv/git/remote"],
+      242 +  // A local path or a file:// address without the suffix.
+      243 +  ["/srv/git/remote", "path//srv/git/remote"],
+      244 +  ["file:///srv/git/remote", "path//srv/git/remote"],
+      245  ];
+      246
+      247  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 36s, ran 4 shell commands
+● keys 表新增了 20 个用例，npm run typecheck 和 npm test（38 项）全部通过。已提交为 3f98917，只包含 workbench/test/git.test.ts，没有 push。
+  新增的用例分七类：带端口的 https 和 ssh、IPv6 字面量主机、百分号编码路径、.git/ 结尾的 scp 写法、主机名大小写混合、协议名大小写混合、不带 .git 的本地路径与 file:// 地址。
+  你举的前四类表里原本已有用例，所以新增的是这些类别里的其他写法，另加后三类。
+  读实现时有两处觉得可疑（按代码推演，没有实际运行），没有写进表里，提交说明里注明了：
+  - ? 和 # 没有先去掉：repoBasename 会先去掉这部分，repoKey 不会，所以 https://github.com/owner/repo.git#readme 会得到 github.com/owner/repo.git，和同一仓库的其他写法对不上。
+  - 不带用户名的 scp 写法：Git 也接受 github.com:owner/repo.git 这种写法，但它匹配不到要求带 @ 的正则，会被当成 path/github.com:owner/repo。
+  两个 node_modules 软链接留在 worktree 里，均被 git 忽略。
+✻ Baked for 8m 56s · done 7:16 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

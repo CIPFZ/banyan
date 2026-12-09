@@ -8,7 +8,7 @@
 | 主运行每一步的观察值 | [2026-12-04-p1-run.json](evidence/2026-12-04-p1-run.json) |
 | 补充运行的观察值（未提交改动隔离、在候选克隆上的自用） | [2026-12-04-p1-supplement.json](evidence/2026-12-04-p1-supplement.json) |
 | 页面换成 React 之后的复核：结论、逐步观察、发现的问题 | [React 页面的核对记录](evidence/2026-12-07-react-page.md) |
-| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树、树成为主界面的那一版，以及工具栏精简的那一版；2026-12-09 带管理操作的那一版（之后点所在的项目可以收起的那一处只补跑过 w、p 两步） | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json)、[2026-12-09-p1-lifecycle.json](evidence/2026-12-09-p1-lifecycle.json)、[2026-12-09-p1-fold.json](evidence/2026-12-09-p1-fold.json) |
+| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树、树成为主界面的那一版，以及工具栏精简的那一版；2026-12-09 带管理操作的那一版（之后点所在的项目可以收起的那一处只补跑过 w、p 两步）；2026-12-09 带性能改动的那一版 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json)、[2026-12-09-p1-lifecycle.json](evidence/2026-12-09-p1-lifecycle.json)、[2026-12-09-p1-fold.json](evidence/2026-12-09-p1-fold.json)、[2026-12-09-p1-perf.json](evidence/2026-12-09-p1-perf.json) |
 | 页面截图和终端屏幕文本 | 第一版页面 `evidence/2026-12-04-p1-*.png`、`.txt`；React 页面 `evidence/2026-12-04-p1-ui-*`、`evidence/2026-12-07-p1-ui-*` |
 | 整段场景 | [acceptance.mjs](acceptance.mjs) |
 | 单步操作与观察 | [drive.mjs](drive.mjs) |
@@ -18,7 +18,7 @@
 
 ## 再次运行
 
-需要一个带远程调试端口的无头浏览器（`chrome-headless-shell --remote-debugging-port=9222`），由 `workbench/node_modules` 里的 playwright-core 连接。
+需要一个带远程调试端口的无头浏览器（`chrome-headless-shell --remote-debugging-port=9222`），由 `workbench/node_modules` 里的 playwright-core 连接。终端用 WebGL 画，无头浏览器要带 `--use-angle=swiftshader --enable-unsafe-swiftshader` 才画得出来，否则页面自动用终端库自己的画法。示例仓库要放在没用过的目录里：Claude Code 按仓库主目录记住“信任”，用过的路径不再询问，a 步会白等 40 秒。
 
 ```sh
 # 1. 两个受控测试仓库
@@ -28,6 +28,7 @@ sh experiments/phase1/make-samples.sh ~/.banyan-verify-samples
 #    自用一步（s）把这个检出里安装好的依赖链接进 worktree，所以这里要装全。
 cd workbench && npm ci && npm --prefix web ci && npm run build
 node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --listen 127.0.0.1 &
+#    （或者：BANYAN_PORT=7690 BANYAN_DATA=~/.banyan-verify BANYAN_LISTEN=127.0.0.1 BANYAN_ARGS="--permission-mode default" sh workbench/scripts/banyan.sh start）
 cd ..
 
 # 3. 给这个验证实例设进入口令（它只监听本机；下面用的是示例口令，换成自己的也可以）
@@ -77,5 +78,7 @@ BANYAN_RECORD=supplement node experiments/phase1/acceptance.mjs --only=y,s,o
 - `default` 权限模式下，Claude Code 的工具授权框由脚本在节点终端里回应（选择“是”，或“本次会话不再询问”）；需要先观察提示的步骤（g、h、i）不自动回应。
 - 不注入终端输出，不伪造回复。节点状态由页面自己的只读接口读出（`window.__banyan`），它不能写任何东西。
 - 进入口令只从环境变量 `BANYAN_PASSPHRASE` 读取，不写进记录、截图和终端文本。
+- 页面从 2026-12-09 起只带一个终端，不在屏幕上的会话没有实时的屏幕。驱动进一个会话时等它的屏幕到了（`.term-pane.active.ready`）才读；要看一个不在屏幕上的会话的屏幕，先进入它，看完再回到原来在的地方（i 步）。往一个会话里打字之前，驱动先打一个字母、等 Claude Code 把它回显在输入框里、再删掉：续跑的会话会先放出上一次的屏幕，程序却要过一会儿才读键盘；2026-12-09 第一轮的 l 步，提问进了输入框却带着换行、没有被提交，判断就是这个原因（之后五次单独重做都提交了，没有反过来证明），加上这个等待之后 l 步通过了。
+- 一轮在跑的时候，不要让别的脚本连同一个浏览器或数据目录：关掉它的页面，这一轮就作废了。
 
 AT-36 一步需要一个候选克隆：`banyan-candidate` 是真实仓库的本地克隆，由 `make-candidate.sh` 建立，停在工作台已经提交的那个提交上。功能 worktree 从仓库当前提交建立，所以未提交的代码不会出现在 worktree 里——这是第一次自用尝试失败的原因，见核对记录；当时工作台还没提交，`make-candidate.sh` 把它提交在克隆的 `candidate/phase1` 分支上。自用项目里只登记这一个克隆：它是主检出的克隆，而一个项目里一个仓库只登记一次，把主检出也登记进去，克隆会被认成同一个仓库而遭到拒绝。

@@ -1,0 +1,36 @@
+节点 n_528nh19lw4 的屏幕（最后 60 行非空内容）
+
+● Update(src/accounts.js)
+  ⎿  Added 3 lines, removed 1 line
+      1  // 账号池后端（示例仓库，仅用于 Banyan 验收）
+      2 -const DEFAULT_TTL_SECONDS = 3600;
+      2 +const { randomUUID } = require("node:crypto");
+      3
+      4 +const DEFAULT_TTL_SECONDS = 1800;
+      5 +
+      6  const accounts = new Map();
+      7
+      8  function createAccount(name) {
+● Update(src/accounts.js)
+  ⎿  Added 9 lines, removed 1 line
+      20    return [...accounts.values()];
+      21  }
+      22
+      23 -module.exports = { DEFAULT_TTL_SECONDS, createAccount, getAccount, listAccounts };
+      23 +function renewToken(name) {
+      24 +  const account = accounts.get(name);
+      25 +  if (!account) throw new Error("账号不存在");
+      26 +  account.token = `tok_${name}_${randomUUID()}`;
+      27 +  account.expiresAt += DEFAULT_TTL_SECONDS * 1000;
+      28 +  return account;
+      29 +}
+      30 +
+      31 +module.exports = { DEFAULT_TTL_SECONDS, createAccount, getAccount, listAccounts, renewToken };
+  Thought for 6s, ran 3 shell commands
+● 已完成并提交为 7e26fac（未 push）：renewToken(name) 已实现（换发新令牌，expiresAt 在原到期时间上再加 DEFAULT_TTL_SECONDS，账号不存在时抛错），DEFAULT_TTL_SECONDS 改为 1800，新增 2 个测试，npm
+  test 5 项全部通过。
+✻ Crunched for 3m 49s · done 6:52 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
