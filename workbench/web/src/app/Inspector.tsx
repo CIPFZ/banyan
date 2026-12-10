@@ -5,7 +5,7 @@ import { Copy, Play, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/IconButton";
 import { StatusChip } from "@/components/StatusMark";
-import { type Feature, type NodeInfo, type Project, type Requirement, type Repo, type TimelineEntry } from "@/lib/api";
+import { api, type Feature, type NodeInfo, type Project, type Requirement, type Repo, type TaskInfo, type TimelineEntry } from "@/lib/api";
 import { ago, describe, shortTime, statusOf, unconfirmedText } from "@/lib/status";
 import { fetchTimeline, sameFields, sameList, useSelected } from "@/state/store";
 import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
@@ -51,6 +51,109 @@ function pendingText(w: { staged: number; unstaged: number; untracked: number } 
   return `${pending} 个文件：${parts.join("，")}`;
 }
 
+/** One version of a session's task, as the page reads the older ones. */
+type TaskVersion = Pick<TaskInfo, "text" | "at" | "by"> & { given: TaskInfo["given"] };
+
+/** A session's task (任务书): what it was opened with. It can be read whole here, and a later
+ *  version can be written here. Drawn again only when the task, the session or its author changed. */
+const TaskSection = memo(function TaskSection({ nodeId, task, running, author }: { nodeId: string; task: TaskInfo; running: boolean; author: string | null }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [older, setOlder] = useState<TaskVersion[] | null>(null);
+  const state =
+    task.given === "start" ? "会话以它开始" : task.given === "prompt" ? "会话已拿到这一版" : running ? "这一版还没带给会话：下次有谁对它说话时带给它" : "这一版还没带给会话：再启动时带给它";
+  return (
+    <Section title="任务书" action={<span className="text-[11px] font-normal text-muted-foreground">{state}</span>}>
+      <p className="text-[12px] leading-[18px] text-muted-foreground">
+        第 {task.count} 版 · {task.by ? `由${author ? `「${author}」` : "另一个会话"}` : "由你"}在 {shortTime(task.at)} 写
+      </p>
+      {editing ? (
+        <div className="flex flex-col gap-2">
+          <textarea
+            aria-label="任务书的新一版"
+            className="max-h-64 min-h-24 w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-[13px] leading-5 text-foreground"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
+          {error ? <p className="text-[12px] leading-[18px] text-attention">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              data-action="save-task"
+              disabled={busy || !draft.trim()}
+              onClick={() => {
+                setBusy(true);
+                setError(null);
+                api<{ task: TaskInfo }>(`/api/nodes/${nodeId}/task`, { text: draft })
+                  .then(() => setEditing(false))
+                  .catch((e: Error) => setError(e.message))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              保存新一版
+            </Button>
+            <Button size="sm" variant="ghost" data-action="cancel-task" onClick={() => setEditing(false)}>
+              取消
+            </Button>
+          </div>
+          <p className="text-[12px] leading-[18px] text-muted-foreground">原来的版本仍可读。新一版在会话下次收到提示时带给它；没在运行的会话在再启动时得到。</p>
+        </div>
+      ) : (
+        <>
+          <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-[12px] leading-[18px] text-secondary-foreground select-text" data-slot="task-text">
+            {task.text}
+          </pre>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+            <button
+              type="button"
+              data-action="edit-task"
+              className="text-primary underline-offset-2 hover:underline"
+              onClick={() => {
+                setDraft(task.text);
+                setError(null);
+                setEditing(true);
+              }}
+            >
+              修改任务书…
+            </button>
+            {task.count > 1 ? (
+              <button
+                type="button"
+                data-action="task-history"
+                className="text-primary underline-offset-2 hover:underline"
+                onClick={() => {
+                  if (older) return setOlder(null);
+                  api<{ versions: TaskVersion[] }>(`/api/nodes/${nodeId}/task`)
+                    .then((r) => setOlder(r.versions.slice(0, -1).reverse()))
+                    .catch((e: Error) => setError(e.message));
+                }}
+              >
+                看以前的 {task.count - 1} 版
+              </button>
+            ) : null}
+          </div>
+          {error ? <p className="text-[12px] leading-[18px] text-attention">{error}</p> : null}
+          {older ? (
+            <ol className="flex flex-col gap-3 border-l border-border pl-3">
+              {older.map((v, i) => (
+                <li key={`${v.at}-${i}`} className="text-[12px] leading-[18px]">
+                  <p className="text-muted-foreground">
+                    第 {task.count - i - 1} 版 · {v.by ? "由另一个会话" : "由你"}在 {shortTime(v.at)} 写
+                  </p>
+                  <pre className="whitespace-pre-wrap text-secondary-foreground select-text">{v.text}</pre>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </>
+      )}
+    </Section>
+  );
+});
+
 /** What the inspector says of a session besides itself: its feature, repository, requirement and project. */
 interface NodeFacts {
   node: NodeInfo;
@@ -58,10 +161,12 @@ interface NodeFacts {
   repo: Repo | null;
   requirement: Requirement | null;
   project: Project | null;
+  /** The session that wrote the task, when one did: its title. */
+  taskAuthor: string | null;
 }
 
 // Drawn again only when the session, or what it speaks of, changed.
-const NodeSection = memo(function NodeSection({ node, feature, repo, requirement, project, onClose }: NodeFacts & { onClose: () => void }) {
+const NodeSection = memo(function NodeSection({ node, feature, repo, requirement, project, taskAuthor, onClose }: NodeFacts & { onClose: () => void }) {
   const status = statusOf(node);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const resumable = !!node.run?.prompts;
@@ -106,6 +211,8 @@ const NodeSection = memo(function NodeSection({ node, feature, repo, requirement
           {node.run ? <Fact label="会话名" value={node.sessionName} copy={node.sessionName} /> : null}
         </dl>
       </Section>
+
+      {node.task ? <TaskSection nodeId={node.id} task={node.task} running={running} author={taskAuthor} /> : null}
 
       <Section title="操作">
         <div className="flex flex-wrap gap-2">
@@ -236,6 +343,7 @@ export function Inspector({ view, width, onClose }: { view: View; width: number;
       repo: node?.repoId ? (state?.repos.find((r) => r.id === node.repoId) ?? null) : null,
       requirement: node ? (state?.requirements.find((r) => r.id === node.requirementId) ?? null) : null,
       project: null as Project | null,
+      taskAuthor: node?.task?.by ? (state?.nodes.find((n) => n.id === node.task?.by)?.name ?? null) : null,
     }),
     [node],
     sameFields,

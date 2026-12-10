@@ -57,6 +57,9 @@ function secondLine(state: State | null, node: NodeInfo): string {
  *  last replied, how it ended. */
 function detailOf(state: State | null, node: NodeInfo): string {
   if (node.attention) return node.attention.summary;
+  // A later version of the task that the session has not been given yet.
+  if (node.task?.given === "pending" && node.status === "running") return "任务书改了，下次说话时带给会话";
+  if (node.task?.given === "pending" && node.status === "exited") return "任务书改了，再启动时带给它";
   switch (node.status) {
     case "none":
       return "还没有启动";
@@ -81,9 +84,15 @@ function peerTitle(state: State | null, mail: Mail): string {
   return (mail.node ? state?.nodes.find((n) => n.id === mail.node)?.name : undefined) ?? mail.peer;
 }
 
+/** Who wrote a session's task, for the tree: the session that did, or the person. */
+function taskFrom(state: State | null, node: NodeInfo): string {
+  if (!node.task?.by) return "你写的";
+  return `由${(state?.nodes.find((n) => n.id === node.task?.by)?.name ?? "另一个会话")}写`;
+}
+
 function tooltipOf(state: State | null, node: NodeInfo): string {
   const feature = featureOf(state, node);
-  return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : "", node.run ? `会话名 ${node.sessionName}` : "", node.mail ? `${node.mail.dir === "to" ? "发给" : "来自"} ${node.mail.peer}：${node.mail.text}` : ""].filter(Boolean).join("\n");
+  return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : "", node.run ? `会话名 ${node.sessionName}` : "", node.mail ? `${node.mail.dir === "to" ? "发给" : "来自"} ${node.mail.peer}：${node.mail.text}` : "", node.task ? `任务书（${taskFrom(state, node)}）：${node.task.text.slice(0, 160)}` : ""].filter(Boolean).join("\n");
 }
 
 // Drawn again only when its session, its feature or its place changed, not for every other card's.

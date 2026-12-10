@@ -54,6 +54,17 @@ export interface Attention {
   since: string;
   source: string;
 }
+/** A session's task (任务书): what it was opened with, in its latest version; who wrote it, and whether the session has it. */
+export interface TaskInfo {
+  text: string;
+  at: string;
+  /** The session that wrote it (a node id), or null when the person did. */
+  by: string | null;
+  /** How many versions there are. */
+  count: number;
+  /** start: the session began with it; prompt: it was brought to the session afterwards; pending: not yet. */
+  given: "start" | "prompt" | "pending";
+}
 export type RunStatus = "none" | "running" | "unverified" | "exited";
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";
 export interface RunInfo {
@@ -102,6 +113,8 @@ export interface NodeInfo {
   mail: Mail | null;
   /** The session it sent a message to and has not heard back from since (a node id). */
   waitingFor: string | null;
+  /** The task the session was opened for, when it was. */
+  task: TaskInfo | null;
   holder: string;
   run: RunInfo | null;
   runCount: number;

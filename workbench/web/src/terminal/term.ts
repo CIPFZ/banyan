@@ -70,13 +70,35 @@ interface Remembered {
 interface Pulse {
   sent: number;
   arrived?: number;
+  /** When the terminal had the answer parsed: the write's callback, which comes with the frame that drew it. */
+  parsed?: number;
   drawn?: number;
+  /** Between the two frames after the answer came: how fast frames come on this machine just then. */
+  frame?: number;
+  /** The page was in the background, or had not the focus, when the key was typed: then its frames wait. */
+  aside: boolean;
 }
 
 const NOTE = "\x1b[33m";
 /** The terminal's own full reset: everything a program set is as it was when the terminal was
  *  made. Being written, not called, it keeps its place in the order of what is written. */
 const RESET = "\x1bc";
+
+/** What draws with WebGL in this browser, as it names it: SwiftShader or llvmpipe in the name
+ *  means there is no graphics processor behind it, and frames are slow. Asked once, with a context of
+ *  its own that is let go at once. Shortened, for the log. */
+function gpuOf(): string {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return "no WebGL2";
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? (gl.getParameter(info.UNMASKED_RENDERER_WEBGL) as string) : "";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return name ? name.slice(0, 80) : "WebGL2";
+  } catch {
+    return "unknown";
+  }
+}
 
 const middle = (xs: number[], part: number): number | null => {
   if (!xs.length) return null;
@@ -101,9 +123,13 @@ export class Terminals {
   private gone = new Set<string>();
   private listeners = new Set<() => void>();
   private osc52Writes: { node: string; length: number }[] = [];
+  /** Ends the wait for the page to come to the foreground when the watch of a screen is paused by it. */
+  private watchVisible: (() => void) | null = null;
   /** The keyboard cannot be given to a pane that is out of sight: when the person enters a session
    *  whose screen has yet to arrive, this says to give it as soon as the screen is there. */
   private focusWhenReady = false;
+  /** What draws with WebGL, as the browser names it; read once, for the log. */
+  private gpu: string | null = null;
   /** Set when a screen did not arrive in time and the terminal was made anew for it: the library's
    *  own drawing is used from then on in this page, in case the faster one was the cause. */
   private avoidFastDrawing = false;
@@ -151,10 +177,7 @@ export class Terminals {
   private setReady(p: Pane, value: boolean): void {
     if (p.ready === value) return;
     p.ready = value;
-    if (value && this.watchdog !== null) {
-      window.clearTimeout(this.watchdog);
-      this.watchdog = null;
-    }
+    if (value) this.stopWatching();
     p.root.classList.toggle("ready", value);
     // The person entered this session and started typing at once: the keyboard is theirs now.
     if (value && this.focusWhenReady && this.pane === p) {
@@ -188,10 +211,7 @@ export class Terminals {
       }
       return;
     }
-    if (this.watchdog !== null) {
-      window.clearTimeout(this.watchdog);
-      this.watchdog = null;
-    }
+    this.stopWatching();
     const before = this.pane;
     if (before) {
       this.remade.delete(before.id);
@@ -267,8 +287,9 @@ export class Terminals {
 
     term.onData((d) => {
       if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d }));
-      // A key (a paste is longer): its answer is waited for.
-      if (d.length <= 4) this.pulse = { sent: performance.now() };
+      // A key (a paste is longer): its answer is waited for, and noted with where the page was: in
+      // the background, or without the focus, its frames wait.
+      if (d.length <= 4) this.pulse = { sent: performance.now(), aside: document.visibilityState !== "visible" || !document.hasFocus() };
     });
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
@@ -358,6 +379,7 @@ export class Terminals {
     } catch {
       /* the default */
     }
+    if (this.gpu === null) this.gpu = gpuOf();
     if (wanted !== "dom" && !this.avoidFastDrawing) {
       try {
         const webgl = new WebglAddon();
@@ -365,6 +387,7 @@ export class Terminals {
         // When the browser takes its context away, the library goes back to drawing into the
         // document by itself once the add-on is let go.
         webgl.onContextLoss(() => webgl.dispose());
+        this.gpu = this.gpu ?? gpuOf();
         return "webgl";
       } catch {
         /* no WebGL here: the document it is */
@@ -430,23 +453,52 @@ export class Terminals {
     this.open(p, attempt);
   }
 
-  /** The workbench was reached for this session: its screen must arrive now. */
-  private expectScreen(p: Pane): void {
-    if (this.watchdog !== null) window.clearTimeout(this.watchdog);
-    this.watchdog = window.setTimeout(() => {
+  /** Ends the watch of the screen of the session on screen, and the wait for the page to come to the foreground. */
+  private stopWatching(): void {
+    if (this.watchdog !== null) {
+      window.clearTimeout(this.watchdog);
       this.watchdog = null;
-      // Only a session whose screen is still owed, and only once for a session: when the workbench
-      // is down the socket does not open, and reconnecting is the socket's own business.
-      if (this.pane !== p || p.ready || this.remade.has(p.id) || !p.ws || p.ws.readyState !== WebSocket.OPEN) return;
-      this.remade.add(p.id);
+    }
+    if (this.watchVisible) {
+      document.removeEventListener("visibilitychange", this.watchVisible);
+      this.watchVisible = null;
+    }
+  }
+
+  /** The workbench was reached for this session: its screen must arrive now, or once the page is in
+   *  the foreground. */
+  private expectScreen(p: Pane): void {
+    const watch = () => {
+      this.watchdog = window.setTimeout(() => {
+        this.watchdog = null;
+        // Only a session whose screen is still owed, and only once for a session: when the workbench
+        // is down the socket does not open, and reconnecting is the socket's own business.
+        if (this.pane !== p || p.ready || this.remade.has(p.id) || !p.ws || p.ws.readyState !== WebSocket.OPEN) return;
+        // A page in the background (its tab hidden or its window covered) gets no frames, so nothing
+        // of the terminal is drawn and the screen does not count as arrived until it is looked at
+        // again: on 2026-12-10 the watch took that for a stuck screen and remade the terminal. The
+        // five seconds start when the page is in the foreground.
+        if (document.hidden) {
+          this.watchVisible = () => {
+            this.watchVisible = null;
+            if (!document.hidden) watch();
+            else this.expectScreen(p);
+          };
+          document.addEventListener("visibilitychange", this.watchVisible);
+          return;
+        }
+        this.remade.add(p.id);
       console.error("Banyan: the screen of the session did not arrive; the terminal is made anew.");
-      this.avoidFastDrawing = true;
-      const id = p.id;
-      const focus = this.focusWhenReady;
-      this.dispose(p);
-      this.pane = null;
-      this.select(id, focus);
-    }, SCREEN_WITHIN_MS);
+        this.avoidFastDrawing = true;
+        const id = p.id;
+        const focus = this.focusWhenReady;
+        this.dispose(p);
+        this.pane = null;
+        this.select(id, focus);
+      }, SCREEN_WITHIN_MS);
+    };
+    this.stopWatching();
+    watch();
   }
 
   private open(p: Pane, attempt: number): void {
@@ -492,12 +544,18 @@ export class Terminals {
         if (pulse && pulse.arrived === undefined) pulse.arrived = performance.now() - pulse.sent;
         p.term.write(msg.d, () => {
           if (pulse && pulse.arrived !== undefined && pulse.drawn === undefined) {
-            // Drawn in the frame that follows its being parsed.
-            requestAnimationFrame(() => {
-              pulse.drawn = performance.now() - pulse.sent;
-              this.pulses.push(pulse);
-              if (this.pulses.length > REPORTED_KEYS) this.pulses.shift();
-            });
+            pulse.parsed = performance.now() - pulse.sent;
+            // Two more frames: the first shows what was parsed, and the time to the second says how
+            // fast frames come just then (on 2026-12-09 and 10 the owner's page took some 190 to 270 ms
+            // to the first frame when the session was idle, and one frame when it was writing).
+            requestAnimationFrame((t1) =>
+              requestAnimationFrame((t2) => {
+                pulse.frame = t2 - t1;
+                pulse.drawn = performance.now() - pulse.sent;
+                this.pulses.push(pulse);
+                if (this.pulses.length > REPORTED_KEYS) this.pulses.shift();
+              }),
+            );
           }
           if (p.ws === ws) this.setReady(p, true);
         });
@@ -520,7 +578,8 @@ export class Terminals {
   }
 
   /** Tells the workbench what keys cost since the last time, for its log: how the terminal feels
-   *  on the person's own machine, with their own network, can be read there. Only numbers. */
+   *  on the person's own machine, with their own network, can be read there. Numbers, and what
+   *  the browser says of what draws. */
   report(): void {
     const pulses = this.pulses;
     const output = this.output;
@@ -529,6 +588,8 @@ export class Terminals {
     if (!pulses.length && !output.messages) return;
     const arrived = pulses.filter((x) => x.arrived !== undefined).map((x) => x.arrived!);
     const drawn = pulses.filter((x) => x.drawn !== undefined).map((x) => x.drawn!);
+    const parsed = pulses.filter((x) => x.parsed !== undefined).map((x) => x.parsed!);
+    const frames = pulses.filter((x) => x.frame !== undefined).map((x) => x.frame!);
     tell({
       t: "perf",
       renderer: this.pane?.renderer ?? null,
@@ -537,6 +598,10 @@ export class Terminals {
       answerP95: middle(arrived, 0.95),
       screenP50: middle(drawn, 0.5),
       screenP95: middle(drawn, 0.95),
+      parsedP50: middle(parsed, 0.5),
+      frameP50: middle(frames, 0.5),
+      aside: pulses.filter((x) => x.aside).length,
+      gpu: this.gpu,
       outputMessages: output.messages,
       outputBytes: output.bytes,
     });

@@ -39,6 +39,8 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     }
     case "UserPromptSubmit":
       // A turn a message of another session started is not a prompt of the person's; the line after it says what came.
+      // The task the session began with is said to be that, not a prompt of the person's.
+      if (detail === "任务书") return { text: "按任务书开始工作", kind: "info", group: "task" };
       return /另一个会话/.test(detail) ? null : { text: "收到你的消息", kind: "info", group: "prompt" };
     case "Stop":
       return { text: "已回复，等你继续", kind: "waiting", group: "reply" };
@@ -47,6 +49,12 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     // A message to (→) or from (←) another Claude Code session, with the session's name and its text.
     case "message":
       return { text: detail, kind: "info", group: "message" };
+    // What the session asked of the workbench: opening a session is news, looking around is not.
+    case "request":
+      return detail === "open-session" ? { text: "开了一个新会话，交给它一件事", kind: "info", group: "open" } : null;
+    // A later version of the task reached the session.
+    case "task":
+      return { text: "拿到了任务书的新一版", kind: "info", group: "task" };
     case "PreToolUse":
       return detail.startsWith("AskUserQuestion") && e.effect === "raise" ? { text: "提出了一个问题", kind: "waiting", group: "question" } : null;
     case "Notification":
