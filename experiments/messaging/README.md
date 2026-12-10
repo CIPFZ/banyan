@@ -64,4 +64,4 @@ BANYAN_CDP=http://127.0.0.1:9225 BANYAN_PASSPHRASE=<验证实例的口令> \
 
 - 第二阶段的“定向消息”不必自己造通道，也不必往终端里打字：用 Claude Code 自己的 SendMessage。Banyan 要做的是：给每个会话起名字（`--name`）；告诉一个会话同一需求里还有谁（名字和分工，经 hook 带进去）；在协作树上显示谁发了什么、谁在等谁（hook 里都有）；把验证实例的会话关在这条通道之外。
 - “Agent 自己开新会话”：由 Agent 通过 Banyan 提供的命令开一个新的 Claude Code 会话（在 worktree 里），带着任务书开始；Claude Code 原生的 subagent 不动。
-- 同一个用户的会话互相可见，是 Claude Code 自己的行为。要不要按需求隔开、怎么隔，需要负责人决定并记进 AT-27。
+- 同一个用户的会话互相可见，是 Claude Code 自己的行为。负责人 2026-12-10 决定先保持 Claude Code 原样，记在 AT-27 下。
