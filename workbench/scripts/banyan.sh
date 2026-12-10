@@ -127,10 +127,24 @@ start() {
   fi
 }
 
+# Whether the instance that runs was started by another copy of the workbench (its working directory
+# is not this script's): stopping it ends sessions that are not this copy's to end.
+started_elsewhere() {
+  [ "$(readlink -f "/proc/$1/cwd" 2>/dev/null)" != "$(readlink -f "$WORKBENCH")" ]
+}
+
 stop() {
   if ! pid=$(running_pid); then
     echo "Banyan 没有在运行。"
     return
+  fi
+  # A stop or a restart is for the instance this copy of the workbench started. On 2026-12-10 a
+  # stop without BANYAN_PORT and BANYAN_DATA, run from a working copy, ended the owner's sessions.
+  if started_elsewhere "$pid" && [ "${BANYAN_OTHER_TREE:-}" != "1" ]; then
+    echo "进程 $pid 是从另一份工作台启动的（$(readlink "/proc/$pid/cwd")），这份（$WORKBENCH）不停它。" >&2
+    echo "  要停它，在那份工作台的目录里运行这个脚本，并先写上它的 BANYAN_PORT 和 BANYAN_DATA。" >&2
+    echo "  确实要从这里停：BANYAN_OTHER_TREE=1。" >&2
+    exit 1
   fi
   kill -TERM "$pid"
   for _ in $(seq 1 60); do
