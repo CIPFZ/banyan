@@ -78,6 +78,8 @@ export interface Run {
   resumedFrom?: string;
   /** Prompts the person submitted in this run (from the matching UserPromptSubmit hook). */
   prompts: number;
+  /** What other Claude Code sessions on this machine address this run by (its --name). */
+  sessionName?: string;
   endedAt?: string;
   exitCode?: number | null;
   signal?: number | null;

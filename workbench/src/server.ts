@@ -291,7 +291,13 @@ export async function startServer(cfg: Config): Promise<Running> {
       const featureId = node.featureId;
       if (featureId) setTimeout(() => void refreshWorktrees(new Set([featureId])), 1500).unref();
     };
-    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, refresh);
+    // The other sessions of the requirement that are running: what a session is told of, and how
+    // a message of one session is matched to the one it is for.
+    const peersOf = () =>
+      [...nodes.values()]
+        .filter((x) => x.node.requirementId === node.requirementId && x.node.id !== node.id && x.status === "running")
+        .map((x) => ({ id: x.node.id, name: x.sessionName, title: x.node.name, kind: x.node.kind, cwd: x.node.cwd, socket: x.messagingSocket }));
+    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, refresh, peersOf);
     await n.listen();
     nodes.set(node.id, n);
     return n;

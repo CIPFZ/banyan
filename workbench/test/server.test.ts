@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import WebSocket from "ws";
 import { startServer, type Running } from "../src/server.js";
 import { loadConfig } from "../src/config.js";
-import { procStart } from "../src/nodes.js";
+import { procStart, sessionName, type NodeRuntime } from "../src/nodes.js";
 import { PASSPHRASE_MIN, checkPassphrase, setPassphrase } from "../src/passphrase.js";
 import type { Run } from "../src/store.js";
 
@@ -700,6 +700,9 @@ test("hook events: a matching prompt raises a notice, a foreign session is ignor
       const sock = connect(node.hookSocket, () => {
         sock.end(JSON.stringify({ node: node.node.id, run: runId ?? node.lastRun!.runId, payload }) + "\n");
       });
+      // A hook may answer (the context the workbench hands its session); the answer is read, or
+      // the end of the socket, and with it its close, never arrives.
+      sock.on("data", () => undefined);
       sock.on("close", () => resolve());
       sock.on("error", () => resolve());
     });
@@ -775,6 +778,370 @@ test("hook events: a matching prompt raises a notice, a foreign session is ignor
   assert.equal(node.lastRun!.sessionId, run.sessionId, "resuming continues the same conversation");
   await node.stop("terminate");
   await waitFor(() => (node.status === "exited" ? node : undefined), "exit");
+});
+
+test("sessions have names, are told who else is in their requirement, and their messages to each other are kept", async () => {
+  const s = await getSample();
+  const a = srv.nodes.get(s.a.node.id)!;
+  const b = srv.nodes.get(s.b.node.id)!;
+  const root = srv.nodes.get(s.root.id)!;
+  // The title as one word and the end of the id: two sessions of one title are not one name.
+  const tail = (n: NodeRuntime) => n.node.id.replace(/^n_/, "").slice(-6);
+  assert.equal(a.sessionName, `Add-export-${tail(a)}`);
+  assert.equal(b.sessionName, `Add-export-${tail(b)}`);
+  assert.notEqual(a.sessionName, b.sessionName);
+  assert.equal(
+    root.sessionName,
+    `项目-CC-${tail(root)}`,
+    "Chinese stays readable, a space becomes a hyphen",
+  );
+  assert.equal(
+    sessionName({ ...root.node, id: "n_abc123xyz9", name: "“引号”、句号。" }),
+    "引号句号-23xyz9",
+    "what a name cannot hold is left out",
+  );
+
+  // What a hook answers, read to the end (the context the workbench hands the session).
+  const ask = (node: NodeRuntime, payload: object, socket?: string) =>
+    new Promise<string>((resolve) => {
+      let reply = "";
+      const sock = connect(node.hookSocket, () => {
+        sock.end(
+          JSON.stringify({
+            node: node.node.id,
+            run: node.lastRun!.runId,
+            payload,
+            ...(socket ? { socket } : {}),
+          }) + "\n",
+        );
+      });
+      sock.setEncoding("utf8");
+      sock.on("data", (d: string) => (reply += d));
+      sock.on("close", () => resolve(reply));
+      sock.on("error", () => resolve(reply));
+    });
+  const started = async (node: NodeRuntime, socket: string) => {
+    await node.start();
+    // What Claude Code's hooks say of where their session listens for messages.
+    await ask(
+      node,
+      {
+        hook_event_name: "SessionStart",
+        session_id: node.lastRun!.sessionId,
+        session_title: node.sessionName,
+      },
+      socket,
+    );
+  };
+  await started(a, "/tmp/cc-socks/a.sock");
+  await started(b, "/tmp/cc-socks/b.sock");
+  try {
+    assert.equal(
+      a.lastRun!.sessionName,
+      a.sessionName,
+      "a session is started under the name other sessions call it",
+    );
+    assert.equal(
+      a.sessionName,
+      "Add-export-" + a.sessionName.slice(-6),
+      "the name is the one Claude Code reports of the session",
+    );
+
+    // At start a session is told its name and who else of its requirement is running, with where to call them.
+    await a.stop("terminate");
+    await waitFor(() => (a.status === "exited" ? a : undefined), "a exits");
+    const begin = JSON.parse(
+      await (async () => {
+        await a.start();
+        return ask(
+          a,
+          {
+            hook_event_name: "SessionStart",
+            session_id: a.lastRun!.sessionId,
+            session_title: a.sessionName,
+          },
+          "/tmp/cc-socks/a.sock",
+        );
+      })(),
+    );
+    assert.equal(begin.hookSpecificOutput.hookEventName, "SessionStart");
+    const context: string = begin.hookSpecificOutput.additionalContext;
+    assert.match(context, /需求「授权续期」/);
+    assert.ok(context.includes(`「${a.sessionName}」`), "its own name");
+    assert.ok(
+      context.includes(`「${b.sessionName}」`),
+      "the other session of the requirement, by name",
+    );
+    assert.match(
+      context,
+      /仓库会话「Add export」，目录 .*f_[a-z0-9]+）/,
+      "and what it is and where",
+    );
+    const same = await ask(a, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: a.lastRun!.sessionId,
+      prompt: "你好",
+    });
+    assert.equal(
+      same,
+      "",
+      "the same list is not given again with every prompt",
+    );
+
+    // A message to another session: what SendMessage came to, and that no answer has come since.
+    await ask(a, {
+      hook_event_name: "PostToolUse",
+      session_id: a.lastRun!.sessionId,
+      tool_name: "SendMessage",
+      tool_input: {
+        to: b.sessionName,
+        message: "过期时间用分钟还是小时显示？",
+        summary: "问显示单位",
+      },
+      tool_response: { success: true, msg_id: "m1" },
+    });
+    assert.deepEqual(a.mail, {
+      dir: "to",
+      node: s.b.node.id,
+      peer: b.sessionName,
+      text: "过期时间用分钟还是小时显示？",
+      at: a.mail!.at,
+    });
+    assert.equal(
+      a.waitingFor,
+      s.b.node.id,
+      "it sent to the other session and has not heard back",
+    );
+    assert.equal(
+      a.timeline.at(-1)!.detail,
+      `→ ${b.sessionName}：过期时间用分钟还是小时显示？`,
+    );
+    assert.equal(a.timeline.at(-1)!.event, "message");
+
+    // The message starts a turn in the other session: said to be from whom, kept, and its answer (given
+    // to the sender's address as Claude Code writes it) is matched to that session and not waited for.
+    await ask(b, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: b.lastRun!.sessionId,
+      prompt: `<cross-session-message from="uds:/tmp/cc-socks/a.sock" from-name="${a.sessionName}" from-mode="bypass">\n过期时间用分钟还是小时显示？\n</cross-session-message>`,
+    });
+    assert.equal(b.mail?.dir, "from");
+    assert.equal(b.mail?.node, s.a.node.id);
+    assert.equal(b.mail?.text, "过期时间用分钟还是小时显示？");
+    assert.equal(
+      b.timeline.at(-1)!.detail,
+      `← ${a.sessionName}：过期时间用分钟还是小时显示？`,
+    );
+    await ask(b, {
+      hook_event_name: "PostToolUse",
+      session_id: b.lastRun!.sessionId,
+      tool_name: "SendMessage",
+      tool_input: { to: "uds:/tmp/cc-socks/a.sock", message: "用分钟。" },
+      tool_response: { success: true, msg_id: "m2" },
+    });
+    assert.deepEqual(
+      b.mail,
+      {
+        dir: "to",
+        node: s.a.node.id,
+        peer: a.sessionName,
+        text: "用分钟。",
+        at: b.mail!.at,
+      },
+      "the address is the one that session said it listens on",
+    );
+    assert.equal(
+      b.waitingFor,
+      null,
+      "an answer given in a turn a message started is not waited for",
+    );
+
+    // The answer reaches the first session: the waiting ends and the answer is what it last got.
+    await ask(a, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: a.lastRun!.sessionId,
+      prompt: `<cross-session-message from="uds:/tmp/cc-socks/b.sock" from-name="${b.sessionName}" from-mode="bypass">\n用分钟。\n</cross-session-message>`,
+    });
+    assert.equal(a.waitingFor, null, "the answer came");
+    assert.equal(a.mail?.dir, "from");
+    assert.equal(a.mail?.text, "用分钟。");
+
+    // A message nobody took is kept as not sent, and nothing is waited for.
+    await ask(a, {
+      hook_event_name: "PostToolUse",
+      session_id: a.lastRun!.sessionId,
+      tool_name: "SendMessage",
+      tool_input: { to: "nobody-here", message: "你在吗" },
+      tool_response: {
+        success: false,
+        message: "No agent named 'nobody-here' is reachable.",
+      },
+    });
+    assert.equal(a.waitingFor, null);
+    assert.equal(a.mail?.node, null, "it is not a session of the workbench");
+    assert.equal(
+      a.timeline.at(-1)!.detail,
+      "→ nobody-here：你在吗（没有发出）",
+    );
+
+    // A new message, in a turn the person started, and then the person's own prompt ends the waiting too.
+    await ask(a, { hook_event_name: "Stop", session_id: a.lastRun!.sessionId });
+    await ask(a, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: a.lastRun!.sessionId,
+      prompt: "再问它一句",
+    });
+    await ask(a, {
+      hook_event_name: "PostToolUse",
+      session_id: a.lastRun!.sessionId,
+      tool_name: "SendMessage",
+      tool_input: { to: b.sessionName, message: "再问一句" },
+      tool_response: { success: true, msg_id: "m3" },
+    });
+    assert.equal(a.waitingFor, s.b.node.id);
+    await ask(a, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: a.lastRun!.sessionId,
+      prompt: "先别管它",
+    });
+    assert.equal(a.waitingFor, null, "the person's prompt ends the waiting");
+
+    // The page's state carries it all.
+    const shown = (await call("GET", "/api/state", auth())).body.nodes.find(
+      (n: any) => n.id === s.a.node.id,
+    );
+    assert.equal(shown.sessionName, a.sessionName);
+    assert.equal(shown.waitingFor, null);
+    assert.equal(shown.mail.dir, "to", "the latest message is the last one it sent");
+    assert.equal(shown.mail.text, "再问一句");
+
+    // A session that ended leaves the list when it is next given.
+    await b.stop("terminate");
+    await waitFor(() => (b.status === "exited" ? b : undefined), "b exits");
+    const after = JSON.parse(
+      await ask(a, {
+        hook_event_name: "UserPromptSubmit",
+        session_id: a.lastRun!.sessionId,
+        prompt: "再看一次名单",
+      }),
+    );
+    const list: string = after.hookSpecificOutput.additionalContext;
+    assert.equal(after.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+    assert.ok(
+      !list.includes(b.sessionName),
+      "the ended session is not named any more",
+    );
+    assert.match(list, /同一需求里现在没有别的会话在运行/);
+  } finally {
+    // Whatever the test found, the sessions are ended: a session left running is in the way of the tests after.
+    for (const node of [a, b]) {
+      if (node.status === "running")
+        await node.stop("terminate").catch(() => undefined);
+      await waitFor(
+        () =>
+          node.status !== "running" && node.status !== "unverified"
+            ? node
+            : undefined,
+        "the sessions are ended",
+      );
+    }
+  }
+});
+
+test("--peer-messages off takes a workbench's sessions off the channel between Claude Code sessions", async () => {
+  const dataDir = join(dir, "off");
+  await setPassphrase(join(dataDir, "passphrase"), PASSPHRASE);
+  const off = await startServer(
+    loadConfig([
+      "--port",
+      String(srv.address.port + 7),
+      "--data",
+      dataDir,
+      "--claude",
+      echo,
+      "--peer-messages",
+      "off",
+    ]),
+  );
+  try {
+    const origin = off.url.replace(/\/$/, "").replace("0.0.0.0", "127.0.0.1");
+    const token = (
+      await (
+        await fetch(`${origin}/api/login`, {
+          headers: { origin, "content-type": "application/json" },
+          method: "POST",
+          body: JSON.stringify({ passphrase: PASSPHRASE }),
+        })
+      ).json()
+    ).session;
+    const api = async (method: string, path: string, body?: object) => {
+      const res = await fetch(`${origin}${path}`, {
+        method,
+        headers: {
+          origin,
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.json();
+    };
+    const root = (
+      await api("POST", "/api/requirements", {
+        projectId: (await api("POST", "/api/projects", { name: "隔开" }))
+          .project.id,
+        title: "验证",
+      })
+    ).root;
+    await api("POST", `/api/nodes/${root.id}/start`, {});
+    const node = off.nodes.get(root.id)!;
+    const settings = JSON.parse(
+      readFileSync(join(dataDir, "nodes", root.id, "settings.json"), "utf8"),
+    );
+    assert.deepEqual(
+      settings.env,
+      { CLAUDE_CODE_HARBOR_KITE: "0" },
+      "the session is started with Claude Code's cross-session messaging off",
+    );
+    assert.ok(
+      !JSON.parse(
+        readFileSync(
+          join(
+            srv.cfg.dataDir,
+            "nodes",
+            (await getSample()).root.id,
+            "settings.json",
+          ),
+          "utf8",
+        ),
+      ).env,
+      "the workbench that is for use has no such setting",
+    );
+    // Its hooks are answered with nothing: no list of other sessions is given.
+    const reply = await new Promise<string>((resolve) => {
+      let got = "";
+      const sock = connect(node.hookSocket, () =>
+        sock.end(
+          JSON.stringify({
+            node: root.id,
+            run: node.lastRun!.runId,
+            payload: {
+              hook_event_name: "SessionStart",
+              session_id: node.lastRun!.sessionId,
+            },
+          }) + "\n",
+        ),
+      );
+      sock.setEncoding("utf8");
+      sock.on("data", (d: string) => (got += d));
+      sock.on("close", () => resolve(got));
+      sock.on("error", () => resolve(got));
+    });
+    assert.equal(reply, "");
+    await node.stop("terminate");
+  } finally {
+    await off.close();
+  }
 });
 
 test("state pushes reach the page's control socket", async () => {

@@ -79,6 +79,54 @@ function questionAttention(input: Record<string, unknown> | undefined, source: s
   return { kind: "question", summary: short(qs[0]?.question ?? "clarifying question"), source };
 }
 
+/** What other Claude Code sessions on this machine call a session of the workbench: its title as one
+ *  word (Chinese stays readable) and the end of its id, so that two sessions of one title, or
+ *  sessions of two workbenches, are never one name. Given to Claude Code with --name. */
+export function sessionName(node: Node): string {
+  const title = node.name.replace(/\s+/g, "-").replace(/[^\p{L}\p{N}._-]/gu, "").slice(0, 40);
+  return `${title || "session"}-${node.id.replace(/^n_/, "").slice(-6)}`;
+}
+
+/** Another session of the same requirement, as a session is told of it and as a message is matched to it. */
+export interface Peer {
+  id: string;
+  /** What other Claude Code sessions call it. */
+  name: string;
+  title: string;
+  kind: Node["kind"];
+  cwd: string;
+  /** Where it listens for the messages of other sessions, once its hooks have said so. */
+  socket: string | null;
+}
+
+/** A message between two Claude Code sessions (Claude Code's own SendMessage), as the tree shows it. */
+export interface Mail {
+  /** to: this session sent it; from: it came from another session. */
+  dir: "to" | "from";
+  /** The other session, when it is one of this workbench's. */
+  node: string | null;
+  /** How it was addressed, or who sent it: the session's name. */
+  peer: string;
+  text: string;
+  at: string;
+}
+
+/** The prompt of a turn that a message of another Claude Code session started (UserPromptSubmit). */
+const CROSS_SESSION = /^<cross-session-message\b([^>]*)>([\s\S]*)<\/cross-session-message>\s*$/;
+
+/** What a session is told of the other sessions of its requirement. */
+function rosterText(requirement: string, self: Peer, others: Peer[]): string {
+  const line = (p: Peer) => `「${p.name}」${p.kind === "project" ? "（项目 CC" : `（仓库会话「${p.title}」`}，目录 ${p.cwd}）`;
+  return [
+    `[Banyan] 你在 Banyan 工作台的需求「${requirement}」里，这个会话的名字是「${self.name}」。`,
+    others.length ? `同一需求里现在运行着的其他会话（你的协作对象）：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
+    "要和它们说话用 SendMessage，to 填它们的名字。",
+  ].join(" ");
+}
+
+/** The output of a hook that adds context to the session's next turn. */
+const contextOutput = (event: "SessionStart" | "UserPromptSubmit", text: string) => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+
 /** Start time (clock ticks since boot) of a process, to tell it from a later process with the same pid. */
 export function procStart(pid: number): number | null {
   try {
@@ -98,6 +146,18 @@ export class NodeRuntime {
   lastClear: { by: string; at: string; confirmed: boolean } | null = null;
   agentState: AgentState = "unknown";
   lastStopAt: string | null = null;
+  /** The name Claude Code gave this run, as its SessionStart hook reported it; else the one it was started with. */
+  private peerName: string | null = null;
+  /** Where this run listens for the messages of other Claude Code sessions, as its hooks report it. */
+  private peerSocket: string | null = null;
+  /** The list of the other sessions of the requirement last given to this one as context. */
+  private rosterGiven = "";
+  /** The latest message this session sent to or received from another Claude Code session. */
+  mail: Mail | null = null;
+  /** The session this one sent a message to and has not heard back from since. */
+  waitingFor: string | null = null;
+  /** The current turn began with a message of another session, so what it sends is an answer. */
+  private turnFromPeer = false;
   /** When a person last opened this node; replies and prompts since then are reported as unseen. */
   private seenAt: string;
   /** Hook timeline of this server process. In memory only. */
@@ -128,6 +188,8 @@ export class NodeRuntime {
     private onChange: () => void,
     /** Called when a turn ends or a run ends, so the feature's worktree can be re-read. */
     private onTurnEnd: () => void = () => undefined,
+    /** The other sessions of the requirement that are running. */
+    private peersOf: () => Peer[] = () => [],
   ) {
     this.mirror.loadAddon(this.serializer);
     this.runDir = join(cfg.dataDir, "nodes", node.id);
@@ -164,13 +226,26 @@ export class NodeRuntime {
     return this.store.lastRun(this.node.id);
   }
 
+  /** What other Claude Code sessions call this one now. */
+  get sessionName(): string {
+    return this.peerName ?? this.lastRun?.sessionName ?? sessionName(this.node);
+  }
+
+  get messagingSocket(): string | null {
+    return this.peerSocket;
+  }
+
   /** Serves hook events from this node's Claude Code on a socket only this user can reach. */
   async listen(): Promise<void> {
     mkdirSync(this.runDir, { recursive: true, mode: 0o700 });
     chmodSync(this.runDir, 0o700);
     const hook = { type: "command", command: `${this.cfg.python} -I ${join(this.cfg.kitDir, "hook-relay.py")}` };
     const hooks = Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [hook] }]]));
-    writeFileSync(this.settingsFile, JSON.stringify({ hooks }, null, 2), { mode: 0o600 });
+    // A workbench that is only for checks takes its sessions off the channel through which Claude
+    // Code sessions of this user message each other.
+    const settings: Record<string, unknown> = { hooks };
+    if (!this.cfg.peerMessages) settings.env = { CLAUDE_CODE_HARBOR_KITE: "0" };
+    writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
     if (existsSync(this.hookSocket)) unlinkSync(this.hookSocket);
     this.hookServer = createServer({ allowHalfOpen: true }, (sock: Socket) => {
       let buf = "";
@@ -262,7 +337,8 @@ export class NodeRuntime {
     }
     const runId = randomUUID();
     const sessionId = opts.resume ? prev!.sessionId : randomUUID();
-    const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile];
+    const name = sessionName(this.node);
+    const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile, "--name", name];
     args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
     if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
     const env = this.envFor({ runId });
@@ -270,6 +346,12 @@ export class NodeRuntime {
     this.decModes.clear();
     this.attention = null;
     this.agentState = "unknown";
+    this.peerName = null;
+    this.peerSocket = null;
+    this.rosterGiven = "";
+    this.mail = null;
+    this.waitingFor = null;
+    this.turnFromPeer = false;
     const handle = await this.holder.start({
       nodeId: this.node.id,
       runId,
@@ -288,6 +370,7 @@ export class NodeRuntime {
       pidStart: procStart(handle.pid),
       startedAt: new Date().toISOString(),
       prompts: 0,
+      sessionName: name,
       ...(opts.resume ? { resumedFrom: prev!.runId } : {}),
     };
     this.store.runs(this.node.id).push(run);
@@ -464,6 +547,43 @@ export class NodeRuntime {
     return !!at && at > this.seenAt;
   }
 
+  /** What a session is told of the other sessions of its requirement, as context given back to its
+   *  hook: when it starts, and when it is prompted and the list changed since it was last given. */
+  private rosterContext(onlyIfChanged: boolean): string | undefined {
+    if (!this.cfg.peerMessages) return undefined;
+    const self: Peer = { id: this.node.id, name: this.sessionName, title: this.node.name, kind: this.node.kind, cwd: this.node.cwd, socket: this.peerSocket };
+    const text = rosterText(this.store.requirement(this.node.requirementId)?.title ?? "", self, this.peersOf());
+    if (onlyIfChanged && text === this.rosterGiven) return undefined;
+    this.rosterGiven = text;
+    return text;
+  }
+
+  /** A message of another Claude Code session started a turn here: keep it as this session's latest
+   *  message, end the waiting for an answer, and say from whom (or null: the prompt is a person's). */
+  private noteInbound(prompt: string): string | null {
+    const m = CROSS_SESSION.exec(prompt);
+    if (!m) return null;
+    const peer = /\bfrom-name="([^"]*)"/.exec(m[1]!)?.[1] ?? "";
+    const text = short(m[2], 200);
+    const from = this.peersOf().find((x) => x.name === peer) ?? null;
+    this.mail = { dir: "from", node: from?.id ?? null, peer, text, at: new Date().toISOString() };
+    this.waitingFor = null;
+    this.turnFromPeer = true;
+    return `← ${peer}：${text}`;
+  }
+
+  /** The session sent a message to another Claude Code session (what its SendMessage came to): keep
+   *  it, and that no answer has come since unless this turn is itself an answer; say to whom. */
+  private noteSent(input: Record<string, unknown> | undefined, response: Record<string, unknown> | undefined): string {
+    const to = String(input?.to ?? "");
+    const text = short(input?.message, 200);
+    const sent = response?.success === true;
+    const peer = this.peersOf().find((x) => x.name === to || (x.socket && `uds:${x.socket}` === to)) ?? null;
+    this.mail = { dir: "to", node: peer?.id ?? null, peer: peer?.name ?? short(to, 60), text, at: new Date().toISOString() };
+    this.waitingFor = sent && peer && !this.turnFromPeer ? peer.id : null;
+    return `→ ${this.mail.peer}：${text}${sent ? "" : "（没有发出）"}`;
+  }
+
   private note(event: string, detail: string, effect: TimelineEntry["effect"], matched = true): void {
     this.timeline.push({ at: new Date().toISOString(), event, detail, matched, effect });
     if (this.timeline.length > 500) this.timeline.shift();
@@ -511,7 +631,7 @@ export class NodeRuntime {
     return lines.join("\n");
   }
 
-  private onHook(msg: { node?: string; run?: string; payload?: Record<string, unknown> }): string | undefined {
+  private onHook(msg: { node?: string; run?: string; socket?: unknown; payload?: Record<string, unknown> }): string | undefined {
     const p = msg.payload ?? {};
     const event = String(p.hook_event_name ?? "?");
     const run = this.lastRun;
@@ -520,23 +640,37 @@ export class NodeRuntime {
     const input = p.tool_input as Record<string, unknown> | undefined;
     const ntype = typeof p.notification_type === "string" ? p.notification_type : "";
     const failure = event === "PostToolUseFailure" && p.error !== undefined ? `error: ${short(p.error, 80)}` : "";
-    const detail = [ntype, tool && toolSummary(tool, input), failure].filter(Boolean).join(" ");
+    let detail = [ntype, tool && toolSummary(tool, input), failure].filter(Boolean).join(" ");
     if (!matched) {
       this.note(event, `${detail} (session/run mismatch; ignored)`, "ignored", false);
       return undefined;
     }
+    if (typeof msg.socket === "string" && msg.socket) this.peerSocket = msg.socket.replace(/^uds:/, "");
     let effect: TimelineEntry["effect"] = "info";
+    // Context the hook hands to Claude Code (what a session is told of the other sessions of its requirement).
+    let context: string | undefined;
+    // What a message to or from another Claude Code session says, told after the hook's own event.
+    let message: string | null | undefined;
     switch (event) {
       case "SessionStart":
         // Claude Code says its session has begun: a new one, or one resumed. It is up and waits for
         // input. A session that starts again in the middle of a turn (after compaction) keeps working.
         if (this.agentState !== "working") this.agentState = "waiting";
+        if (typeof p.session_title === "string" && p.session_title) this.peerName = p.session_title;
+        context = this.rosterContext(false);
         break;
       case "UserPromptSubmit":
         this.agentState = "working";
         run!.prompts += 1;
         this.store.save();
         if (this.attention) this.clearAttention(event);
+        // A message of another session starts a turn of its own; anything else is the person's.
+        message = this.noteInbound(String(p.prompt ?? ""));
+        if (message === null) {
+          this.waitingFor = null;
+          this.turnFromPeer = false;
+        }
+        context = this.rosterContext(true);
         break;
       case "PermissionRequest":
         effect = "raise";
@@ -566,6 +700,7 @@ export class NodeRuntime {
       case "PostToolUseFailure":
       case "PermissionDenied":
       case "ElicitationResult":
+        if (tool === "SendMessage" && event === "PostToolUse") message = this.noteSent(input, p.tool_response as Record<string, unknown> | undefined);
         if (this.attention) {
           effect = "clear";
           this.clearAttention(`${event}${tool ? `(${tool})` : ""}`);
@@ -579,6 +714,7 @@ export class NodeRuntime {
       case "StopFailure":
         this.agentState = "waiting";
         this.lastStopAt = new Date().toISOString();
+        this.turnFromPeer = false;
         if (this.attention) {
           effect = "clear";
           this.clearAttention(event);
@@ -589,9 +725,12 @@ export class NodeRuntime {
         if (this.attention) this.clearAttention(event);
         break;
     }
+    // A turn that a message of another session started is not a prompt of the person's.
+    if (event === "UserPromptSubmit" && message) detail = "来自另一个会话的消息";
     this.note(event, detail, effect, true);
+    if (message) this.note("message", message, "info");
     this.onChange();
-    return undefined;
+    return context && (event === "SessionStart" || event === "UserPromptSubmit") ? contextOutput(event, context) : undefined;
   }
 
   toJSON() {
@@ -611,6 +750,11 @@ export class NodeRuntime {
       attention: this.attention,
       unseen: this.unseen,
       lastStopAt: this.lastStopAt,
+      /** What other Claude Code sessions call this one. */
+      sessionName: this.sessionName,
+      /** The latest message to or from another Claude Code session, and the session this one sent to and has not heard back from. */
+      mail: this.mail,
+      waitingFor: this.waitingFor,
       lastClear: this.lastClear,
       holder: this.holder.kind,
       run: run

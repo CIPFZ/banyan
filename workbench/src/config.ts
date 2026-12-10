@@ -28,6 +28,11 @@ export interface Config {
   extraHosts: string[];
   /** Where every session's terminal stream is written down for measurements (experiments/perf); null when off. */
   tapDir: string | null;
+  /** Whether sessions may message other Claude Code sessions of this user on this machine, as Claude
+   *  Code lets them with SendMessage. `--peer-messages off` takes this workbench's sessions off that
+   *  channel: for instances used only to check things, so that their sessions cannot message the
+   *  owner's (the channel is the whole user's; the owner keeps it as it is, 2026-12-10). */
+  peerMessages: boolean;
   kitDir: string;
 }
 
@@ -88,6 +93,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     extraHosts: flags(argv, "allow-host"),
     kitDir: resolve(flag(argv, "kit") ?? kitDefault),
     tapDir: flag(argv, "tap") ? resolve(flag(argv, "tap")!) : null,
+    peerMessages: flag(argv, "peer-messages") !== "off",
   };
   if (!onPath(cfg.claudeCommand)) throw new Error(`找不到节点程序 ${cfg.claudeCommand}（--claude）`);
   if (!existsSync(cfg.python)) throw new Error(`找不到 hook 用的 Python：${cfg.python}（--python）`);

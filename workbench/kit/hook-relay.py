@@ -12,7 +12,10 @@ def main():
         payload = json.loads(data)
     except ValueError:
         return
-    line = json.dumps({"node": os.environ.get("BANYAN_NODE_ID"), "run": os.environ.get("BANYAN_RUN_ID"), "payload": payload})
+    # The socket of this session where other Claude Code sessions' messages reach it (Claude Code
+    # sets it when cross-session messaging is on): the server matches replies addressed to it.
+    # Nothing else of the session's environment goes over, and no token.
+    line = json.dumps({"node": os.environ.get("BANYAN_NODE_ID"), "run": os.environ.get("BANYAN_RUN_ID"), "socket": os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET"), "payload": payload})
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(1.5)
         s.connect(path)
