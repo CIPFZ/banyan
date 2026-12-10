@@ -12,6 +12,7 @@ import type { Holder, RunHandle, ExitInfo } from "./holders.js";
 import type { NodeEnv } from "./env.js";
 import { withNodeVars } from "./env.js";
 import type { Store, Node, Run, EndReason } from "./store.js";
+import { sessionToolsFile } from "./config.js";
 import { Tap } from "./tap.js";
 
 const { Terminal } = headless;
@@ -97,6 +98,8 @@ export interface Peer {
   cwd: string;
   /** Where it listens for the messages of other sessions, once its hooks have said so. */
   socket: string | null;
+  /** Whether the session is running now; only running ones are told of as collaborators. */
+  running: boolean;
 }
 
 /** A message between two Claude Code sessions (Claude Code's own SendMessage), as the tree shows it. */
@@ -114,14 +117,21 @@ export interface Mail {
 /** The prompt of a turn that a message of another Claude Code session started (UserPromptSubmit). */
 const CROSS_SESSION = /^<cross-session-message\b([^>]*)>([\s\S]*)<\/cross-session-message>\s*$/;
 
-/** What a session is told of the other sessions of its requirement. */
-function rosterText(requirement: string, self: Peer, others: Peer[]): string {
+/** What a session is told of the other sessions of its requirement, and of what it may ask its workbench for. */
+function rosterText(requirement: string, self: Peer, others: Peer[], repositories: string[]): string {
   const line = (p: Peer) => `「${p.name}」${p.kind === "project" ? "（项目 CC" : `（仓库会话「${p.title}」`}，目录 ${p.cwd}）`;
   return [
     `[Banyan] 你在 Banyan 工作台的需求「${requirement}」里，这个会话的名字是「${self.name}」。`,
     others.length ? `同一需求里现在运行着的其他会话（你的协作对象）：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
-    "要和它们说话用 SendMessage，to 填它们的名字。",
+    "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具。",
+    `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。`,
   ].join(" ");
+}
+
+/** What a session is told when its workbench keeps it off the channel between sessions: no names
+ *  and nobody to write to, but it can still open a session for a task. */
+function toolsText(repositories: string[]): string {
+  return `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。`;
 }
 
 /** The output of a hook that adds context to the session's next turn. */
@@ -188,8 +198,10 @@ export class NodeRuntime {
     private onChange: () => void,
     /** Called when a turn ends or a run ends, so the feature's worktree can be re-read. */
     private onTurnEnd: () => void = () => undefined,
-    /** The other sessions of the requirement that are running. */
+    /** The other sessions of the requirement, running or ended. */
     private peersOf: () => Peer[] = () => [],
+    /** What a session asks its workbench for through the socket its hooks use (its tools). */
+    private onOperation: ((op: string, args: unknown) => Promise<unknown>) | null = null,
   ) {
     this.mirror.loadAddon(this.serializer);
     this.runDir = join(cfg.dataDir, "nodes", node.id);
@@ -254,11 +266,20 @@ export class NodeRuntime {
         buf += d;
         if (buf.length > 2_000_000) sock.destroy();
       });
-      sock.on("end", () => {
+      // Hooks answer at once; a request of the session itself (a call of one of its tools) is
+      // answered when it is done. They never share a connection.
+      sock.on("end", async () => {
         let reply = "";
         for (const line of buf.split("\n").filter(Boolean)) {
+          let msg: { op?: unknown; node?: string; run?: string; socket?: unknown; payload?: Record<string, unknown> } | undefined;
           try {
-            reply = this.onHook(JSON.parse(line)) ?? reply;
+            msg = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (!msg) continue;
+          try {
+            reply = typeof msg.op === "string" ? await this.onRequest(msg) : (this.onHook(msg) ?? reply);
           } catch {
             /* malformed */
           }
@@ -325,7 +346,7 @@ export class NodeRuntime {
     });
   }
 
-  async start(opts: { resume?: boolean } = {}): Promise<Run> {
+  async start(opts: { resume?: boolean; prompt?: string } = {}): Promise<Run> {
     if (this.status === "running" || this.status === "unverified") throw new Error("这个节点已有运行中的会话");
     // Starting is the one moment the answer must be of now: a directory may have come back or gone.
     this.cwdCheckedAt = 0;
@@ -338,9 +359,21 @@ export class NodeRuntime {
     const runId = randomUUID();
     const sessionId = opts.resume ? prev!.sessionId : randomUUID();
     const name = sessionName(this.node);
-    const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile, "--name", name];
+    const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile, "--name", name, "--mcp-config", sessionToolsFile(this.cfg)];
     args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
     if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
+    // The first message of the session, as if the person typed it (a task it was opened for). Claude
+    // Code reads a bare word after the options as a value of the last one: it goes after "--".
+    if (opts.prompt) args.push("--", opts.prompt);
+    // A session with a task has its latest version: as the first message when that is what was
+    // passed, otherwise as context when it starts (a session that begins again does not hold what
+    // it was told in a run before).
+    const task = this.node.task?.versions;
+    if (task?.length) {
+      const latest = task.at(-1)!;
+      if (opts.prompt && latest.text === opts.prompt) latest.given = "start";
+      else if (latest.given === "start") latest.given = "pending";
+    }
     const env = this.envFor({ runId });
     this.mirror.reset();
     this.decModes.clear();
@@ -375,7 +408,7 @@ export class NodeRuntime {
     };
     this.store.runs(this.node.id).push(run);
     this.store.save();
-    this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}`, "info");
+    this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}${opts.prompt ? "; with a task" : ""}`, "info");
     this.tap?.run(runId);
     // Pages drop what they showed of the previous run; the new run's first output follows on the same stream.
     for (const l of this.termListeners) l({ t: "reset", run: runId });
@@ -550,12 +583,67 @@ export class NodeRuntime {
   /** What a session is told of the other sessions of its requirement, as context given back to its
    *  hook: when it starts, and when it is prompted and the list changed since it was last given. */
   private rosterContext(onlyIfChanged: boolean): string | undefined {
-    if (!this.cfg.peerMessages) return undefined;
-    const self: Peer = { id: this.node.id, name: this.sessionName, title: this.node.name, kind: this.node.kind, cwd: this.node.cwd, socket: this.peerSocket };
-    const text = rosterText(this.store.requirement(this.node.requirementId)?.title ?? "", self, this.peersOf());
+    const self: Peer = { id: this.node.id, name: this.sessionName, title: this.node.name, kind: this.node.kind, cwd: this.node.cwd, socket: this.peerSocket, running: true };
+    const requirement = this.store.requirement(this.node.requirementId);
+    const repositories = this.store.data.repos.filter((r) => r.projectId === requirement?.projectId).map((r) => r.name);
+    // Off the channel between sessions (a workbench that is only for checks), nobody is named: a
+    // session can still be opened for a task from here.
+    const text = this.cfg.peerMessages ? rosterText(requirement?.title ?? "", self, this.peersOf().filter((p) => p.running), repositories) : toolsText(repositories);
     if (onlyIfChanged && text === this.rosterGiven) return undefined;
     this.rosterGiven = text;
     return text;
+  }
+
+  /** Versions of the task the session has not been given yet, as context: the latest text, to take
+   *  the place of what it had. They count as given from here on. */
+  private taskContext(): string | undefined {
+    const versions = this.node.task?.versions;
+    if (!versions?.length || !versions.some((v) => v.given === "pending")) return undefined;
+    const latest = versions.at(-1)!;
+    for (const v of versions) if (v.given === "pending") v.given = "prompt";
+    this.store.save();
+    this.note("task", `a later version of the task (${versions.length}) given as context, by ${latest.by ?? "the person"}`, "info");
+    return [`[Banyan] 你的任务书有了新的一版（第 ${versions.length} 版，${latest.by ? "由另一个会话" : "由人"}改的）。以这一版为准：`, latest.text].join("\n");
+  }
+
+  /** Who wrote the task the session was opened for, when a session did, and where to ask about it. */
+  private taskFrom(): string | undefined {
+    if (!this.cfg.peerMessages) return undefined;
+    const first = this.node.task?.versions[0];
+    if (!first?.by) return undefined;
+    const author = this.peersOf().find((p) => p.id === first.by);
+    if (!author) return undefined;
+    return `[Banyan] 这个会话是为一件任务开的，任务书由「${author.name}」（${author.kind === "project" ? "项目 CC" : `仓库会话「${author.title}」`}）写；任务书里没说清的，用 SendMessage 问它。`;
+  }
+
+  /** What the session is told of itself and its requirement when it starts: who there is to write to, who wrote its task, and a version of the task it has not been given yet. */
+  private startContext(): string | undefined {
+    return [this.rosterContext(false), this.taskFrom(), this.taskContext()].filter(Boolean).join("\n") || undefined;
+  }
+
+  /** What it is told at a prompt: a task it has not been given, and who is there once the list changed. */
+  private promptContext(): string | undefined {
+    const task = this.taskContext();
+    const roster = this.rosterContext(true);
+    return [task, roster].filter(Boolean).join("\n") || undefined;
+  }
+
+  /** A request of the session itself over the socket its hooks use: a call of one of its tools. The
+   *  answer is what the workbench makes of it, as the session's tool gets it. */
+  private async onRequest(msg: { op?: unknown; node?: unknown; run?: unknown; args?: unknown }): Promise<string> {
+    const op = typeof msg.op === "string" ? msg.op : "";
+    const run = this.lastRun;
+    // Only the run this server started asks, and only while it runs: the run's id is in its environment and nowhere else.
+    if (!this.onOperation || msg.node !== this.node.id || !run || run.endedAt || this.status !== "running" || msg.run !== run.runId) {
+      this.note("request", `${op || "(no op)"} refused: not this node's current run`, "ignored", false);
+      return JSON.stringify({ ok: false, error: "只有这个会话当前的一次运行可以向它的工作台请求" });
+    }
+    this.note("request", op, "info");
+    try {
+      return JSON.stringify(await this.onOperation(op, msg.args));
+    } catch (e) {
+      return JSON.stringify({ ok: false, error: String((e as Error)?.message ?? e) });
+    }
   }
 
   /** A message of another Claude Code session started a turn here: keep it as this session's latest
@@ -657,7 +745,7 @@ export class NodeRuntime {
         // input. A session that starts again in the middle of a turn (after compaction) keeps working.
         if (this.agentState !== "working") this.agentState = "waiting";
         if (typeof p.session_title === "string" && p.session_title) this.peerName = p.session_title;
-        context = this.rosterContext(false);
+        context = this.startContext();
         break;
       case "UserPromptSubmit":
         this.agentState = "working";
@@ -669,8 +757,10 @@ export class NodeRuntime {
         if (message === null) {
           this.waitingFor = null;
           this.turnFromPeer = false;
+          // The session's task given as its first message is not a prompt of the person's.
+          if (typeof p.prompt === "string" && this.node.task?.versions.at(-1)?.text === p.prompt) detail = "任务书";
         }
-        context = this.rosterContext(true);
+        context = this.promptContext();
         break;
       case "PermissionRequest":
         effect = "raise";
@@ -755,6 +845,13 @@ export class NodeRuntime {
       /** The latest message to or from another Claude Code session, and the session this one sent to and has not heard back from. */
       mail: this.mail,
       waitingFor: this.waitingFor,
+      /** The session's task (任务书): the latest version, who wrote it, and whether the session has it. */
+      task: (() => {
+        const versions = this.node.task?.versions;
+        if (!versions?.length) return null;
+        const latest = versions.at(-1)!;
+        return { text: latest.text, at: latest.at, by: latest.by, count: versions.length, given: latest.given };
+      })(),
       lastClear: this.lastClear,
       holder: this.holder.kind,
       run: run

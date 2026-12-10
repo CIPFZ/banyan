@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Auth, WS_PROTOCOL, type Rejection } from "./auth.js";
-import { loadConfig, paths, type Config } from "./config.js";
+import { loadConfig, paths, sessionToolsFile, type Config } from "./config.js";
 import { buildBaseEnv } from "./env.js";
 import { DirectHolder, TmuxHolder, type Holder } from "./holders.js";
 import { NodeRuntime, procStart, type StopMethod } from "./nodes.js";
@@ -80,6 +80,9 @@ export interface Running {
 function log(msg: string): void {
   process.stdout.write(`[banyan] ${new Date().toISOString()} ${msg}\n`);
 }
+
+/** How long a task (任务书) may be: what a session is opened with. */
+const TASK_MAX = 20_000;
 
 function text(v: unknown, max: number): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -291,17 +294,21 @@ export async function startServer(cfg: Config): Promise<Running> {
       const featureId = node.featureId;
       if (featureId) setTimeout(() => void refreshWorktrees(new Set([featureId])), 1500).unref();
     };
-    // The other sessions of the requirement that are running: what a session is told of, and how
-    // a message of one session is matched to the one it is for.
+    // The other sessions of the requirement: the running ones are what a session is told of, all of
+    // them are how a message is matched to the session it is for.
     const peersOf = () =>
       [...nodes.values()]
-        .filter((x) => x.node.requirementId === node.requirementId && x.node.id !== node.id && x.status === "running")
-        .map((x) => ({ id: x.node.id, name: x.sessionName, title: x.node.name, kind: x.node.kind, cwd: x.node.cwd, socket: x.messagingSocket }));
-    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, refresh, peersOf);
+        .filter((x) => x.node.requirementId === node.requirementId && x.node.id !== node.id)
+        .map((x) => ({ id: x.node.id, name: x.sessionName, title: x.node.name, kind: x.node.kind, cwd: x.node.cwd, socket: x.messagingSocket, running: x.status === "running" }));
+    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, refresh, peersOf, (op, args) => answer(op, args, n));
     await n.listen();
     nodes.set(node.id, n);
     return n;
   };
+
+  // What gives every session its tools: an MCP server over stdio, loaded by Claude Code with
+  // --mcp-config. It serves the session it runs in: the session's identity is in its environment.
+  writeFileSync(sessionToolsFile(cfg), JSON.stringify({ mcpServers: { banyan: { command: process.execPath, args: [join(dirname(fileURLToPath(import.meta.url)), "node-tools.js")] } } }, null, 2), { mode: 0o600 });
 
   for (const node of store.data.nodes) {
     const n = await addNode(node);
@@ -371,7 +378,7 @@ export async function startServer(cfg: Config): Promise<Running> {
   }
 
   /** POST /api/requirements/:id/features — a feature gets its own worktree and branch, and a node. */
-  const createFeature = async (requirementId: string, body: { repoId?: unknown; title?: unknown; branch?: unknown }) => {
+  const createFeature = async (requirementId: string, body: { repoId?: unknown; title?: unknown; branch?: unknown; brief?: unknown; opener?: unknown }) => {
     const req = store.requirement(requirementId);
     if (!req) throw new HttpError(404, "需求不存在");
     const repo = typeof body.repoId === "string" ? store.repo(body.repoId) : undefined;
@@ -397,16 +404,22 @@ export async function startServer(cfg: Config): Promise<Running> {
     await addWorktree(dir, path, branch);
     const now = new Date().toISOString();
     const feature: Feature = { id, requirementId: req.id, repoId: repo.id, title, branch, path, baseCommit: base, createdAt: now };
+    // A session opened by another session of the requirement hangs from the one that opened it, as
+    // one made from the tree hangs from the requirement's entry.
+    const opener = typeof body.opener === "string" ? store.data.nodes.find((x) => x.id === body.opener && x.requirementId === req.id) : undefined;
+    const brief = typeof body.brief === "string" ? body.brief.trim() : "";
     const repoNode: Node = {
       id: newId("n"),
       requirementId: req.id,
       kind: "repo",
       name: title,
-      parentId: store.root(req.id)?.id ?? null,
+      parentId: opener?.id ?? store.root(req.id)?.id ?? null,
       featureId: id,
       repoId: repo.id,
       cwd: path,
       createdAt: now,
+      // The task the session is opened for; it is the session's first message, marked so once it is.
+      ...(brief ? { task: { versions: [{ text: brief, at: now, by: opener?.id ?? null, given: "pending" as const }] } } : {}),
     };
     store.data.features.push(feature);
     store.data.nodes.push(repoNode);
@@ -425,6 +438,56 @@ export async function startServer(cfg: Config): Promise<Running> {
     log(`feature ${id}: worktree ${path} on branch ${branch} (repo ${repo.id}, requirement ${req.id})`);
     schedule();
     return repoNode;
+  };
+
+  /** What a session asks of its workbench through its tools (node-tools.ts): the answer is what
+   *  the tool returns to the session. A session acts in its own requirement and nowhere else. */
+  const answer = async (op: string, args: unknown, from: NodeRuntime): Promise<Record<string, unknown>> => {
+    const requirement = store.requirement(from.node.requirementId);
+    if (!requirement) return { ok: false, error: "这个会话所属的需求不在工作台里了" };
+    const a = (args ?? {}) as Record<string, unknown>;
+    const repositories = () =>
+      store.data.repos
+        .filter((r) => r.projectId === requirement.projectId)
+        .map((r) => ({ id: r.id, name: r.name, note: r.note, ready: r.kind !== "git" || r.cloneStatus === "ready" }));
+    if (op === "repositories") return { ok: true, repositories: repositories() };
+    if (op === "sessions") {
+      return {
+        ok: true,
+        requirement: { id: requirement.id, title: requirement.title },
+        sessions: [...nodes.values()]
+          .filter((x) => x.node.requirementId === requirement.id)
+          .map((x) => {
+            const j = x.toJSON();
+            return { id: j.id, name: j.sessionName, title: j.name, kind: j.kind, status: j.status, state: j.agentState, directory: j.cwd, task: !!j.task, yourself: j.id === from.node.id };
+          }),
+      };
+    }
+    if (op === "open-session") {
+      const title = text(a.title, 120);
+      if (!title) return { ok: false, error: "title 不能为空：新会话（功能）的名称，一个短语" };
+      if (typeof a.brief !== "string" || !a.brief.trim()) return { ok: false, error: "brief 不能为空：任务书全文" };
+      if (a.brief.length > TASK_MAX) return { ok: false, error: `任务书太长：最多 ${TASK_MAX} 个字符` };
+      const key = text(a.repository, 120);
+      const repo = store.data.repos.find((r) => r.projectId === requirement.projectId && (r.id === key || r.name === key));
+      if (!repo) return { ok: false, error: `项目里没有叫「${key || "（空）"}」的仓库`, repositories: repositories() };
+      if (repo.kind === "git" && repo.cloneStatus !== "ready") return { ok: false, error: "仓库还没有克隆好，稍后再开" };
+      const made = await createFeature(requirement.id, { repoId: repo.id, title, brief: a.brief, opener: from.node.id });
+      const n = nodes.get(made.id)!;
+      log(`node ${made.id}: opened by node ${from.node.id} with a task (${a.brief.length} characters)`);
+      try {
+        await n.start({ prompt: a.brief });
+      } catch (e) {
+        // The session exists with its task, but it did not start: the person can start it from the page.
+        return { ok: false, error: `新会话建好了，任务书也留着，但它没有启动：${(e as Error)?.message ?? e}`, session: { id: made.id, title, directory: made.cwd } };
+      }
+      return {
+        ok: true,
+        session: { id: made.id, name: n.sessionName, title, directory: made.cwd },
+        told: `新会话「${n.sessionName}」已经以这份任务书开始，在同一需求里，目录 ${made.cwd}。要和它说话，SendMessage 的 to 填它的名字。`,
+      };
+    }
+    return { ok: false, error: `没有叫 ${op} 的操作` };
   };
 
   /** A request that is answered without its body being read would leave bytes in a keep-alive connection; drain it first. */
@@ -683,6 +746,12 @@ export async function startServer(cfg: Config): Promise<Running> {
         const rt = feature ? [...nodes.values()].find((x) => x.node.featureId === feature.id) : undefined;
         if (!feature || !rt) throw new HttpError(404, "功能不存在");
         if (rt.status === "running" || rt.status === "unverified") throw new HttpError(409, "这个功能的会话还在运行，先结束会话再移除");
+        // Sessions that this one opened keep their place in the tree: they now hang from the one this one hung from.
+        for (const other of store.data.nodes) {
+          if (other.parentId !== rt.node.id) continue;
+          other.parentId = rt.node.parentId ?? store.root(rt.node.requirementId)?.id ?? null;
+          log(`node ${other.id}: its opener is removed; it now hangs from ${other.parentId ?? "nothing"}`);
+        }
         const summary = await worktreeInfo(feature.path, feature.baseCommit);
         const lastSession = rt.lastRun?.sessionId ?? null;
         store.data.features = store.data.features.filter((f) => f.id !== feature.id);
@@ -854,10 +923,28 @@ export async function startServer(cfg: Config): Promise<Running> {
         return json(req, res, 200, { timeline });
       }
 
-      m = /^\/api\/nodes\/([a-z0-9_]+)\/(start|resume|stop|seen|release|timeline)$/.exec(path);
+      m = /^\/api\/nodes\/([a-z0-9_]+)\/(start|resume|stop|seen|release|timeline|task)$/.exec(path);
       if (m) {
         const n = node(m[1]!);
         if (m[2] === "timeline" && req.method === "GET") return json(req, res, 200, { timeline: n.timeline });
+        if (m[2] === "task" && req.method === "GET") {
+          const record = store.data.nodes.find((x) => x.id === n.node.id);
+          return json(req, res, 200, { versions: (record?.task?.versions ?? []).map((v) => ({ text: v.text, at: v.at, by: v.by, given: v.given })) });
+        }
+        if (m[2] === "task" && req.method === "POST") {
+          // A new version of the task, by the person. A running session gets it as context with its
+          // next prompt; one that is not running when it starts again.
+          const body = (await readBody(req)) as { text?: unknown };
+          if (typeof body.text !== "string" || !body.text.trim()) throw new HttpError(400, "任务书不能为空");
+          if (body.text.length > TASK_MAX) throw new HttpError(400, `任务书太长：最多 ${TASK_MAX} 个字符`);
+          const record = store.data.nodes.find((x) => x.id === n.node.id);
+          if (!record) throw new HttpError(404, "节点不存在");
+          (record.task ??= { versions: [] }).versions.push({ text: body.text, at: new Date().toISOString(), by: null, given: "pending" });
+          store.save();
+          log(`node ${n.node.id}: a later version of its task by the person (${record.task.versions.length})`);
+          schedule();
+          return json(req, res, 200, { task: n.toJSON().task });
+        }
         if (req.method !== "POST") throw new HttpError(405, "method not allowed");
         if (m[2] === "seen") {
           n.markSeen();
@@ -936,6 +1023,10 @@ export async function startServer(cfg: Config): Promise<Running> {
               answerP95?: unknown;
               screenP50?: unknown;
               screenP95?: unknown;
+              parsedP50?: unknown;
+              frameP50?: unknown;
+              aside?: unknown;
+              gpu?: unknown;
               outputMessages?: unknown;
               outputBytes?: unknown;
             };
@@ -948,8 +1039,15 @@ export async function startServer(cfg: Config): Promise<Running> {
             // there, with their network, can be read from this log. Only numbers come with it.
             if (msg.t === "perf") {
               const ms = (k: unknown) => (typeof k === "number" ? `${Math.round(k)} ms` : "—");
+              const n = (k: unknown) => (typeof k === "number" ? k : 0);
+              // What each key was: when its answer reached the page (network and Claude Code), when the
+              // terminal had parsed it, and when a frame showed it; how long a frame took just then;
+              // how many keys were typed while the page was in the background or without the focus; and
+              // what draws.
               log(
-                `perf from the page at ${addressOf(req)}: ${typeof msg.keys === "number" ? msg.keys : 0} keys, to the workbench's answer p50 ${ms(msg.answerP50)}, p95 ${ms(msg.answerP95)}; on screen p50 ${ms(msg.screenP50)}, p95 ${ms(msg.screenP95)}; output ${typeof msg.outputBytes === "number" ? Math.round(msg.outputBytes / 1024) : 0} kB in ${typeof msg.outputMessages === "number" ? msg.outputMessages : 0} messages; drawn with ${typeof msg.renderer === "string" ? msg.renderer : "the document"}`,
+                `perf from the page at ${addressOf(req)}: ${n(msg.keys)} keys, to the workbench's answer p50 ${ms(msg.answerP50)}, p95 ${ms(msg.answerP95)}; held by the terminal p50 ${ms(msg.parsedP50)}; on screen p50 ${ms(msg.screenP50)}, p95 ${ms(msg.screenP95)}; a frame p50 ${ms(msg.frameP50)}; ${n(msg.aside)} typed with the page aside; output ${
+                  typeof msg.outputBytes === "number" ? `${Math.round(msg.outputBytes / 1024)} kB` : "—"
+                } in ${n(msg.outputMessages)} messages; drawn with ${typeof msg.renderer === "string" ? msg.renderer : "the document"}${typeof msg.gpu === "string" && msg.gpu ? ` on ${msg.gpu}` : ""}`,
               );
               return;
             }

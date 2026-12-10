@@ -4,11 +4,12 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { Agent, request } from "node:http";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { connect } from "node:net";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, chmodSync, mkdirSync, rmSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { startServer, type Running } from "../src/server.js";
 import { loadConfig } from "../src/config.js";
@@ -1048,6 +1049,216 @@ test("sessions have names, are told who else is in their requirement, and their 
   }
 });
 
+test("a session opens another with a task through its tools: the task is the first message, and a later version reaches the session", async () => {
+  // A workbench of its own, whose node program says what it was started with (the one of the other
+  // tests reads nothing of its arguments).
+  const dataDir = join(dir, "tasks");
+  await setPassphrase(join(dataDir, "passphrase"), PASSPHRASE);
+  const saysArgs = join(dir, "stand-in-says-args.sh");
+  writeFileSync(saysArgs, '#!/bin/sh\nfor a in "$@"; do printf "arg:%s\\n" "$a"; done\nexec cat\n');
+  chmodSync(saysArgs, 0o755);
+  const work = await startServer(loadConfig(["--port", String(srv.address.port + 9), "--data", dataDir, "--claude", saysArgs]));
+  let root: NodeRuntime | undefined;
+  let made: NodeRuntime | undefined;
+  let child: NodeRuntime | undefined;
+  try {
+    const origin = work.url.replace(/\/$/, "").replace("0.0.0.0", "127.0.0.1");
+    const token = (await (await fetch(`${origin}/api/login`, { headers: { origin, "content-type": "application/json" }, method: "POST", body: JSON.stringify({ passphrase: PASSPHRASE }) })).json()).session;
+    const callIn = async (method: string, path: string, body?: object) => {
+      const res = await fetch(`${origin}${path}`, { method, headers: { origin, authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, body: await res.json() };
+    };
+    const repoPath = makeRepo(join(dir, "tasks-backend"), { "README.md": "# backend\n", "src/index.js": "module.exports = 1;\n" });
+    const project = (await callIn("POST", "/api/projects", { name: "账号池" })).body.project;
+    const repo = (await callIn("POST", `/api/projects/${project.id}/repos`, { kind: "local", location: repoPath, note: "" })).body.repo;
+    const created = await callIn("POST", "/api/requirements", { projectId: project.id, title: "导出账号" });
+    root = work.nodes.get(created.body.root.id)!;
+    // A request of a session itself: over the socket its hooks use, with the ids its environment holds.
+    const askAs = (node: NodeRuntime, op: string, args?: unknown, run?: string) =>
+      new Promise<Record<string, any>>((resolve) => {
+        let reply = "";
+        const sock = connect(node.hookSocket, () => {
+          sock.end(JSON.stringify({ node: node.node.id, run: run ?? node.lastRun!.runId, op, ...(args === undefined ? {} : { args }) }) + "\n");
+        });
+        sock.setEncoding("utf8");
+        sock.on("data", (d: string) => (reply += d));
+        sock.on("close", () => resolve(JSON.parse(reply)));
+        sock.on("error", () => resolve(JSON.parse(reply || "{}")));
+      });
+    // What a hook answers, read to the end.
+    const hookReply = (node: NodeRuntime, payload: object) =>
+      new Promise<string>((resolve) => {
+        let reply = "";
+        const sock = connect(node.hookSocket, () => sock.end(JSON.stringify({ node: node.node.id, run: node.lastRun!.runId, payload }) + "\n"));
+        sock.setEncoding("utf8");
+        sock.on("data", (d: string) => (reply += d));
+        sock.on("close", () => resolve(reply));
+        sock.on("error", () => resolve(reply));
+      });
+    await root.start();
+    const brief = "实现账号导出。约束：不改 src/index.js；输出 JSON。已否决：CSV（中文在表格软件里乱码）。做完用一句话说明。出处：src/index.js。";
+    const looked = await askAs(root, "repositories");
+    assert.equal(looked.ok, true);
+    assert.deepEqual(looked.repositories.map((r: any) => r.name), [repo.name], "the project's repositories, by name");
+    const opened = await askAs(root, "open-session", { title: "导出账号", repository: repo.name, brief });
+    assert.equal(opened.ok, true, JSON.stringify(opened));
+    made = work.nodes.get(opened.session.id)!;
+    assert.equal(opened.session.name, made.sessionName);
+    assert.equal(made.node.parentId, root.node.id, "the session hangs from the one that opened it");
+    assert.equal(made.status, "running", "it is started at once");
+    const task = made.toJSON().task!;
+    assert.deepEqual({ text: task.text, by: task.by, given: task.given, count: task.count }, { text: brief, by: root.node.id, given: "start", count: 1 });
+    // The task is the session's first message: it is on the command line of its program, after "--".
+    await waitFor(() => (made!.snapshot().includes("实现账号导出。约束：不改 src/index.js") ? true : undefined), "the first message reaches the session's program");
+    const said = made.snapshot().split("\n").map((l) => l.trimEnd());
+    const at = said.indexOf("arg:--");
+    assert.ok(at > 0, "after the end of its options");
+    assert.ok(said[at + 1]?.startsWith("arg:实现账号导出。约束：不改 src/index.js"), "and then the task");
+    const named = said.indexOf(`arg:${made.sessionName}`);
+    assert.ok(named > 0 && named < at, "under the name other sessions call it");
+    assert.ok(said.some((l) => l === "arg:--mcp-config"), "with the configuration that gives it its tools");
+    assert.ok(root.timeline.some((e) => e.event === "request" && e.detail === "open-session"), "the opening is in the opener's timeline");
+    const feature = (await callIn("GET", "/api/state")).body.features.find((f: any) => f.id === made!.node.featureId);
+    assert.equal(feature.title, "导出账号");
+
+    // What is refused: a run that is not the session's current one, a repository the project does not
+    // have, an empty task. Nothing is made for any of them.
+    const count = (await callIn("GET", "/api/state")).body.nodes.length;
+    const foreign = await askAs(root, "sessions", undefined, "another-run");
+    assert.equal(foreign.ok, false, "another run cannot ask");
+    assert.equal((await askAs(root, "open-session", { title: "x", repository: "no-such-repo", brief: "b" })).ok, false);
+    assert.equal((await askAs(root, "open-session", { title: "x", repository: repo.name, brief: "  " })).ok, false);
+    assert.equal((await callIn("GET", "/api/state")).body.nodes.length, count, "nothing was made for what was refused");
+
+    // The sessions of the requirement, with the names other sessions call them.
+    const sessions = await askAs(root, "sessions");
+    assert.equal(sessions.ok, true);
+    assert.deepEqual(
+      sessions.sessions.map((x: any) => [x.title, x.name, x.status, x.task, x.yourself]),
+      [
+        ["项目 CC", root.sessionName, "running", false, true],
+        ["导出账号", made.sessionName, "running", true, false],
+      ],
+    );
+
+    // At its start the new session is told who is there and what it may ask for.
+    const context: string = JSON.parse(await hookReply(made, { hook_event_name: "SessionStart", session_id: made.lastRun!.sessionId })).hookSpecificOutput.additionalContext;
+    assert.ok(context.includes(`「${root.sessionName}」`), "the session that opened it, by name");
+    assert.ok(context.includes(`仓库：${repo.name}`), "the project's repositories");
+    assert.match(context, /open_session 工具/);
+    assert.ok(context.includes(`任务书由「${root.sessionName}」（项目 CC）写`), "told who wrote its task, by the name to ask");
+
+    // The person writes a later version: it waits until the session is next prompted, and is given then.
+    const later = await callIn("POST", `/api/nodes/${made.node.id}/task`, { text: "实现账号导出。约束不变；另外不要加新文件。" });
+    assert.equal(later.status, 200, JSON.stringify(later.body));
+    assert.equal(later.body.task.given, "pending");
+    assert.equal(later.body.task.count, 2);
+    const versions = (await callIn("GET", `/api/nodes/${made.node.id}/task`)).body.versions;
+    assert.deepEqual(versions.map((v: any) => [v.by, v.given]), [[root.node.id, "start"], [null, "pending"]], "every version stays readable");
+    const prompted: string = JSON.parse(await hookReply(made, { hook_event_name: "UserPromptSubmit", session_id: made.lastRun!.sessionId, prompt: "继续" })).hookSpecificOutput.additionalContext;
+    assert.match(prompted, /任务书有了新的一版（第 2 版，由人改的）。以这一版为准：\n实现账号导出。约束不变/);
+    assert.equal(made.toJSON().task!.given, "prompt", "given with the prompt");
+    assert.equal([...made.timeline].reverse().find((e) => e.event === "UserPromptSubmit")!.detail, "", "a prompt of the person's");
+
+    // The task given as the first message is said to be that, not a prompt of the person's.
+    const first = await askAs(root, "open-session", { title: "导出说明", repository: repo.id, brief: "在 README 加一段导出说明。" });
+    assert.equal(first.ok, true, JSON.stringify(first));
+    const second = work.nodes.get(first.session.id)!;
+    await hookReply(second, { hook_event_name: "UserPromptSubmit", session_id: second.lastRun!.sessionId, prompt: "在 README 加一段导出说明。" });
+    assert.equal([...second.timeline].reverse().find((e) => e.event === "UserPromptSubmit")!.detail, "任务书");
+    await second.stop("terminate");
+    await waitFor(() => (second.status === "exited" ? second : undefined), "the session ends");
+
+    // A session that this one opened keeps its place in the tree when the opener is removed.
+    const nested = await askAs(made, "open-session", { title: "导出测试", repository: repo.id, brief: "为导出补测试。" });
+    assert.equal(nested.ok, true, JSON.stringify(nested));
+    child = work.nodes.get(nested.session.id)!;
+    assert.equal(child.node.parentId, made.node.id);
+    for (const node of [made, child]) {
+      await node.stop("terminate");
+      await waitFor(() => (node.status === "exited" ? node : undefined), "the sessions end");
+    }
+    const removed = await callIn("DELETE", `/api/features/${feature.id}`);
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal(child.node.parentId, root.node.id, "it now hangs from the one its opener hung from");
+  } finally {
+    // Whatever the test found, no session is left running.
+    for (const node of [root, made, child].filter((x): x is NodeRuntime => !!x)) {
+      if (node.status === "running" || node.status === "unverified") await node.stop("terminate").catch(() => undefined);
+      await waitFor(() => (node.status !== "running" && node.status !== "unverified" ? node : undefined), "the sessions are ended");
+    }
+    await work.close();
+  }
+});
+
+test("the tools of a session speak MCP over their standard input and output", async () => {
+  const s = await getSample();
+  const root = srv.nodes.get(s.root.id)!;
+  const repoName = srv.store.data.repos.find((r) => r.id === s.repo.id)!.name;
+  await root.start();
+  let made: NodeRuntime | undefined;
+  // dist/test/server.test.js -> dist/src/node-tools.js
+  const tools = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "..", "src", "node-tools.js")], {
+    env: { ...process.env, BANYAN_NODE_ID: root.node.id, BANYAN_RUN_ID: root.lastRun!.runId, BANYAN_HOOK_SOCK: root.hookSocket },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  try {
+    let buffer = "";
+    const waiting = new Map<string | number, (v: any) => void>();
+    tools.stdout.setEncoding("utf8");
+    tools.stdout.on("data", (d: string) => {
+      buffer += d;
+      const lines = buffer.split("\n");
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const msg = JSON.parse(line);
+        waiting.get(msg.id)?.(msg);
+        waiting.delete(msg.id);
+      }
+    });
+    let next = 0;
+    // Every call is answered, or the test fails instead of waiting for ever.
+    const rpc = (method: string, params?: object) =>
+      Promise.race([
+        new Promise<any>((resolve) => {
+          const id = ++next;
+          waiting.set(id, resolve);
+          tools.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) }) + "\n");
+        }),
+        sleep(8000).then(() => {
+          throw new Error(`the tools server did not answer ${method}`);
+        }),
+      ]);
+    const hello = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "claude-code" } });
+    assert.equal(hello.result.protocolVersion, "2025-11-25", "it speaks the version asked for");
+    assert.deepEqual(hello.result.capabilities, { tools: {} });
+    const list = await rpc("tools/list");
+    assert.deepEqual(list.result.tools.map((t: any) => [t.name, t.annotations.readOnlyHint]), [["open_session", false], ["sessions", true], ["repositories", true]]);
+    const found = await rpc("tools/call", { name: "repositories", arguments: {} });
+    assert.equal(found.result.isError, false);
+    assert.deepEqual(JSON.parse(found.result.content[0].text).repositories.map((r: any) => r.name), [repoName]);
+    const there = await rpc("tools/call", { name: "sessions", arguments: {} });
+    assert.ok(JSON.parse(there.result.content[0].text).sessions.some((x: any) => x.yourself && x.name === root.sessionName));
+    const opened = await rpc("tools/call", { name: "open_session", arguments: { title: "由工具开", repository: repoName, brief: "一件事。" } });
+    assert.equal(opened.result.isError, false, opened.result.content[0].text);
+    made = srv.nodes.get(JSON.parse(opened.result.content[0].text).session.id)!;
+    // It began with the task (that it is on the command line of its program is checked by the test
+    // before, with a program that says its arguments).
+    assert.equal(made!.status, "running");
+    assert.equal(made!.toJSON().task!.text, "一件事。");
+    assert.equal(made!.toJSON().task!.given, "start");
+    const unknown = await rpc("tools/call", { name: "no_such", arguments: {} });
+    assert.equal(unknown.result.isError, true);
+  } finally {
+    tools.kill();
+    // Whatever the test found, no session is left running.
+    for (const node of [root, made].filter((x): x is NodeRuntime => !!x)) {
+      if (node.status === "running" || node.status === "unverified") await node.stop("terminate").catch(() => undefined);
+      await waitFor(() => (node.status !== "running" && node.status !== "unverified" ? node : undefined), "the sessions are ended");
+    }
+  }
+});
+
 test("--peer-messages off takes a workbench's sessions off the channel between Claude Code sessions", async () => {
   const dataDir = join(dir, "off");
   await setPassphrase(join(dataDir, "passphrase"), PASSPHRASE);
@@ -1137,7 +1348,9 @@ test("--peer-messages off takes a workbench's sessions off the channel between C
       sock.on("close", () => resolve(got));
       sock.on("error", () => resolve(got));
     });
-    assert.equal(reply, "");
+    const told = JSON.parse(reply).hookSpecificOutput.additionalContext as string;
+    assert.ok(!/SendMessage|同一需求里|会话的名字/.test(told), "no sessions are named to a session that cannot message");
+    assert.match(told, /open_session 工具/, "it is still told that it can open a session for a task");
     await node.stop("terminate");
   } finally {
     await off.close();

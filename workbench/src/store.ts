@@ -62,6 +62,24 @@ export interface Node {
   repoId: string | null;
   cwd: string;
   createdAt: string;
+  /** Set when the session was opened for a task (任务书): the brief, in its versions. */
+  task?: Task;
+}
+
+/** One version of a session's task (任务书): what the session is to do, with constraints, the
+ *  decisions and the rejected options and their reasons, and where they come from. */
+export interface TaskVersion {
+  text: string;
+  at: string;
+  /** The session that wrote it (a node id), or null when the person did. */
+  by: string | null;
+  /** Whether the session has it: with its start, with a prompt after it changed, or not yet. */
+  given: "start" | "prompt" | "pending";
+}
+
+/** What a session was opened with. Every version stays readable. */
+export interface Task {
+  versions: TaskVersion[];
 }
 
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";

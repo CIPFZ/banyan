@@ -101,6 +101,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   return cfg;
 }
 
+/** Where the workbench writes the configuration that gives each session its tools: an MCP server
+ *  over stdio that learns which session it serves from the session's environment. */
+export function sessionToolsFile(cfg: Config): string {
+  return join(cfg.dataDir, "session-tools.json");
+}
+
 /** Directories Banyan uses inside the data directory. */
 export function paths(cfg: Config) {
   const d = cfg.dataDir;
