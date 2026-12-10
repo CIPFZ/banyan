@@ -4,7 +4,9 @@
 //
 // It expects the workbench to run on BANYAN_PORT (default 7690) with data directory BANYAN_DATA
 // (default ~/.banyan-verify), started with `--permission-mode default` so that real authorization
-// prompts appear. Every step sends real input to the page and records what the page, the workbench
+// prompts appear, and with `--peer-messages off` so that its sessions stay off the channel through
+// which Claude Code sessions of this user message each other (it restarts the instance in step l
+// with the same). Every step sends real input to the page and records what the page, the workbench
 // state and git report. Replies come only from real Claude Code sessions.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -363,7 +365,7 @@ async function stopServer() {
 async function startServer() {
   const out = openSync(`${DATA}/server.log`, "a");
   // The verification instance stays on this machine's loopback address; the owner's instance listens more widely.
-  const child = spawn("node", ["dist/src/server.js", "--port", String(PORT), "--data", DATA, "--permission-mode", "default", "--listen", "127.0.0.1"], {
+  const child = spawn("node", ["dist/src/server.js", "--port", String(PORT), "--data", DATA, "--permission-mode", "default", "--peer-messages", "off", "--listen", "127.0.0.1"], {
     cwd: WORKBENCH,
     detached: true,
     stdio: ["ignore", out, out],

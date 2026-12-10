@@ -38,11 +38,15 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
       return null;
     }
     case "UserPromptSubmit":
-      return { text: "收到你的消息", kind: "info", group: "prompt" };
+      // A turn a message of another session started is not a prompt of the person's; the line after it says what came.
+      return /另一个会话/.test(detail) ? null : { text: "收到你的消息", kind: "info", group: "prompt" };
     case "Stop":
       return { text: "已回复，等你继续", kind: "waiting", group: "reply" };
     case "PermissionRequest":
       return e.effect === "raise" ? { text: `等待授权：${detail}`, kind: "waiting", group: "permission" } : null;
+    // A message to (→) or from (←) another Claude Code session, with the session's name and its text.
+    case "message":
+      return { text: detail, kind: "info", group: "message" };
     case "PreToolUse":
       return detail.startsWith("AskUserQuestion") && e.effect === "raise" ? { text: "提出了一个问题", kind: "waiting", group: "question" } : null;
     case "Notification":

@@ -21,7 +21,7 @@ case "${4:-}" in
     cd "$W"
     # The stand-in is given as two words through --claude-args: the workbench splits that flag on spaces.
     # (The server writes <data dir>/server.pid itself: the pid and its start time, which is its lock.)
-    nohup node dist/src/server.js --port "$PORT" --data "$D" --listen 127.0.0.1 --claude node --claude-args "$STANDIN --dir $D" --tap "$D/tap" >>"$D/server.log" 2>&1 </dev/null &
+    nohup node dist/src/server.js --port "$PORT" --data "$D" --listen 127.0.0.1 --peer-messages off --claude node --claude-args "$STANDIN --dir $D" --tap "$D/tap" >>"$D/server.log" 2>&1 </dev/null &
     for _ in $(seq 1 60); do
       [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null)" = 200 ] && break
       sleep 0.5

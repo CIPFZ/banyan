@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/IconButton";
 import { Segmented } from "@/components/Segmented";
 import { StatusChip } from "@/components/StatusMark";
-import { featureOf, repoOf, type Feature, type NodeInfo, type Requirement, type Repo, type State } from "@/lib/api";
+import { featureOf, repoOf, type Feature, type Mail, type NodeInfo, type Requirement, type Repo, type State } from "@/lib/api";
 import { activityOf, clockOf, type RequirementEvent } from "@/lib/activity";
 import { ago, shortEndText, statusOf, worktreeSummary } from "@/lib/status";
 import { fetchRequirementTimeline, sameList, useSelected } from "@/state/store";
@@ -55,7 +55,7 @@ function secondLine(state: State | null, node: NodeInfo): string {
 
 /** What is worth knowing about how a session is doing, in one line: what it waits for, when it
  *  last replied, how it ended. */
-function detailOf(node: NodeInfo): string {
+function detailOf(state: State | null, node: NodeInfo): string {
   if (node.attention) return node.attention.summary;
   switch (node.status) {
     case "none":
@@ -65,15 +65,25 @@ function detailOf(node: NodeInfo): string {
     case "unverified":
       return "记录的进程仍在，终端不由此服务持有";
     case "running":
-      if (node.agentState === "working") return "正在处理你的请求";
-      if (node.agentState === "waiting") return node.unseen ? `回复过了 · ${ago(node.lastStopAt)}` : node.lastStopAt ? `空闲 · 上次回复 ${ago(node.lastStopAt)}` : "空闲";
+      if (node.agentState === "working") return "正在处理";
+      if (node.agentState === "waiting") {
+        // It sent a message to another session and nothing came back since.
+        const awaited = node.waitingFor ? state?.nodes.find((n) => n.id === node.waitingFor) : undefined;
+        if (awaited) return `向「${awaited.name}」发了消息，还没有回音`;
+        return node.unseen ? `回复过了 · ${ago(node.lastStopAt)}` : node.lastStopAt ? `空闲 · 上次回复 ${ago(node.lastStopAt)}` : "空闲";
+      }
       return "Claude Code 还没有报告状态";
   }
 }
 
+/** How the other session of a message is named on a card: its title when it is of the workbench, else the name or address as it was written. */
+function peerTitle(state: State | null, mail: Mail): string {
+  return (mail.node ? state?.nodes.find((n) => n.id === mail.node)?.name : undefined) ?? mail.peer;
+}
+
 function tooltipOf(state: State | null, node: NodeInfo): string {
   const feature = featureOf(state, node);
-  return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : ""].filter(Boolean).join("\n");
+  return [node.name, feature ? `分支 ${feature.branch}` : "", feature ? worktreeSummary(feature.worktree) : "", node.run ? `会话名 ${node.sessionName}` : "", node.mail ? `${node.mail.dir === "to" ? "发给" : "来自"} ${node.mail.peer}：${node.mail.text}` : ""].filter(Boolean).join("\n");
 }
 
 // Drawn again only when its session, its feature or its place changed, not for every other card's.
@@ -112,9 +122,16 @@ const TreeCard = memo(function TreeCard({ state, placed, onDialog }: { state: St
         <span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-semibold">{node.name}</span>
       </div>
       <div className="truncate text-[11.5px] leading-[18px] text-muted-foreground">{secondLine(state, node)}</div>
+      {/* The latest message to (→) or from (←) another Claude Code session; Claude Code carries such
+          messages itself, and the workbench sees them in the sessions' hooks. */}
+      {node.mail ? (
+        <div className={`truncate text-[11.5px] leading-[18px] ${node.mail.dir === "from" ? "text-foreground" : "text-muted-foreground"}`} data-slot="card-mail" data-dir={node.mail.dir} data-peer={node.mail.node ?? ""} title={`${node.mail.dir === "to" ? "发给" : "来自"} ${node.mail.peer}：${node.mail.text}`}>
+          <span aria-hidden="true">{node.mail.dir === "to" ? "→" : "←"}</span> {peerTitle(state, node.mail)}：{node.mail.text}
+        </div>
+      ) : null}
       <div className="mt-auto flex items-center gap-2">
         <StatusChip tone={status.tone} label={status.label} title={status.detail} />
-        <span className="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{detailOf(node)}</span>
+        <span className="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{detailOf(state, node)}</span>
       </div>
       {/* What can be done from the card appears over its top-right corner while the card is pointed
           at (index.css), so that the lines of the card keep the whole width. */}

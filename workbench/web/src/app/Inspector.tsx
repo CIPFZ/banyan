@@ -103,6 +103,7 @@ const NodeSection = memo(function NodeSection({ node, feature, repo, requirement
           {feature ? <Fact label="改动" value={pendingText(feature.worktree)} /> : null}
           <Fact label="目录" value={node.cwd} copy={node.cwdExists ? node.cwd : undefined} />
           {node.run ? <Fact label="会话" value={`${node.run.sessionId.slice(0, 8)}（共启动过 ${node.runCount} 次）`} /> : null}
+          {node.run ? <Fact label="会话名" value={node.sessionName} copy={node.sessionName} /> : null}
         </dl>
       </Section>
 

@@ -11,9 +11,14 @@
 // it can message and sends to the second by the name Claude Code gave it (the name comes from the
 // session's directory); the second is left alone. Screens, hook timelines and screenshots are kept.
 //
+// The first block of the second phase (2026-12-10) is what is checked here: the workbench names
+// every session (Claude Code's --name) and tells each one, at its start, who else is in its
+// requirement; the sender is therefore not told the receiver's name by the script, and calls no
+// ListAgents. The tree's cards and recent activity are read to say what a person would see.
+//
 // Cross-session messaging is on in these sessions: they see every Claude Code session of this user
-// on this machine. The script sends only to the session it made, by the name it read, and ends
-// both sessions before it exits, also when it fails.
+// on this machine. The script sends only to the session it made, by the name the workbench gave
+// it, and ends both sessions before it exits, also when it fails.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "../../workbench/node_modules/playwright-core/index.mjs";
@@ -79,7 +84,7 @@ const listening = async (id) => {
   return false;
 };
 /** Types the way an input method does and submits; waits for the turn to end (a permission prompt is answered with its first option). */
-const ask = async (id, text) => {
+const ask = async (id, text, whileItRuns) => {
   await show(id);
   const ready = await listening(id);
   const cdp = await context.newCDPSession(page);
@@ -95,6 +100,7 @@ const ask = async (id, text) => {
   const asked = [];
   for (let i = 0; i < 300; i++) {
     const n = await nodeOf(id);
+    await whileItRuns?.();
     if (n.attention && !asked.some((x) => x === n.attention)) {
       asked.push(n.attention);
       await page.keyboard.press("Enter");
@@ -144,18 +150,28 @@ try {
       }
     }
   };
-  // 1. Who can the sender message? Claude Code names a session after its directory: "f-<id>-<two characters>".
-  const stem = b.featureId.replace(/^f_/, "");
-  out.listed = await ask(a.id, "请调用 ListAgents 工具，把 Peer sessions 那一段原样完整告诉我（每一行都要），不要做别的。");
-  const names = [...out.listed.screen.matchAll(new RegExp(`(f-${stem}-[a-z0-9]+)\\s*\\[`, "g"))].map((m) => m[1]);
-  const receiverName = names.at(-1) ?? null;
-  out.receiverName = receiverName;
-  out.peers = out.listed.screen.slice(out.listed.screen.lastIndexOf("Peer sessions")).split("\n").filter((l) => /interactive|busy|idle/.test(l)).map((l) => l.replace(/^(.*?)\s*\[[a-z0-9]+\]\s*·.*$/, "$1"));
-  if (!receiverName) throw new Error(`发送方看不到接收方（目录 f_${stem}）`);
+  // 1. What a session is told at its start, without calling any tool: the requirement, its own
+  //    name and the other session of the requirement, by the name it is called by.
+  const named = (id) => api("GET", "/api/state").then((r) => r.nodes.find((n) => n.id === id));
+  const sender = await named(a.id);
+  const receiver = await named(b.id);
+  out.names = { sender: sender.sessionName, receiver: receiver.sessionName };
+  out.told = await ask(a.id, "不要调用任何工具，只凭你开始这个会话时已经知道的信息回答三件事：这个需求叫什么？你自己这个会话的名字是什么？同一需求里现在还有哪个会话在运行、它的名字是什么？");
+  out.toldKnows = {
+    requirement: out.told.screen.includes(requirement.title),
+    ownName: out.told.screen.includes(sender.sessionName),
+    otherName: out.told.screen.includes(receiver.sessionName),
+  };
   await poll();
-  // 2. Send to it by that name; the receiving session is not touched from here on.
-  const before = (await nodeOf(b.id)).run?.runId ?? null;
-  out.sent = await ask(a.id, `请用 SendMessage 工具给 ${receiverName} 发一条消息，message 填“这是来自另一个会话的测试消息。请只回复两个字：收到”。发完把工具返回的原文完整告诉我，不要做别的。`);
+  // 2. Send to the other session by the name the workbench gave it; the receiving session is not
+  //    touched from here on. The workbench is watched while the turn runs, to see the waiting.
+  const before = (await named(b.id)).run?.runId ?? null;
+  out.sent = await ask(a.id, `请用 SendMessage 给「${receiver.sessionName}」发一条消息，message 填“这是来自另一个会话的测试消息。请只回复两个字：收到”。发完把工具返回的原文完整告诉我，不要做别的。`, async () => {
+    if (!out.waitedFor) {
+      const n = await named(a.id);
+      if (n.waitingFor) out.waitedFor = (await named(n.waitingFor))?.sessionName ?? n.waitingFor;
+    }
+  });
   await poll();
   // The receiver starts a turn of its own and answers; the sender then gets the answer as a turn of its own.
   const settles = async (id, ms) => {
@@ -171,18 +187,51 @@ try {
   out.receiverSettled = await settles(b.id, 90_000);
   out.senderSettledAfterReply = await settles(a.id, 60_000);
   await poll();
+  const afterReceiver = await named(b.id);
+  const afterSender = await named(a.id);
   out.receiver = {
-    sameRun: (await nodeOf(b.id)).run?.runId === before,
-    state: (await nodeOf(b.id)).agentState,
+    sameRun: afterReceiver.run?.runId === before,
     touchedByScript: false,
+    state: afterReceiver.agentState,
+    mail: afterReceiver.mail,
+    // By now its latest message is its own answer; what came to it is in the hooks.
+    answered: afterReceiver.mail?.dir === "to" && afterReceiver.mail?.node === a.id && /收到/.test(afterReceiver.mail?.text ?? ""),
   };
+  out.senderAfter = { mail: afterSender.mail, waitingFor: afterSender.waitingFor };
+  // What the collaboration tree says of it: the line of each card, and the recent activity.
+  await page.evaluate((r) => (location.hash = `#/p/${r.p}/r/${r.q}`), { p: project.id, q: requirement.id });
+  await page.waitForSelector('[role="treeitem"]', { timeout: 15000 });
+  await sleep(800);
+  out.tree = await page.evaluate(
+    ([ida, idb]) => ({
+      receiverCard: document.querySelector(`[role="treeitem"][data-node="${idb}"] [data-slot="card-mail"]`)?.textContent?.trim() ?? null,
+      senderCard: document.querySelector(`[role="treeitem"][data-node="${ida}"] [data-slot="card-mail"]`)?.textContent?.trim() ?? null,
+      activity: [...document.querySelectorAll('[data-slot="activity"] li')].map((li) => li.textContent?.replace(/\s+/g, " ").trim() ?? "").filter((t) => t.includes("→") || t.includes("←")),
+    }),
+    [a.id, b.id],
+  );
+  await page.screenshot({ path: join(EVIDENCE, `${STAMP}-sessions-message-each-other-tree.png`) });
   await show(b.id);
   out.receiver.screen = tail(await screen(b.id), 40);
   await page.screenshot({ path: join(EVIDENCE, `${STAMP}-sessions-message-each-other-receiver.png`) });
   await show(a.id);
-  await page.screenshot({ path: join(EVIDENCE, `${STAMP}-sessions-message-each-other-sender.png`) });
   out.sent.screen = tail(await screen(a.id), 60);
-  out.repliedInSender = /Message from @/.test(out.sent.screen);
+  await page.screenshot({ path: join(EVIDENCE, `${STAMP}-sessions-message-each-other-sender.png`) });
+  out.holds = {
+    namesGiven: out.toldKnows.requirement && out.toldKnows.ownName && out.toldKnows.otherName,
+    sentToIt: out.waitedFor === receiver.sessionName,
+    receiverUntouched: out.receiver.sameRun && out.receiverSettled,
+    receiverSawIt: out.hooks.some((h) => h.who === "receiver" && h.event === "message" && /^← /.test(h.detail ?? "") && /这是来自另一个会话的测试消息/.test(h.detail ?? "")),
+    receiverAnswered: out.receiver.answered === true,
+    answerCame: afterSender.mail?.dir === "from" && afterSender.mail?.node === b.id && afterSender.waitingFor === null,
+    // The cards show the latest message of each (the receiver's answer, the sender's received answer); the recent activity keeps the question and the answer.
+    onTheTree:
+      /→ sender：收到/.test(out.tree.receiverCard ?? "") &&
+      /← receiver：收到/.test(out.tree.senderCard ?? "") &&
+      out.tree.activity.some((t) => /→ .*这是来自另一个会话的测试消息/.test(t)) &&
+      out.tree.activity.some((t) => /← .*这是来自另一个会话的测试消息/.test(t)),
+  };
+  out.allHold = Object.values(out.holds).every(Boolean);
 } catch (e) {
   out.error = String(e?.message ?? e).slice(0, 400);
 } finally {

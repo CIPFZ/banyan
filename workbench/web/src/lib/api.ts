@@ -68,6 +68,17 @@ export interface RunInfo {
   signal: number | null;
   endReason: EndReason | null;
 }
+/** A message between two Claude Code sessions (Claude Code's own SendMessage), as the tree shows it. */
+export interface Mail {
+  /** to: this session sent it; from: it came from another session. */
+  dir: "to" | "from";
+  /** The other session, when it is one of this workbench's. */
+  node: string | null;
+  /** How it was addressed, or who sent it: the session's name. */
+  peer: string;
+  text: string;
+  at: string;
+}
 export interface NodeInfo {
   id: string;
   requirementId: string;
@@ -85,6 +96,12 @@ export interface NodeInfo {
   unseen: boolean;
   lastStopAt: string | null;
   lastClear: { by: string; at: string; confirmed: boolean } | null;
+  /** What other Claude Code sessions on this machine call this one. */
+  sessionName: string;
+  /** The latest message to or from another Claude Code session. */
+  mail: Mail | null;
+  /** The session it sent a message to and has not heard back from since (a node id). */
+  waitingFor: string | null;
   holder: string;
   run: RunInfo | null;
   runCount: number;

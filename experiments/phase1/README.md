@@ -27,8 +27,8 @@ sh experiments/phase1/make-samples.sh ~/.banyan-verify-samples
 # 2. 一个与工作数据分开的工作台实例。default 权限模式让真实的工具授权提示出现。
 #    自用一步（s）把这个检出里安装好的依赖链接进 worktree，所以这里要装全。
 cd workbench && npm ci && npm --prefix web ci && npm run build
-node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --listen 127.0.0.1 &
-#    （或者：BANYAN_PORT=7690 BANYAN_DATA=~/.banyan-verify BANYAN_LISTEN=127.0.0.1 BANYAN_ARGS="--permission-mode default" sh workbench/scripts/banyan.sh start）
+node dist/src/server.js --port 7690 --data ~/.banyan-verify --permission-mode default --peer-messages off --listen 127.0.0.1 &
+#    （或者：BANYAN_PORT=7690 BANYAN_DATA=~/.banyan-verify BANYAN_LISTEN=127.0.0.1 BANYAN_ARGS="--permission-mode default --peer-messages off" sh workbench/scripts/banyan.sh start）
 cd ..
 
 # 3. 给这个验证实例设进入口令（它只监听本机；下面用的是示例口令，换成自己的也可以）
