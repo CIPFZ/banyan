@@ -1,0 +1,38 @@
+节点 n_ccadweoxnm 的屏幕（最后 60 行非空内容）
+
+      18    createAccount("beta");
+      19    assert.ok(listAccounts().some((a) => a.name === "beta"));
+      20  });
+      21 +
+      22 +test("导出 CSV：首行是表头，没有账号时只有表头", () => {
+      23 +  assert.equal(exportAccounts([]), "name,token,expiresAt");
+      24 +});
+      25 +
+      26 +test("导出 CSV：每个账号一行，列顺序与表头一致", () => {
+      27 +  const csv = exportAccounts([
+      28 +    { name: "alpha", token: "tok_alpha", expiresAt: 1234567890 },
+      29 +    { name: "beta", token: "tok_beta", expiresAt: 1234567891 },
+      30 +  ]);
+      31 +  assert.equal(csv, "name,token,expiresAt\nalpha,tok_alpha,1234567890\nbeta,tok_beta,1234567891");
+      32 +});
+      33 +
+      34 +test("导出 CSV：含逗号、双引号或换行的字段加双引号，字段内的双引号写成两个", () => {
+      35 +  const csv = exportAccounts([{ name: 'a,b"c\nd', token: 'e,f"g', expiresAt: 1 }]);
+      36 +  assert.equal(csv, 'name,token,expiresAt\n"a,b""c\nd","e,f""g",1');
+      37 +});
+      38 +
+      39 +test("导出 CSV：不带参数时导出账号池里的全部账号", () => {
+      40 +  createAccount("gamma");
+      41 +  const lines = exportAccounts().split("\n");
+      42 +  assert.equal(lines[0], "name,token,expiresAt");
+      43 +  assert.equal(lines.length, listAccounts().length + 1);
+      44 +  assert.ok(lines.some((line) => line.startsWith("gamma,tok_gamma,")));
+      45 +});
+  Thought for 44s, ran 3 shell commands
+● 已在 worktree 中完成，改动全部保持未提交状态（未暂存，HEAD 仍是 2daf206）：src/accounts.js 新增 exportAccounts()，输出首行为表头 name,token,expiresAt、每个账号一行的 CSV
+  字符串，含逗号、双引号或换行的字段按 RFC 4180 加引号转义，不传参数时导出全部账号；test/accounts.test.js 新增 4 个测试；DEFAULT_TTL_SECONDS 由 3600 改为 7200；npm test 的 7 个测试全部通过。
+✻ Baked for 3m 40s · done 8:19 PM
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── account-export-weoxnm ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

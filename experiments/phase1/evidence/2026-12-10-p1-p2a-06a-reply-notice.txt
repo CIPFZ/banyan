@@ -1,0 +1,37 @@
+节点 n_r9fk0e4y17 的屏幕（最后 60 行非空内容）
+
+      32 +  assert.equal(getAccount("gamma").expiresAt, renewed.expiresAt);
+      33 +});
+      34 +
+      35 +test("每次续期签发的令牌都不同，expiresAt 逐次累加", () => {
+      36 +  createAccount("delta");
+      37 +  const renewedOnce = renewToken("delta");
+      38 +  const tokenOnce = renewedOnce.token;
+      39 +  const expiresAtOnce = renewedOnce.expiresAt;
+      40 +  const renewedTwice = renewToken("delta");
+      41 +  assert.notEqual(renewedTwice.token, tokenOnce);
+      42 +  assert.equal(renewedTwice.expiresAt, expiresAtOnce + DEFAULT_TTL_SECONDS * 1000);
+      43 +});
+      44 +
+      45 +test("已过期的账号续期后，有效期从当前时间起算", () => {
+      46 +  const account = createAccount("zeta");
+      47 +  account.expiresAt = Date.now() - 24 * 60 * 60 * 1000;
+      48 +  const before = Date.now();
+      49 +  const renewed = renewToken("zeta");
+      50 +  assert.ok(renewed.expiresAt >= before + DEFAULT_TTL_SECONDS * 1000);
+      51 +});
+      52 +
+      53 +test("账号不存在时续期抛出错误", () => {
+      54 +  assert.throws(() => renewToken("no-such-account"), /账号不存在/);
+      55 +  assert.throws(() => renewToken(undefined), /账号不存在/);
+      56 +});
+  Thought for 8s, ran 3 shell commands
+● 已完成并提交为 e2a0274（未 push）：renewToken(name) 会签发带随机后缀的新令牌，并在原 expiresAt 上往后延 DEFAULT_TTL_SECONDS（已过期账号从当前时间起算，账号不存在时抛错），DEFAULT_TTL_SECONDS
+  改为 1800，补充 4 个续期测试后 npm test 的 7 个测试全部通过。
+✻ Worked for 3m 18s · done 8:08 PM
+※ recap: 账号池后端的授权续期已全部完成：新增了 renewToken，默认有效期改为 1800 秒，补充了测试，npm test 的 7 个测试全部通过，已提交 e2a0274，未 push。下一步：你确认后再决定是否 push。 (turn off
+  recaps in /config)
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── token-renewal-0e4y17 ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

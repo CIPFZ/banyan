@@ -1,0 +1,33 @@
+节点 n_o5h429676c 的屏幕（最后 60 行非空内容）
+
+      234 +  // and the same name written plainly. A file:// address is keyed like a local path: it is not
+      235 +  // decoded.
+      236 +  ["https://git.example.com/%e7%bb%84/%e5%ba%93.git", "git.example.com/组/库"],
+      237 +  ["https://git.example.com/owner/caf%C3%A9.git", "git.example.com/owner/café"],
+      238 +  ["https://git.example.com/owner/café.git", "git.example.com/owner/café"],
+      239 +  ["file:///srv/git/my%20repo.git", "path//srv/git/my%20repo"],
+      240 +  // A local path and a file:// address with "#" or "?" in it: neither is parsed as a URL, so the
+      241 +  // characters stay.
+      242 +  ["/srv/repos/c#/tool.git", "path//srv/repos/c#/tool"],
+      243 +  ["/srv/repos/a?b/repo.git", "path//srv/repos/a?b/repo"],
+      244 +  ["/srv/repos/project#1", "path//srv/repos/project#1"],
+      245 +  ["file:///srv/repos/c#/tool.git", "path//srv/repos/c#/tool"],
+      246  ];
+      247
+      248  test("repoKey: every form of one repository gives one key", () => expectEach(repoKey, keys));
+  Thought for 40s, ran 2 shell commands
+● 类型检查和 40 项测试全部通过，repoKey: every form of one repository gives one key 一次通过。提交前确认工作区只有这一个文件有改动。
+  Thought for 40s, listed 1 directory, ran 2 shell commands, wrote 2 memories · 1 failed
+● 已完成：workbench/test/git.test.ts 的 keys 表新增 20 行，npm run typecheck 和 npm test（40 项）通过，只提交了这一个文件（e0461e9，分支 banyan/git-helpers-tests-9mucgm），没有 push，没有改 src。
+  新增的用例是这几类：带用户名或令牌的 https 地址、git+ssh 和带端口的 git://、冒号后不写端口和带前导零的默认端口、几处差别同时出现的地址、只有一段 / 带子组 / 以 ~ 开头的 scp
+  写法、小写十六进制和双字节字符的百分号编码、不解码的 file:// 地址，以及带 # 或 ? 的本地路径和 file:// 地址。
+  - 举的四类已经有：任务里说的带端口的 https、百分号编码、.git/ 结尾的 scp、主机名大小写，表里在 8d74f10 那一轮就补过了，所以这次补的是别的写法。期望值都按实现逐行推出，测试一次通过。
+  - 实现里两处可疑：这两处是读代码推出来的，没有运行验证，也没有写进表里，免得把可能有问题的行为固定下来。
+    - 默认端口只处理了 ssh:// 的 22：git+ssh://git@github.com:22/owner/repo.git 得到 github.com:22/owner/repo，和同一个仓库的 git@github.com:owner/repo.git 不是同一个键。
+    - 本地路径按原文作键：C:\repos\proj.git 和 C:/repos/proj.git 是同一个目录，得到的是两个键。
+  两个 node_modules 软链接和构建产物 dist/ 留在 worktree 里，都被 git 忽略。
+✻ Churned for 11m 44s · done 8:34 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── git-helpers-tests-29676c ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

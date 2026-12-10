@@ -10,7 +10,7 @@
 
 | 做什么 | 用哪个 |
 | --- | --- |
-| 起一个只监听本机的测量用工作台（自己的数据目录、口令 `perf-only`、会话用替身、`--tap`） | `sh experiments/perf/instance.sh <workbench 目录> <数据目录> <端口> start\|stop` |
+| 起一个只监听本机的测量用工作台（自己的数据目录、口令 `perf-only`、会话用替身、`--tap`、带 `--peer-messages off` 不进会话之间的消息通道） | `sh experiments/perf/instance.sh <workbench 目录> <数据目录> <端口> start\|stop` |
 | 页面：按键、一次两万行、10/30/100 个会话刷屏、状态每秒变 20 次 | `node experiments/perf/bench-page.mjs` |
 | 工作台：10/30/100 个会话刷屏时，只有镜像、再各接一个客户端时的处理器、内存、消息量，按键来回，取状态要多久 | `node experiments/perf/bench-server.mjs` |
 | 工作台把两万行发完要多久（没有页面） | `node experiments/perf/bench-throughput.mjs` |

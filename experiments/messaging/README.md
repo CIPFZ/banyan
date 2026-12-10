@@ -4,7 +4,9 @@
 
 这里核对的是：Banyan 在这台机器上开出来的两个 Claude Code 会话，用 Claude Code 自己的 SendMessage 能不能从一个发到另一个；接收的那个没人碰，会不会自己动起来；Banyan 这边（hook、屏幕）能看到什么。执行人：编码 Agent。环境：Claude Code 2.1.331（由 tclaude 0.1.12 启动，`/opt/banyan-w02/claude` 是它的程序），模型经公司网关，权限模式是 bypass permissions（环境的默认）。只在只监听本机的验证实例上做，数据是测试数据。
 
-## 看到的
+## 先核对通道：工作台还没有做任何事时
+
+那时会话的名字还是 Claude Code 按目录起的（`f-…-c1` 这样），发送方得先调用 ListAgents 才知道接收方叫什么。[这一轮的记录](evidence/20261210T100937-sessions-message-each-other.json)和两张截图留在后面这一轮之前。
 
 | 问题 | 结果 |
 | --- | --- |
@@ -42,6 +44,32 @@ BANYAN_CDP=http://127.0.0.1:9225 BANYAN_PASSPHRASE=<验证实例的口令> \
 脚本在一个需求里建两个功能会话，先让第一个调用 ListAgents，从它的回答里读出第二个的名字，再让它用 SendMessage 发给这个名字；第二个从那以后不再去碰。结束时两个会话都停掉，失败时也一样。结果和截图写进 `evidence/`。
 
 **这条通道是整个用户的。** 实验里会话的跨会话消息是开着的，它们能看到这台机器上同一个用户的每一个 Claude Code 会话（记录里有一行 `banyan-4b`，那是编码 Agent 自己的会话）。脚本只按读到的名字发消息，不让模型自由发挥。
+
+## 第二阶段第 1 块的核对（2026-12-10）
+
+第 1 块做进工作台之后（`90b1221`、`61eb8be`），同一个脚本改成核对工作台自己做的事：脚本不再读接收方的名字告诉发送方，也不让它调用 ListAgents。在只监听本机的验证实例上用真实 Claude Code 2.1.331 跑的（[记录](evidence/20261210T120253-sessions-message-each-other.json)，[协作树](evidence/20261210T120253-sessions-message-each-other-tree.png)、[发送方](evidence/20261210T120253-sessions-message-each-other-sender.png)、[接收方](evidence/20261210T120253-sessions-message-each-other-receiver.png)），脚本末尾的七项判断都成立：
+
+| 核对的 | 看到的 |
+| --- | --- |
+| 会话的名字是工作台给的 | 发送方 `sender-cmi9rv`，接收方 `receiver-xqcqf6`：标题加一段编号，Claude Code 页脚里显示的就是它 |
+| 会话一开始就知道名单 | 不调用任何工具，只凭启动时得到的信息，答出了需求的名字、自己的名字、同一需求里另一个会话的名字、它的标题和目录 |
+| 按工作台给的名字发 | 发送成功 |
+| 发送方等着回音 | 发出之后、回音到之前，工作台的状态里它是“向接收方发了消息，还没有回音” |
+| 接收方没人碰 | 同一个进程；消息到后它自己开始一轮，回了“收到” |
+| 回音 | 回到发送方，也是新的一轮；发送方不再等 |
+| 协作树 | 两张卡片各多一行（发送方“← receiver：收到”，接收方“→ sender：收到”），最近动态里有发出、收到、回复 |
+
+这一轮 hook 的时间：
+
+```
+12:03:15.690  发送方  PreToolUse   SendMessage
+12:03:15.873  接收方  UserPromptSubmit  来自另一个会话的消息   没有人碰它
+12:03:15.883  发送方  PostToolUse  SendMessage
+12:03:26.073  接收方  PostToolUse  SendMessage   它回“收到”
+12:03:26.068  发送方  UserPromptSubmit  来自另一个会话的消息   回音到了
+```
+
+验证这个块的实例不带 `--peer-messages off`：它要的就是通道。整段验收场景用的实例带（见 `experiments/phase1/README.md`）。
 
 ## 另外核对过的几件事
 

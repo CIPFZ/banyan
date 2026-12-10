@@ -8,7 +8,7 @@
 | 主运行每一步的观察值 | [2026-12-04-p1-run.json](evidence/2026-12-04-p1-run.json) |
 | 补充运行的观察值（未提交改动隔离、在候选克隆上的自用） | [2026-12-04-p1-supplement.json](evidence/2026-12-04-p1-supplement.json) |
 | 页面换成 React 之后的复核：结论、逐步观察、发现的问题 | [React 页面的核对记录](evidence/2026-12-07-react-page.md) |
-| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树、树成为主界面的那一版，以及工具栏精简的那一版；2026-12-09 带管理操作的那一版（之后点所在的项目可以收起的那一处只补跑过 w、p 两步）；2026-12-09 带性能改动的那一版 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json)、[2026-12-09-p1-lifecycle.json](evidence/2026-12-09-p1-lifecycle.json)、[2026-12-09-p1-fold.json](evidence/2026-12-09-p1-fold.json)、[2026-12-09-p1-perf.json](evidence/2026-12-09-p1-perf.json) |
+| React 页面上每一步的观察值：2026-12-04 的首次通过；2026-12-07 在最终构建上的整段运行和补跑的 v、p；当晚带协作树的构建；2026-12-08 的暗色页面、画成图的协作树、树成为主界面的那一版，以及工具栏精简的那一版；2026-12-09 带管理操作的那一版（之后点所在的项目可以收起的那一处只补跑过 w、p 两步）；2026-12-09 带性能改动的那一版；2026-12-10 带第二阶段第 1 块（会话的名字和消息）的那一版 | [2026-12-04-p1-ui.json](evidence/2026-12-04-p1-ui.json)、[2026-12-07-p1-ui.json](evidence/2026-12-07-p1-ui.json)、[2026-12-07-p1-tree.json](evidence/2026-12-07-p1-tree.json)、[2026-12-08-p1-dark.json](evidence/2026-12-08-p1-dark.json)、[2026-12-08-p1-treefirst.json](evidence/2026-12-08-p1-treefirst.json)、[2026-12-08-p1-toolbar.json](evidence/2026-12-08-p1-toolbar.json)、[2026-12-09-p1-lifecycle.json](evidence/2026-12-09-p1-lifecycle.json)、[2026-12-09-p1-fold.json](evidence/2026-12-09-p1-fold.json)、[2026-12-09-p1-perf.json](evidence/2026-12-09-p1-perf.json)、[2026-12-10-p1-p2a.json](evidence/2026-12-10-p1-p2a.json) |
 | 页面截图和终端屏幕文本 | 第一版页面 `evidence/2026-12-04-p1-*.png`、`.txt`；React 页面 `evidence/2026-12-04-p1-ui-*`、`evidence/2026-12-07-p1-ui-*` |
 | 整段场景 | [acceptance.mjs](acceptance.mjs) |
 | 单步操作与观察 | [drive.mjs](drive.mjs) |
@@ -45,6 +45,8 @@ BANYAN_DATA=~/.banyan-verify node experiments/phase1/acceptance.mjs
 驱动脚本用 `BANYAN_PASSPHRASE` 里的口令进入页面，和人在页面上输入一样。
 
 `BANYAN_SAMPLES` 和 `BANYAN_CANDIDATE` 可以把示例仓库和候选克隆指到别的目录（比如默认目录正被别的实例使用时）。
+
+验证实例从 2026-12-10 起带 `--peer-messages off`（上面的命令里有）：它的会话不进 Claude Code 会话之间互发消息的通道，也就不会给负责人实例里的会话发消息；场景在步骤 l 里重启实例时带着同一项。要核对会话之间发消息，用 `experiments/messaging/` 里的脚本，它另起一个不带这一项的实例。
 
 场景从空的数据目录开始，依次创建项目、仓库、需求、功能，让每个会话做一件小事，并把页面状态、git 输出和屏幕文本写进 `evidence/`。它会在步骤 l 里强行终止并重启这个工作台实例（只对由它管理的端口 7690 有效）。
 
