@@ -1,0 +1,29 @@
+节点 n_sx7rggzuaf 的屏幕（最后 60 行非空内容）
+
+      243    ["git://github.com/owner/repo", "github.com/owner/repo"],
+      244    ["ssh://git@github.com/owner/repo", "github.com/owner/repo"],
+      245    ["https://user@github.com/owner/repo.git", "github.com/owner/repo"],
+  Thought for 5s
+● 期望值改回 github.com/owner/repo。测试在第一处失败就停了，后面几行还没被检查到，所以在最终状态上把类型检查和测试完整再跑一遍。
+  Thought for 8s, ran 1 shell command
+● 类型检查和 42 项测试全部通过。提交前确认工作区里只有这一个文件变了；顺便用刚构建出的 dist 核实一下读代码时觉得可疑的几处，免得在回复里说错。
+  Thought for 24s, ran 1 shell command
+● 工作区只有 workbench/test/git.test.ts 变了（22 行用例加分组注释），新加的行里没有超过 100 列的。可疑的几处也核实了，不写进表里，只在回复里提。现在提交这一个文件，不 push。
+  Thought for 26s, ran 1 shell command
+● 新增了五类写法，共 22 行：https 带端口（默认端口 443 不进键，8443 留在键里）、百分号编码的路径（编码的普通字母、非 ASCII 名称、小写十六进制、百分号只解码一次，以及 scp 写法不解码）、以 .git/
+  结尾的 scp 写法（带前导斜杠、换大小写、两端空格）、主机名大小写（全大写、大小写混写并带端口的 http/ssh、IP 主机），以及不带 .git 后缀或带用户名的其余常见形态。
+  - 验证：npm run typecheck 和 npm test 在最终状态上通过，42 项全过。
+  - 提交：ceeca2a，在分支 banyan/git-helpers-tests-bu4at9 上，只含 workbench/test/git.test.ts，中文提交说明；没有 push，没有改 src。
+  - 一次失败：第一次跑测试时有一行没过，是我把 http://github.com/owner/repo.git 的期望值误打成 github.com:owner/repo。实现给出的 github.com/owner/repo 与推出来的一致，改正后重跑通过。
+  - 性质：这是自动化测试的结果，不是正式版本验收。
+  实现里可疑的几处，已用构建出的代码核实，没有写进表里：
+  - 查询串和片段：带它们的地址得到另一个键，https://github.com/owner/repo.git?token=x 的键是 github.com/owner/repo.git，而 repoBasename 会先去掉它们。
+  - 落单的 %：路径里有它时解码抛错，落到本地路径分支，https://github.com/owner/100%/repo.git 的键成了 path/https://github.com/owner/100%/repo。
+  - Windows 路径：两种写法不是同一个键，C:/repos/proj.git 得到 path/C:/repos/proj，C:\repos\proj.git 得到 path/C:\repos\proj。
+  - 旧问题：上一轮记下的 file://localhost/… 和 file:/… 得到不同键的两处仍在。
+  worktree 里留着被 git 忽略的 workbench/dist/（npm test 的构建产物）和两个 node_modules 软链。任务书没写要用 SendMessage 发给谁，所以结果只写在这里。
+✻ Sautéed for 10m 4s · done 11:50 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── git-helpers-tests-ggzuaf ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
