@@ -18,7 +18,7 @@ const SHORTCUTS: [string, string][] = [
   [`${mod} K`, "切换会话"],
   [`${mod} B`, "显示或隐藏边栏"],
   ["Shift Enter", "在 Claude Code 的输入框里换行"],
-  ["Ctrl Shift C / V", "复制 / 粘贴"],
+  [`${mod} C / V`, "复制选中的 / 粘贴（Ctrl Shift C / V 同样）"],
 ];
 
 // Drawn again only when what it shows changed: the place, the panels, what waits, not for every

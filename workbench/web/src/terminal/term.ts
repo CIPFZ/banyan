@@ -19,6 +19,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { session } from "@/lib/api";
+import { copyText, hasClipboardApi, isMac } from "@/lib/clipboard";
 import { tell } from "@/state/store";
 
 /** How the terminal is drawn. `webgl` draws every cell into one texture and is by far the faster
@@ -122,7 +123,7 @@ export class Terminals {
   /** Sessions that left the workbench: nothing is shown or asked for them again. */
   private gone = new Set<string>();
   private listeners = new Set<() => void>();
-  private osc52Writes: { node: string; length: number }[] = [];
+  private osc52Writes: { node: string; length: number; ok: boolean }[] = [];
   /** Ends the wait for the page to come to the foreground when the watch of a screen is paused by it. */
   private watchVisible: (() => void) | null = null;
   /** The keyboard cannot be given to a pane that is out of sight: when the person enters a session
@@ -298,16 +299,28 @@ export class Terminals {
         e.preventDefault();
         return false;
       }
-      const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
-      if (ctrl && e.shiftKey && e.code === "KeyC") {
-        const sel = term.getSelection();
-        if (sel) void navigator.clipboard.writeText(sel);
-        e.preventDefault();
-        return false;
+      // Copy: Ctrl+Shift+C (⌘⇧C), and the usual chord with something selected: ⌘C on a Mac, Ctrl+C
+      // elsewhere (with nothing selected, Ctrl+C is the program's own interrupt).
+      if (e.code === "KeyC" && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        const sel = term.hasSelection() ? term.getSelection() : "";
+        if (sel && (e.shiftKey || (e.metaKey && isMac()) || (e.ctrlKey && !e.metaKey && !isMac()))) {
+          e.preventDefault();
+          void copyText(sel);
+          return false;
+        }
       }
-      if (ctrl && e.shiftKey && e.code === "KeyV") {
-        e.preventDefault();
-        void navigator.clipboard.readText().then((t) => term.paste(t));
+      // Paste: Ctrl+V (⌘V) and with Shift. Where the browser has the Clipboard API the text is read
+      // and pasted; elsewhere the browser itself pastes into the terminal's field, and the terminal
+      // library sends that the same way (bracketed paste). (On the owner's page, opened by http,
+      // there is no Clipboard API: this used to throw and nothing was pasted.)
+      if (e.code === "KeyV" && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (hasClipboardApi()) {
+          e.preventDefault();
+          void navigator.clipboard
+            .readText()
+            .then((t) => t && term.paste(t))
+            .catch(() => undefined);
+        }
         return false;
       }
       // xterm.js sends a bare CR for Shift+Enter, which Claude Code treats as submit. Send ESC CR
@@ -317,20 +330,18 @@ export class Terminals {
         if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ t: "in", d: "\x1b\r" }));
         return false;
       }
-      // Plain Ctrl+V: let the browser deliver a paste event (text only, via bracketed paste).
-      if (ctrl && !e.shiftKey && e.code === "KeyV") return false;
       return true;
     });
     // OSC 52: programs in the session may ask to set the clipboard (Claude Code does this for its
-    // own mouse selection). Writes are honoured; clipboard *reads* ("?") are always refused.
+    // own mouse selection). Writes are honoured, also where the browser has no Clipboard API;
+    // clipboard *reads* ("?") are always refused.
     term.parser.registerOscHandler(52, (data) => {
       const payload = data.slice(data.indexOf(";") + 1);
       if (payload === "?") return true;
       try {
         const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
         const text = new TextDecoder().decode(bytes);
-        this.osc52Writes.push({ node: p.id, length: text.length });
-        void navigator.clipboard.writeText(text).catch(() => undefined);
+        void copyText(text).then((ok) => this.osc52Writes.push({ node: p.id, length: text.length, ok }));
       } catch {
         /* malformed */
       }

@@ -2,6 +2,7 @@
 // with what to do about it; nothing is reported as done before the server confirmed it.
 import { toast } from "sonner";
 import { api, type NodeInfo, type Repo } from "@/lib/api";
+import { copyText as putOnClipboard } from "@/lib/clipboard";
 import { getRoute } from "@/state/route";
 import { terminals } from "@/terminal/term";
 
@@ -48,10 +49,6 @@ export function retryClone(repo: Repo): void {
 
 /** Puts text on the clipboard and says so. */
 export async function copyText(text: string, what: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(`已复制${what}`);
-  } catch {
-    toast.error(`没能复制${what}`, { description: "浏览器没有允许访问剪贴板，请手动选择复制。", duration: 8000 });
-  }
+  if (await putOnClipboard(text)) toast(`已复制${what}`);
+  else toast.error(`没能复制${what}`, { description: "浏览器没有允许访问剪贴板，请手动选择复制。", duration: 8000 });
 }
