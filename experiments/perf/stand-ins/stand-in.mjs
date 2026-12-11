@@ -42,6 +42,9 @@ if (options.mode === "echo") {
   const copy = (what) => `\x1b]52;c;${Buffer.from(`copied:${what}`).toString("base64")}\x07`;
   // With `hex`, what was received is written as hexadecimal: what the terminal made of a key.
   process.stdin.on("data", (d) => process.stdout.write(options.osc52 ? d + copy(d) : options.hex ? `${Buffer.from(d).toString("hex")} ` : d));
+  // With `osc52EveryMs`, the same sequence comes by itself every so often, when nobody has touched
+  // the page: what a program does that copies on its own.
+  if (options.osc52EveryMs) setInterval(() => process.stdout.write(copy("no gesture") + "\r\n"), options.osc52EveryMs);
 } else if (options.mode === "modes") {
   // Sets every state a program can leave in a terminal: mouse tracking, focus reports, bracketed
   // paste, margins, a graphics character set, origin mode, application cursor keys, insert mode,

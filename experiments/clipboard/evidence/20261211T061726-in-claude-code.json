@@ -1,0 +1,38 @@
+{
+ "origin": "http://banyan.test:7694",
+ "errors": [],
+ "listening": true,
+ "page": {
+  "isSecureContext": false,
+  "clipboard": "undefined"
+ },
+ "replyRow": 12,
+ "replyLine": "● 我是 Claude Code——一个运行在终端里的编程助手，底层由智谱（Z.ai）训练的 GLM 大模型驱动，可以帮",
+ "lastLines": [
+  "",
+  "",
+  "",
+  "                                                                      ",
+  "──────────────────────────────────────────────────────────────────────",
+  "❯",
+  "──────────────────────────────────────────────────────────────────────",
+  "  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents"
+ ],
+ "rowsTried": [
+  12
+ ],
+ "requests": [
+  {
+   "node": "n_jvph9xm3la",
+   "length": 19,
+   "ok": true
+  }
+ ],
+ "holds": {
+  "notSecure": true,
+  "replied": true,
+  "copiedToClipboard": true,
+  "nothingThrew": true
+ },
+ "allHold": true
+}

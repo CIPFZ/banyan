@@ -1,0 +1,82 @@
+{
+ "origin": "http://banyan.test:7693",
+ "errors": [],
+ "page": {
+  "isSecureContext": false,
+  "clipboard": "undefined",
+  "platform": "Linux x86_64"
+ },
+ "onKey": {
+  "request": {
+   "node": "n_ge0z2nr0id",
+   "length": 8,
+   "ok": true
+  },
+  "copied": {
+   "cmd": "copy",
+   "ok": true,
+   "text": "copied:a",
+   "used": true
+  }
+ },
+ "withoutGesture": {
+  "request": {
+   "node": "n_ge0z2nr0id",
+   "length": 17,
+   "ok": true
+  },
+  "copied": {
+   "cmd": "copy",
+   "ok": true,
+   "text": "copied:no gesture",
+   "used": true
+  }
+ },
+ "copied": {
+  "selected": "tand-in] e",
+  "ctrlShiftC": "tand-in] e",
+  "ctrlC": "tand-in] e",
+  "selectedAgain": "tand-in] e"
+ },
+ "interruptAlone": true,
+ "interruptAfterCopy": false,
+ "ctrlCHex": "tand-in] e",
+ "selectedHex": "tand-in] e",
+ "pasteSent": true,
+ "pasteKeys": [
+  "KeyV ctrl=true meta=false shift=false prevented=false",
+  "KeyV ctrl=true meta=false shift=true prevented=false"
+ ],
+ "realCtrlV": true,
+ "realCtrlVKey": "KeyV ctrl=true meta=false shift=false prevented=false",
+ "mac": {
+  "platform": "MacIntel"
+ },
+ "macCtrlC": {
+  "macSelected": "tand-in] e",
+  "macCmdC": "tand-in] e",
+  "reachedTheProgram": false
+ },
+ "macCmdCNothingSelected": false,
+ "macCtrlCInterrupts": true,
+ "macPasteKeys": [
+  "KeyV ctrl=false meta=true shift=false prevented=false",
+  "KeyV ctrl=false meta=true shift=true prevented=false"
+ ],
+ "holds": {
+  "notSecure": true,
+  "osc52AfterAKey": true,
+  "selectionCopied": true,
+  "ctrlCWithSelection": true,
+  "ctrlCAloneInterrupts": true,
+  "ctrlCWithSelectionDoesNotInterrupt": true,
+  "pasteDelivered": true,
+  "pasteKeysLeftToTheBrowser": true,
+  "macCmdC": true,
+  "macCtrlCInterrupts": true,
+  "macPasteKeysLeft": true,
+  "realCtrlV": true,
+  "nothingThrew": true
+ },
+ "allHold": true
+}

@@ -75,6 +75,12 @@ sh workbench/scripts/banyan.sh stop
 
 Claude Code 按仓库的主目录记录“信任文件夹”，所以同一仓库只在第一个功能目录里询问一次。
 
+## 复制和粘贴
+
+- **复制：** 在 Claude Code 里拖选文字，Claude Code 自己把它放到剪贴板；在别的地方（替身、普通程序）拖选后按 Ctrl+Shift+C、⌘C，或 Windows 和 Linux 上有选中时的 Ctrl+C。没有选中时 Ctrl+C 是程序自己的中断，Mac 上永远是。
+- **粘贴：** Ctrl+V、⌘V，带不带 Shift 都可以。只有文字能粘贴，图片不行（AT-19 的限制，沿用 W-02）。
+- 页面上各个“复制目录”“复制分支”的按钮和这些键走同一条路。页面用这台机器的地址以 http 打开时浏览器没有 Clipboard API，那条路是浏览器更老的复制命令和粘贴事件，2026-12-11 起两处都能用；之前在 http 上什么都复制不了（[experiments/clipboard](../experiments/clipboard/README.md)）。
+
 ## 会话之间怎样说话
 
 同一需求里的 Claude Code 会话用 Claude Code 自己的 SendMessage 互发消息，工作台不改它：消息怎么送、对方在忙时什么时候读，都是 Claude Code 的行为。工作台做四件事。
