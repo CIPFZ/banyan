@@ -1,0 +1,31 @@
+节点 n_v4edk5lww0 的屏幕（最后 60 行非空内容）
+
+● Bash(git add workbench/test/git.test.ts && git commit -q -F - <<'EOF'
+      test(workbench): repoKey 的 keys 表补充表里还没有的地址写法…)
+  ⎿  --- status
+     --- last commit
+     8702362 tonynyyan
+     … +23 lines (ctrl+o to expand)
+  Thought for 29s (ctrl+o to expand)
+● 已提交，工作区干净。把这次发现的两个跨会话有用的事实记下来（服务端测试在负载高时偶发超时、worktree 里依赖的链接方式）。
+  Wrote 3 memories (ctrl+o to expand)
+● 新增了 16 行、5 类表里原来没有的地址写法：不带 .git 后缀或只带一个斜杠结尾的 https/ssh/scp/file 地址、带用户名或密码的 https 地址、带子组的多级路径（三种写法同键）、混合大小写主机名配保留端口及
+  IP 地址主机、百分号编码的字母与小写十六进制路径。
+  已提交为 8702362（分支 banyan/git-helpers-tests-qrsgne，只含 workbench/test/git.test.ts，未 push，没动 src）。新行从 workbench/test/git.test.ts:213 开始。
+  - 举例的四类已有：带端口的 https、百分号编码路径、.git/ 结尾的 scp 写法、主机名大小写，表里原本就有，所以补的是别的写法。
+  - typecheck：改动前后都通过。
+  - 测试：44 个测试，改后跑了 5 次，3 次全过，2 次各挂 1 条服务端测试。改动前的基线 1 次全过。
+  - 失败情况：两次都是等替身会话退出时 15 秒超时（timed out waiting for exit），分别是 server.test.ts:1474 那条和“sessions have names”那条。这两条不经过 repoKey，repoKey 自己的测试 6 次都过。
+  - 可能原因：当时机器负载约 15（20 核），看起来是退出时序对负载敏感，根因我没有查。
+  - 以上只是自动化测试的结果，不涉及实例实测或验收。
+  - 链接：两个 node_modules 链接按步骤建好后留在检出里，已被 git 忽略。
+  实现里可疑的几处，都已实际跑过确认。服务端用 repoKey 认已登记的仓库（workbench/src/server.ts:398），下面这些写法会让同一个仓库得到不同的键：
+  - Windows 路径：C:\repos\proj.git、c:/repos/proj.git、file:///C:/repos/proj.git 和 C:/repos/proj.git 得到 4 个不同的键。
+  - file:// 的变体：file://localhost/srv/git/remote.git、file:///srv/my%20repo.git（不做百分号解码）、file:/srv/git/remote.git 都和 file:///srv/git/remote.git 不同键。
+  - 带查询或片段的地址：.git 和结尾斜杠会留在键里，例如 https://github.com/owner/repo.git#readme 得到 github.com/owner/repo.git，https://github.com/owner/repo/?tab=x 得到 github.com/owner/repo/。
+  - git:// 的默认端口：git://github.com:9418/owner/repo.git 保留 :9418，只有 ssh 的 22 被特判去掉。
+✻ Churned for 10m 44s · done 3:11 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── git-helpers-tests-k5lww0 ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
