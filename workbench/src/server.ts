@@ -13,7 +13,7 @@ import { loadConfig, paths, sessionToolsFile, type Config } from "./config.js";
 import { buildBaseEnv } from "./env.js";
 import { DirectHolder, TmuxHolder, type Holder } from "./holders.js";
 import { NodeRuntime, procStart, type StopMethod } from "./nodes.js";
-import { Store, newId, type Feature, type Node, type Repo } from "./store.js";
+import { Store, newId, type Feature, type Node, type Project, type Repo } from "./store.js";
 import {
   GitError,
   addWorktree,
@@ -315,6 +315,48 @@ export async function startServer(cfg: Config): Promise<Running> {
     await n.reconcile();
   }
   for (const repo of store.data.repos) if (repo.kind === "git" && repo.cloneStatus === "pending") void cloneRepo(repo);
+
+  /**
+   * A project made with a directory that is itself a Git repository has that repository registered
+   * as its own, named after what its remote points to (after the directory when there is none): a
+   * project's sessions are opened in a repository. On 2026-12-11 the owner's Collie project, made with
+   * its repository as the directory, had none registered, and its session could not open another
+   * (the owner decided the same day to register such a directory). Only a project without any
+   * repository gets one: what the person registered stays theirs to name. Existing projects get
+   * theirs when the workbench starts again.
+   */
+  const registerOwnRepository = async (project: Project): Promise<Repo | null> => {
+    if (store.data.repos.some((r) => r.projectId === project.id)) return null;
+    let root: string;
+    try {
+      root = await repoRoot(project.dir);
+    } catch {
+      return null; // not a repository
+    }
+    // A directory inside a repository is not the project's own: only the repository itself.
+    if (root !== realpathSync(project.dir)) return null;
+    const remote = (await remoteUrls(project.dir).catch(() => [] as string[]))[0];
+    const repo: Repo = {
+      id: newId("r"),
+      projectId: project.id,
+      name: remote ? repoBasename(remote) : basename(project.dir),
+      kind: "local",
+      location: root,
+      note: "项目自己的目录",
+      cloneStatus: "none",
+      cloneError: null,
+      addedAt: new Date().toISOString(),
+    };
+    store.data.repos.push(repo);
+    log(`repo ${repo.id}: ${repo.name} (${repo.location}), the project's own directory`);
+    return repo;
+  };
+  let own = 0;
+  for (const project of store.data.projects) if (await registerOwnRepository(project).catch(() => null)) own++;
+  if (own) {
+    store.save();
+    log(`${own} project(s) with a repository as their directory: it is registered for them`);
+  }
 
   /**
    * A node whose directory is gone can start again: a project directory is created empty, and a
@@ -622,8 +664,11 @@ export async function startServer(cfg: Config): Promise<Running> {
         store.data.projects.push(project);
         store.save();
         log(`project ${id}: ${name} (dir ${dir})`);
+        // Its directory is a repository: that is the project's repository.
+        const repo = await registerOwnRepository(project).catch(() => null);
+        if (repo) store.save();
         schedule();
-        return json(req, res, 200, { project });
+        return json(req, res, 200, { project, ...(repo ? { repo } : {}) });
       }
 
       let m = /^\/api\/projects\/([a-z0-9_]+)\/repos$/.exec(path);

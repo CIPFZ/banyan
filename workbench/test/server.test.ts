@@ -1519,6 +1519,52 @@ test("what the person created can be renamed, put aside, restored and deleted: r
   assert.equal((await call("DELETE", `/api/requirements/${second.id}`, auth())).status, 404);
 });
 
+test("a project made with a repository as its directory has that repository for its own; one made with another directory has none", async () => {
+  // Not a repository: nothing is registered.
+  const plain = join(dir, "own-plain");
+  mkdirSync(plain);
+  const bare = (await call("POST", "/api/projects", auth(), { name: "own-plain", dir: plain })).body;
+  assert.equal(bare.repo, undefined);
+  // The repository itself: registered, named after its directory when no remote points anywhere.
+  const repoPath = makeRepo(join(dir, "own-repo"), { "README.md": "# own\n" });
+  const own = (await call("POST", "/api/projects", auth(), { name: "own-repo", dir: repoPath })).body;
+  assert.equal(own.repo?.kind, "local");
+  assert.equal(own.repo?.location, realpath(repoPath));
+  assert.equal(own.repo?.name, "own-repo");
+  assert.equal(own.repo?.note, "项目自己的目录");
+  // A directory inside a repository is not the project's own.
+  const inner = join(repoPath, "docs");
+  mkdirSync(inner);
+  assert.equal((await call("POST", "/api/projects", auth(), { name: "own-inner", dir: inner })).body.repo, undefined);
+  // Named after what its remote points to, when something does.
+  execFileSync("git", ["-C", repoPath, "remote", "add", "origin", "git@github.com:acme/widgets.git"]);
+  const remote = makeRepo(join(dir, "own-remote"), { "README.md": "# own\n" });
+  execFileSync("git", ["-C", remote, "remote", "add", "origin", "git@github.com:acme/widgets.git"]);
+  const named = (await call("POST", "/api/projects", auth(), { name: "own-remote", dir: remote })).body;
+  assert.equal(named.repo?.name, "widgets");
+});
+
+
+test("a project with a repository as its directory and no repository of its own gets it when the workbench starts", async () => {
+  const repoPath = makeRepo(join(dir, "own-existing"), { "README.md": "# own\n" });
+  const created = (await call("POST", "/api/projects", auth(), { name: "own-existing", dir: repoPath })).body;
+  const projectId = created.project.id;
+  const repoId = created.repo.id;
+  // As if the project was made before the workbench did it (2026-12-11): the repository is taken out of its records by hand.
+  const cfg = srv.cfg;
+  await srv.close();
+  agent.destroy();
+  const before = JSON.parse(readFileSync(join(srv.cfg.dataDir, "state.json"), "utf8")) as { repos: { id: string; projectId: string }[] };
+  writeFileSync(join(srv.cfg.dataDir, "state.json"), JSON.stringify({ ...before, repos: before.repos.filter((r) => r.id !== repoId) }, null, 2));
+  srv = await startServer(cfg);
+  // Session tokens stay: nothing was set again.
+  const state = (await call("GET", "/api/state", auth())).body as { repos: { id: string; projectId: string; name: string }[] };
+  assert.deepEqual(
+    state.repos.filter((r) => r.projectId === projectId).map((r) => r.name),
+    ["own-existing"],
+  );
+});
+
 test("a second workbench on the same data directory is refused", async () => {
   const cfg = loadConfig(["--port", String(srv.address.port + 7), "--data", srv.cfg.dataDir, "--claude", echo]);
   await assert.rejects(startServer(cfg), /已有 Banyan 服务/);
