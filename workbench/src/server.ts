@@ -450,7 +450,9 @@ export async function startServer(cfg: Config): Promise<Running> {
       store.data.repos
         .filter((r) => r.projectId === requirement.projectId)
         .map((r) => ({ id: r.id, name: r.name, note: r.note, ready: r.kind !== "git" || r.cloneStatus === "ready" }));
-    if (op === "repositories") return { ok: true, repositories: repositories() };
+    // No repository yet (the person has not registered one for this project): say what is needed, so that a
+    // session asked to open one can tell the person instead of guessing (2026-12-11, on the owner's Collie).
+    if (op === "repositories") return { ok: true, repositories: repositories(), ...(repositories().length ? {} : { note: "项目里还没有登记仓库。要开一个新的会话，先请人在页面上登记：左侧“项目仓库”的 +，填本地路径或 Git 地址。" }) };
     if (op === "sessions") {
       return {
         ok: true,
@@ -470,7 +472,12 @@ export async function startServer(cfg: Config): Promise<Running> {
       if (a.brief.length > TASK_MAX) return { ok: false, error: `任务书太长：最多 ${TASK_MAX} 个字符` };
       const key = text(a.repository, 120);
       const repo = store.data.repos.find((r) => r.projectId === requirement.projectId && (r.id === key || r.name === key));
-      if (!repo) return { ok: false, error: `项目里没有叫「${key || "（空）"}」的仓库`, repositories: repositories() };
+      if (!repo)
+        return {
+          ok: false,
+          error: repositories().length ? `项目里没有叫「${key || "（空）"}」的仓库` : `项目里还没有登记仓库，开不了新会话：先请人在页面上登记（左侧“项目仓库”的 +，填本地路径或 Git 地址）。`,
+          repositories: repositories(),
+        };
       if (repo.kind === "git" && repo.cloneStatus !== "ready") return { ok: false, error: "仓库还没有克隆好，稍后再开" };
       const made = await createFeature(requirement.id, { repoId: repo.id, title, brief: a.brief, opener: from.node.id });
       const n = nodes.get(made.id)!;
