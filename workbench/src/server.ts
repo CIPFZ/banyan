@@ -503,7 +503,7 @@ export async function startServer(cfg: Config): Promise<Running> {
           .filter((x) => x.node.requirementId === requirement.id)
           .map((x) => {
             const j = x.toJSON();
-            return { id: j.id, name: j.sessionName, title: j.name, kind: j.kind, status: j.status, state: j.agentState, directory: j.cwd, task: !!j.task, yourself: j.id === from.node.id };
+            return { id: j.id, name: j.sessionName, title: j.name, kind: j.kind, status: j.status, state: j.agentState, directory: j.cwd, task: !!j.task, yourself: j.id === from.node.id, openedByYou: j.parentId === from.node.id };
           }),
       };
     }
@@ -534,6 +534,65 @@ export async function startServer(cfg: Config): Promise<Running> {
         ok: true,
         session: { id: made.id, name: n.sessionName, title, directory: made.cwd },
         told: `新会话「${n.sessionName}」已经以这份任务书开始，在同一需求里，目录 ${made.cwd}。要和它说话，SendMessage 的 to 填它的名字。`,
+      };
+    }
+    // Another session of this requirement, by its id or by the name Claude Code's SendMessage uses.
+    const other = (key: unknown): NodeRuntime | { error: string } => {
+      const k = text(key, 120);
+      const mine = [...nodes.values()].filter((x) => x.node.requirementId === requirement.id);
+      const found = mine.find((x) => x.node.id === k || x.sessionName === k);
+      if (found) return found;
+      const names = mine.map((x) => x.sessionName);
+      return { error: `这个需求里没有叫「${k || "（空）"}」的会话${names.length ? `，有：${names.join("、")}` : ""}` };
+    };
+    // The owner's decisions of 2026-12-14: a session ends others of its requirement, never itself nor
+    // the session that opened it; and it does not ask the person first (the person is told on the tree,
+    // and continues the session from its card when it was a mistake).
+    if (op === "close-session") {
+      const found = other(a.session);
+      if (!("node" in found)) return { ok: false, error: found.error };
+      const name = found.sessionName;
+      if (found === from) return { ok: false, error: "一个会话不能结束自己。要结束你自己的会话，请人在页面上点“结束会话”。" };
+      if (found.node.id === from.node.parentId) return { ok: false, error: `不能结束开你的那个会话「${name}」。要结束它，请人在页面上点“结束会话”。` };
+      const session = { id: found.node.id, name, title: found.node.name, status: found.status };
+      if (found.status === "unverified") return { ok: false, error: `工作台不确定「${name}」是否还在运行（它不是这次启动的工作台持有的），所以没有动它。请人在页面上确认它已结束。`, session };
+      if (found.status !== "running") return { ok: true, session, told: `「${name}」本来就没有在运行，不用结束。要让它接着原来的对话运行，用 resume_session。` };
+      await found.stop("terminate", from.sessionName);
+      // As the page waits before it removes something: until the workbench has seen the run end.
+      const status = () => found.status as string;
+      for (let i = 0; i < 150 && status() === "running"; i++) await new Promise((r) => setTimeout(r, 100));
+      if (status() !== "exited") return { ok: false, error: `「${name}」收到了结束的请求，但 15 秒内没有结束。可以请人在它的卡片上点“结束会话”。`, session };
+      from.noteRequestDone(`close-session: ${name}`);
+      log(`node ${found.node.id}: ended by node ${from.node.id} through its tools`);
+      return {
+        ok: true,
+        session: { ...session, status: status() },
+        told: `「${name}」已经结束：它的进程不再运行。工作目录、没有提交的改动和对话记录都保留，树上的卡片是已结束。要让它接着原来的对话运行，用 resume_session。`,
+      };
+    }
+    if (op === "resume-session") {
+      const found = other(a.session);
+      if (!("node" in found)) return { ok: false, error: found.error };
+      const name = found.sessionName;
+      const session = { id: found.node.id, name, title: found.node.name, status: found.status };
+      if (found.status === "running" || found.status === "unverified")
+        return { ok: true, session, told: `「${name}」已经在运行，不用继续。要和它说话，SendMessage 的 to 填它的名字。` };
+      if (!found.lastRun?.prompts)
+        return { ok: false, error: `「${name}」上一次运行没有提交过消息，没有可继续的对话。它可以作为新会话启动（请人在页面上点“启动 Claude Code”），或者用 open_session 另开一个带着任务书的会话。`, session };
+      // Its directory, when it has gone since (as "继续会话" on the page does).
+      const restored = found.cwdExistsNow ? undefined : await restoreDirectory(found);
+      try {
+        await found.start({ resume: true });
+      } catch (e) {
+        return { ok: false, error: `没能继续「${name}」：${(e as Error)?.message ?? e}`, session };
+      }
+      from.noteRequestDone(`resume-session: ${name}`);
+      log(`node ${found.node.id}: continued by node ${from.node.id} through its tools`);
+      return {
+        ok: true,
+        session: { ...session, status: found.status },
+        ...(restored ? { restored } : {}),
+        told: `「${name}」已经接着原来的对话在运行，停在输入框等你开口：它不会自己开始做事。要它做什么，用 SendMessage 把话发给它（to 填它的名字）。`,
       };
     }
     return { ok: false, error: `没有叫 ${op} 的操作` };

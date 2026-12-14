@@ -125,13 +125,14 @@ function rosterText(requirement: string, self: Peer, others: Peer[], repositorie
     others.length ? `同一需求里现在运行着的其他会话（你的协作对象）：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
     "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具。",
     `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。`,
+    "要结束另一个会话（它出了问题、走错了方向，或者暂时不用了），用 close_session；要一个已结束的会话接着原来的对话运行，用 resume_session，之后再用 SendMessage 告诉它做什么。一个会话不能结束自己，也不能结束开它的那个会话。",
   ].join(" ");
 }
 
 /** What a session is told when its workbench keeps it off the channel between sessions: no names
  *  and nobody to write to, but it can still open a session for a task. */
 function toolsText(repositories: string[]): string {
-  return `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。`;
+  return `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。要结束另一个会话用 close_session，要一个已结束的会话接着原来的对话运行用 resume_session；一个会话不能结束自己，也不能结束开它的那个会话。`;
 }
 
 /** The output of a hook that adds context to the session's next turn. */
@@ -521,10 +522,12 @@ export class NodeRuntime {
     return () => this.termListeners.delete(l);
   }
 
-  async stop(method: StopMethod): Promise<void> {
+  /** Ends or interrupts the run. `by` is another session of the requirement that asked for it through
+   *  its tools (the person's own stops say nothing of who, as before). */
+  async stop(method: StopMethod, by?: string): Promise<void> {
     const h = this.handle;
     if (!h) throw new Error("no attached run");
-    this.note("server", `stop requested: ${method}`, "info");
+    this.note("server", `stop requested: ${method}${by ? ` by session ${by}` : ""}`, "info");
     switch (method) {
       case "esc":
         this.interruptedFromHere();
@@ -670,6 +673,13 @@ export class NodeRuntime {
     this.mail = { dir: "to", node: peer?.id ?? null, peer: peer?.name ?? short(to, 60), text, at: new Date().toISOString() };
     this.waitingFor = sent && peer && !this.turnFromPeer ? peer.id : null;
     return `→ ${this.mail.peer}：${text}${sent ? "" : "（没有发出）"}`;
+  }
+
+  /** What came of this session's request about another session (the request itself is noted when it
+   *  arrives, without its outcome). The page shows it in the activity column. */
+  noteRequestDone(detail: string): void {
+    this.note("request", detail, "info");
+    this.onChange();
   }
 
   private note(event: string, detail: string, effect: TimelineEntry["effect"], matched = true): void {

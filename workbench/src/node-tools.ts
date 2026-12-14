@@ -42,6 +42,28 @@ const TOOLS: Tool[] = [
     readOnly: true,
   },
   {
+    name: "close_session",
+    description:
+      "结束同一需求里的另一个会话：它的进程被结束，树上的卡片变成已结束；工作目录、没有提交的改动和对话记录都保留，之后可以用 resume_session 让它接着原来的对话运行。会话出了问题、走错了方向，或者暂时不用了，用它。不能结束自己，也不能结束开你的那个会话。结束前不问人。",
+    inputSchema: {
+      type: "object",
+      required: ["session"],
+      properties: { session: { type: "string", description: "要结束的会话的名字（sessions 工具列得出，和 SendMessage 的 to 一样）" } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "resume_session",
+    description:
+      "让同一需求里一个已结束的会话接着原来的对话重新运行：它的上下文都还在。它启动后停在输入框，不会自己开始做事，要它做什么，接着用 SendMessage 把话发给它。",
+    inputSchema: {
+      type: "object",
+      required: ["session"],
+      properties: { session: { type: "string", description: "要继续的会话的名字（sessions 工具列得出）" } },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "repositories",
     description: "项目里登记的仓库。开新会话时 repository 填其中的名称。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -101,7 +123,7 @@ lines.on("line", (line) => {
         protocolVersion: msg.params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "banyan", version: "1" },
-        instructions: "这是 Banyan 工作台。这里的服务器只管这个需求里的会话：看谁在、开一个新会话交给它一件事。",
+        instructions: "这是 Banyan 工作台。这里的服务器只管这个需求里的会话：看谁在、开一个新会话交给它一件事、结束一个会话、让一个已结束的会话接着原来的对话运行。",
       });
       break;
     case "tools/list":
@@ -109,7 +131,8 @@ lines.on("line", (line) => {
       break;
     case "tools/call": {
       const name = msg.params?.name;
-      const op = name === "open_session" ? "open-session" : name === "sessions" ? "sessions" : name === "repositories" ? "repositories" : null;
+      // The operation each tool stands for at the workbench.
+      const op = ({ open_session: "open-session", sessions: "sessions", repositories: "repositories", close_session: "close-session", resume_session: "resume-session" } as Record<string, string>)[String(name)] ?? null;
       if (!op) {
         reply({ content: [{ type: "text", text: `没有叫 ${String(name)} 的工具` }], isError: true });
         break;
