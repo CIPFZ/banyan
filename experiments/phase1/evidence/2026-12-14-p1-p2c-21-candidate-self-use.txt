@@ -1,0 +1,26 @@
+节点 n_5xeufcjgi5 的屏幕（最后 60 行非空内容）
+
+     … +58 lines (ctrl+o to expand)
+  Thought for 12s (ctrl+o to expand)
+● Bash(git add workbench/test/git.test.ts && git commit -q -m "$(cat <<'EOF'
+      test(workbench): repoKey 的 keys 表补充 20 个地址写法…)
+  ⎿  15ec83e tonynyyan
+     test(workbench): repoKey 的 keys 表补充 20 个地址写法
+     … +17 lines (ctrl+o to expand)
+● workbench/test/git.test.ts 的 keys 表新增了 20 行地址写法，期望值都按 repoKey 的实现推出；npm run typecheck 和 npm test 全部通过（45 项），已提交为 15ec83e，未 push。
+  你举的四类例子（带端口的 https、百分号编码路径、.git/ 结尾的 scp 写法、主机名大小写）在表里原本就有，所以新增的是其他写法，以及这四类和表里尚未覆盖的特点的组合：
+  - 端口：https://github.com:8443/owner/repo（不带后缀、带后缀和结尾斜杠、主机名与后缀大小写不同），以及 ssh 地址带结尾斜杠或主机名大写。
+  - 百分号编码：ssh 默认端口下的编码路径、git:// 形式、十六进制小写、带重音的字母、不带后缀。
+  - scp 写法：路径按原文保留（git@github.com:owner/my%20repo.git 不会被解码），以及两端斜杠、主机名大小写混写、后缀大写的组合。
+  - 空白：两端带不换行空格（U+00A0），以及一个各项特点同时出现的地址。
+  - 本地路径与 file://：不带后缀的写法、后缀在斜杠之后的写法（…/repo/.git）、目录名本身以 .git 结尾的写法。
+  读实现时发现几处可疑的地方，没有为它们加用例：
+  - 带 ? 或 # 的地址：https://github.com/owner/repo/?ref=main 的键是 github.com/owner/repo/（多一个斜杠），…/repo.git#readme 的键是 github.com/owner/repo.git（后缀没去掉）。repoBasename
+    会先去掉查询串和片段，两个函数在这里不一致。
+  - 百分号不是合法编码：例如 https://github.com/owner/100%repo.git，解码会抛错，结果落到 path/https://github.com/owner/100%repo。
+  - 不带用户名的 scp 写法：例如 github.com:owner/repo.git，键是 path/github.com:owner/repo，因为它要求有 @ 才按 scp 写法处理。
+✻ Crunched for 5m 11s · done 9:12 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── git-helpers-tests-fcjgi5 ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -1,0 +1,14 @@
+节点 n_rbcbiowb8f 的屏幕（最后 60 行非空内容）
+
+ ▐▛███▛█   Claude Code v2.1.331
+▝▜██████▀  glm-5.4 · API Usage Billing
+ ▝▝   ▝▝   ~/.banyan-verify-ui/worktrees/p_3pdppcjzs3/f_80qqsngy1n
+● tclaude: Claude Code's default routing disabled, using claude-glm-5.4[1m]
+❯ 只回复两个字：收到
+  Thought for 2s (ctrl+o to expand)
+● 收到
+✻ Cooked for 2s · done 9:13 PM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── lifecycle-rename-iowb8f ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
