@@ -567,7 +567,7 @@ export async function startServer(cfg: Config): Promise<Running> {
       return {
         ok: true,
         session: { ...session, status: status() },
-        told: `「${name}」已经结束：它的进程不再运行。工作目录、没有提交的改动和对话记录都保留，树上的卡片是已结束。要让它接着原来的对话运行，用 resume_session。`,
+        told: `「${name}」已经结束：它的进程不再运行。工作目录、没有提交的改动和对话记录都保留，树上的卡片显示它已退出。要让它接着原来的对话运行，用 resume_session。`,
       };
     }
     if (op === "resume-session") {
