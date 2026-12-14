@@ -172,11 +172,13 @@ try {
   const shot = (name) => watch.screenshot({ path: join(EVIDENCE, `${STAMP}-close-and-resume-${name}.png`) });
   const waitCard = (id, test, ms = 15_000) => watch.waitForFunction(([n, t]) => t === "ended" ? !!document.querySelector(`[role="treeitem"][data-node="${n}"] [data-action="resume"]`) : !document.querySelector(`[role="treeitem"][data-node="${n}"] [data-action="resume"]`), [id, test], { timeout: ms }).then(() => true, () => false);
 
-  // 1. The planning session opens a session for a small task; it does the work and reports.
+  // 1. The planning session opens a session for a small task; it does the work and reports. The task
+  //    asks only for what is in the repository: asked to document a feature the sample does not have, a
+  //    careful session stops and asks instead of writing (two rounds went that way).
   out.plannerName = (await named(planner.id)).sessionName;
   out.opened = await ask(
     planner.id,
-    `我们在做需求「导出账号」。请用 banyan 的 open_session 工具开一个新的会话来做一件小事：title 填“导出说明”，repository 填 backend，任务书写全下面这些：在 README.md 末尾加一节“导出账号”，写三行说明；用 git 提交，不要 push；做完用 SendMessage 把结果发给「${out.plannerName}」。工具返回后把返回的原文完整告诉我，不要做别的。`,
+    `我们在做需求「导出账号」。请用 banyan 的 open_session 工具开一个新的会话来做一件小事：title 填“导出说明”，repository 填 backend，任务书写全下面这些：在 README.md 末尾加一节“账号池的使用”，写三行说明：怎样运行测试（npm test），以及 src/accounts.js 里的 listAccounts 函数列出什么；只写仓库里已有的东西，不要描述还没有的功能；用 git 提交，不要 push；做完用 SendMessage 把结果发给「${out.plannerName}」。工具返回后把返回的原文完整告诉我，不要做别的。`,
     { ms: 240_000 },
   );
   const opened = (await state()).nodes.find((n) => n.requirementId === requirement.id && n.task);
@@ -254,13 +256,13 @@ try {
   out.holds = {
     openedByTool: out.opened.screen.includes("open_session") && !!feature?.path && out.worktree.commitsBefore > 0,
     closedByTool: /已经结束/.test(out.closedAnswer) && out.afterClose.status === "exited" && !!out.afterClose.endedAt,
-    directoryAndWorkStay: out.afterClose.directoryStays && out.afterClose.commitsStay === out.worktree.commitsBefore && /导出说明|README/.test(out.afterClose.taskStays ?? ""),
+    directoryAndWorkStay: out.afterClose.directoryStays && out.afterClose.commitsStay === out.worktree.commitsBefore && /README/.test(out.afterClose.taskStays ?? ""),
     treeChangedByItself: out.treeChangedByItself === true && out.cardAfterClose?.canContinue === true && out.cardBefore?.canContinue === false,
     saidByWhom: out.afterClose.byWhom.some((d) => d === `stop requested: terminate by session ${out.plannerName}`) && out.afterClose.askerDid.includes(`close-session: ${out.workerName}`),
     activitySaysIt: out.activityAfterClose.some((l) => l.includes(`被「${out.plannerName}」结束了`)) && out.activityAfterClose.some((l) => l.includes(`结束了会话「${out.workerName}」`)),
     resumedByTool: /接着原来的对话/.test(out.resumedAnswer) && out.afterResume.status === "running" && out.afterResume.sameConversation && out.afterResume.cardRunningAgain,
     sameConversationUp: out.resumedUp === true && out.afterResume.screenHasEarlierWork,
-    messageReachedIt: out.afterMessage.turnFromTheOtherSession && out.workerAnswered === true && /导出|README/.test(out.afterMessage.screen),
+    messageReachedIt: out.afterMessage.turnFromTheOtherSession && out.workerAnswered === true && /README/.test(out.afterMessage.screen),
     itselfRefused: /不能结束自己/.test(out.selfAnswer) && out.afterRefusals.planner === "running",
     openerRefused: /不能结束开你的那个会话/.test(out.openerAnswer) && out.afterRefusals.planner === "running" && out.afterRefusals.worker === "running",
     endedAgainOnTheTree: /已经结束/.test(out.closedAgainAnswer) && out.treeChangedAgain === true,

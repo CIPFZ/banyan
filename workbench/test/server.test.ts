@@ -1268,6 +1268,11 @@ test("a session ends another through its tools and continues it: never itself, n
     assert.equal(again.ok, true, JSON.stringify(again));
     assert.match(again.told, /本来就没有在运行/);
     assert.equal((await askAs(root, "close-session", { session: "no-such-session" })).ok, false, "a session that is not there");
+    // Another requirement's session is not this one's to end or continue, even by its exact name.
+    const elsewhere = (await callIn("POST", "/api/requirements", { projectId: project.id, title: "另一个需求" })).body.root;
+    assert.equal((await askAs(root, "close-session", { session: elsewhere.id })).ok, false, "not a session of this requirement");
+    assert.equal((await askAs(root, "resume-session", { session: elsewhere.id })).ok, false, "not a session of this requirement");
+    assert.equal(work.nodes.get(elsewhere.id)!.status, "none", "nothing was done to it");
 
     // Continuing it: the same conversation (by id here), started again and waiting at its prompt.
     const resumed = await askAs(root, "resume-session", { session: made.node.id });
