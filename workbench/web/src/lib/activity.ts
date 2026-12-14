@@ -33,8 +33,12 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     case "server": {
       const started = /^started run \w+ \((resume|new) session/.exec(detail);
       if (started) return started[1] === "resume" ? { text: "继续了原来的对话", kind: "info", group: "start" } : { text: "开始运行", kind: "info", group: "start" };
-      const stop = /^stop requested: (\S+)/.exec(detail);
-      if (stop) return { text: stop[1] === "esc" ? "被中断了这一轮" : "会话被结束", kind: "info", group: "stop" };
+      const stop = /^stop requested: (\S+)(?: by session (.+))?$/.exec(detail);
+      if (stop) {
+        // Ended by another session through its tools: the person sees which one.
+        if (stop[2]) return { text: `被「${stop[2]}」结束了`, kind: "info", group: "stop" };
+        return { text: stop[1] === "esc" ? "被中断了这一轮" : "会话被结束", kind: "info", group: "stop" };
+      }
       return null;
     }
     case "UserPromptSubmit":
@@ -49,9 +53,15 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     // A message to (→) or from (←) another Claude Code session, with the session's name and its text.
     case "message":
       return { text: detail, kind: "info", group: "message" };
-    // What the session asked of the workbench: opening a session is news, looking around is not.
-    case "request":
-      return detail === "open-session" ? { text: "开了一个新会话，交给它一件事", kind: "info", group: "open" } : null;
+    // What the session asked of the workbench: opening, ending and continuing a session are news, looking around is not.
+    case "request": {
+      if (detail === "open-session") return { text: "开了一个新会话，交给它一件事", kind: "info", group: "open" };
+      const closed = /^close-session: (.+)$/.exec(detail);
+      if (closed) return { text: `结束了会话「${closed[1]}」`, kind: "info", group: "close" };
+      const resumed = /^resume-session: (.+)$/.exec(detail);
+      if (resumed) return { text: `让会话「${resumed[1]}」接着原来的对话运行`, kind: "info", group: "resume" };
+      return null;
+    }
     // A later version of the task reached the session.
     case "task":
       return { text: "拿到了任务书的新一版", kind: "info", group: "task" };
