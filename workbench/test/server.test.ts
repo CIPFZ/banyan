@@ -97,6 +97,14 @@ before(async () => {
 
 after(async () => {
   await srv.close();
+  // tmux holds the sessions by default: the tmux servers the tests started are ended too.
+  for (const sock of execFileSync("find", [dir, "-name", "tmux.sock"], { encoding: "utf8" }).split("\n").filter(Boolean)) {
+    try {
+      execFileSync("tmux", ["-S", sock, "kill-server"], { stdio: "ignore" });
+    } catch {
+      /* none left */
+    }
+  }
 });
 
 async function freshWorkflow(name = "需求") {
@@ -576,6 +584,8 @@ test("with --holder tmux a session outlives the workbench: the same process is h
     await call(t, "POST", `/api/nodes/${root.id}/start`, {});
     const before = first.nodes.get(root.id)!;
     const pid = before.lastRun!.pid;
+    // More than a screen of lines, so that the first ones scroll off before the restart.
+    for (let i = 1; i <= 40; i++) before.input(`early-${String(i).padStart(2, "0")}\r`);
     before.input("before-restart\r");
     await waitFor(() => (before.snapshot().includes("before-restart") ? true : undefined), "the input echoed");
 
@@ -589,6 +599,7 @@ test("with --holder tmux a session outlives the workbench: the same process is h
     assert.equal(after.lastRun!.pid, pid, "the same process");
     assert.equal(after.lastRun!.endedAt, undefined);
     await waitFor(() => (after.snapshot().includes("before-restart") ? true : undefined), "its screen comes back");
+    assert.ok(after.snapshot().includes("early-01"), "and what had scrolled off before the restart can be scrolled back to");
     after.input("after-restart\r");
     await waitFor(() => (after.snapshot().includes("after-restart") ? true : undefined), "input reaches it after the restart");
 
@@ -602,6 +613,50 @@ test("with --holder tmux a session outlives the workbench: the same process is h
       execFileSync("tmux", ["-S", join(dataDir, "tmux.sock"), "kill-server"], { stdio: "ignore" });
     } catch {
       /* no server left */
+    }
+  }
+});
+
+test("through tmux a session's 24-bit colours arrive as drawn, a copy it asks for comes through, and what scrolls off can be scrolled back to", async () => {
+  // Claude Code draws with 24-bit colour; tmux rounds it to 256 colours unless told the outer
+  // terminal has them.
+  const colours = join(dir, "stand-in-colours.sh");
+  // It prints once the workbench holds its terminal, as Claude Code's output arrives.
+  writeFileSync(colours, "#!/bin/sh\nsleep 1\nfor i in $(seq -w 1 80); do echo line-$i; done\nprintf '\\033[38;2;10;200;30mRGB-TEXT\\033[0m\\n'\nsleep 0.5\nprintf '\\033]52;c;Y29waWVkIOS4reaWhw==\\007'\nexec cat\n");
+  chmodSync(colours, 0o755);
+  const dataDir = join(dir, "tmux-colour-data");
+  const work = await startServer(loadConfig(["--port", String(srv.address.port + 17), "--data", dataDir, "--claude", colours, "--listen", "127.0.0.1", "--holder", "tmux"]));
+  try {
+    const projDir = mkdtempSync(join(tmpdir(), "banyan-colour-"));
+    const now = new Date().toISOString();
+    work.store.data.projects.push({ id: "p_colour", name: "colour", dir: projDir, createdAt: now });
+    work.store.data.requirements.push({ id: "q_colour", projectId: "p_colour", title: "colour", brief: "", createdAt: now, leadId: "n_colour" });
+    const node = { id: "n_colour", requirementId: "q_colour", name: "负责人", kind: "project" as const, entry: true, openerId: null, repoId: null, cwd: projDir, branch: null, baseCommit: null, brief: null, succeedsId: null, replacedBy: null, compacts: 0, createdAt: now };
+    work.store.data.nodes.push(node);
+    const holder = new (await import("../src/holders.js")).TmuxHolder(dataDir);
+    const rt = new NodeRuntime(node, work.cfg, holder, work.store, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TERM: "xterm-256color", COLORTERM: "truecolor" }, names: [] }, () => undefined);
+    await rt.listen();
+    const stream: string[] = [];
+    rt.subscribe((m: any) => m.t === "out" && stream.push(m.d));
+    try {
+      await rt.start();
+      await waitFor(() => (rt.snapshot().includes("RGB-TEXT") ? true : undefined), "the coloured text");
+      // A program's request to copy ("copied 中文") reaches the stream the page gets, as it was.
+      await waitFor(() => (stream.join("").includes("\x1b]52;c;Y29waWVkIOS4reaWhw==\x07") ? true : undefined), "the copy request to come through", 5000);
+      assert.match(rt.snapshot(), /38;2;10;200;30/, "the colour as drawn, not rounded to 256 colours");
+      // 80 lines do not fit the 32 rows: the first ones are in the scrollback, to scroll back to.
+      assert.ok(rt.snapshot().includes("line-01"), "what scrolled off can be scrolled back to");
+    } finally {
+      if (rt.status === "running") await rt.stop("terminate").catch(() => undefined);
+      await waitFor(() => (rt.status !== "running" ? true : undefined), "the stand-in to end");
+      rt.close();
+    }
+  } finally {
+    await work.close();
+    try {
+      execFileSync("tmux", ["-S", join(dataDir, "tmux.sock"), "kill-server"], { stdio: "ignore" });
+    } catch {
+      /* none left */
     }
   }
 });

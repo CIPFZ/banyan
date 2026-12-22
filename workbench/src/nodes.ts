@@ -345,6 +345,10 @@ export class NodeRuntime {
     }
     if (run.holder === "tmux" && this.holder.kind === "tmux") {
       const env = this.envFor(run).env;
+      // Re-attaching redraws only the screen: what scrolled off before is put back first, so that
+      // the person can scroll back to what the session said before the workbench restarted.
+      const earlier = (await this.holder.history?.(this.node.id, env)) ?? "";
+      if (earlier.trim()) this.writeToMirror(earlier.replace(/\n$/, "").replace(/\n/g, "\r\n") + "\r\n");
       const handle = await this.holder.reattach(this.node.id, run.runId, this.size.cols, this.size.rows, env);
       if (handle) {
         this.adopt(handle, run);

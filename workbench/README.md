@@ -6,18 +6,20 @@
 
 ## 部署
 
-需要 Node 20 或更新版本、Git、Python 3（运行节点内的 hook 转发），以及本机的 `tclaude` 或 `claude`。Linux 上 `node-pty` 没有预编译包，`npm install` 会从源码编译它，需要 `make`、`g++` 和 Python 3。
+需要 Node 20 或更新版本、Git、Python 3（运行节点内的 hook 转发）、tmux（持有会话的终端，见下），以及本机的 `tclaude` 或 `claude`。Linux 上 `node-pty` 没有预编译包，`npm install` 会从源码编译它，需要 `make`、`g++` 和 Python 3。
 
 ```sh
 sh workbench/scripts/banyan.sh start        # 构建，然后作为后台进程启动
 sh workbench/scripts/banyan.sh status       # 是否在运行、数据在哪、运行的是哪个提交
 sh workbench/scripts/banyan.sh log          # 日志的最后几行
-sh workbench/scripts/banyan.sh restart      # 重新构建并重启；运行中的会话会结束
+sh workbench/scripts/banyan.sh restart      # 先构建，再重启；tmux 持有的会话继续运行
 sh workbench/scripts/banyan.sh passwd       # 设置或修改进入口令
 sh workbench/scripts/banyan.sh stop
 ```
 
-实例默认监听本机所有地址（`0.0.0.0`），端口 `7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA`、`BANYAN_LISTEN` 改端口、数据目录和监听地址，`BANYAN_ARGS` 带上服务的其他参数（例如 `--holder tmux`）。
+实例默认监听本机所有地址（`0.0.0.0`），端口 `7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA`、`BANYAN_LISTEN` 改端口、数据目录和监听地址，`BANYAN_ARGS` 带上服务的其他参数（例如 `--holder direct`）。
+
+会话的终端默认由 tmux 持有（负责人的决定，2026-12-22）：重启、升级或停止工作台时，会话仍是原来的进程、接着运行，工作台再起来后重新接上；要结束会话，在页面上结束它。本机没有 tmux 时退回由服务直接持有，那样服务一退出，会话也随之结束。
 
 ## 参数
 
@@ -30,7 +32,7 @@ sh workbench/scripts/banyan.sh stop
 | `--pass-env A,B` | 额外传给节点的环境变量**名称** |
 | `--allow-host <地址>` | 额外放行的 `Host` |
 | `--peer-messages off` | 让这个实例的会话退出 Claude Code 会话间消息通道；只用于检查的实例 |
-| `--holder direct\|tmux` | 终端由服务直接持有（默认，服务退出时会话随之结束），或交给 tmux（服务重启后仍是原来的进程，接着运行；需要本机有 tmux） |
+| `--holder tmux\|direct` | 终端交给 tmux（本机有 tmux 时的默认，会话挺过工作台重启），或由服务直接持有（服务退出时会话随之结束） |
 | `--python <路径>` | 运行 hook 转发的 Python，默认 `/usr/bin/python3` |
 
 ## 在页面里做事
@@ -88,6 +90,7 @@ npm test            # 用替身节点检查服务端行为
 ## 目前还没有的
 
 - 所有节点以启动服务的同一系统用户运行，彼此没有隔离；工具权限和数量限制是约定，不是安全边界。
-- 直接持有终端时，服务退出会结束全部会话，会话可用“继续会话”接上；用 `--holder tmux` 启动则会话挺过重启（2026-12-22 用真实 Claude Code 核对过：一个会话在一轮中间重启工作台，它照常做完、汇报送达）。
+- 工作台停着的那几秒里，会话的钩子事件送不到：状态先显示“未知”，下一个事件来了才更新；这期间发出的消息不进消息簿，弹出的授权或提问不进铃铛。`restart` 先构建再停、再起，停的时间只有几秒。
+- 页面终端在 tmux 下的配置（`src/holders.ts`）：24 位颜色照原样；不用备用屏，并且只用换行滚动，滚出去的行留在页面的回滚里；程序复制（OSC 52）——包在 tmux 透传里的直接放过，tmux 自己接下的经它的 `pane-set-clipboard` 钩子由工作台转给页面（这一版 tmux 与 ncurses 展开不了 `Ms`，不能自己转）。
 - 没有清理 worktree 的界面。
 - 页面和部分旧组件还保留了旧模型的命名或未使用代码。

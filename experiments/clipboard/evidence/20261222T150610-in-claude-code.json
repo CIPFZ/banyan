@@ -1,0 +1,44 @@
+{
+ "origin": "http://banyan.test:7704",
+ "errors": [],
+ "listening": true,
+ "page": {
+  "isSecureContext": false,
+  "clipboard": "undefined"
+ },
+ "replyRow": 45,
+ "replyLine": "● high · /effort",
+ "lastLines": [
+  "",
+  "",
+  "* Grooving… (running Stop hook · 4s · ↓ 8 tokens)",
+  "                                                                      ",
+  "──────────────────────────────────────────────────────────────────────",
+  "❯",
+  "──────────────────────────────────────────────────────────────────────",
+  "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ←"
+ ],
+ "rowsTried": [
+  45,
+  46
+ ],
+ "requests": [
+  {
+   "node": "n_ihdht57wb5",
+   "length": 24,
+   "ok": true
+  },
+  {
+   "node": "n_ihdht57wb5",
+   "length": 24,
+   "ok": true
+  }
+ ],
+ "holds": {
+  "notSecure": true,
+  "replied": true,
+  "copiedToClipboard": true,
+  "nothingThrew": true
+ },
+ "allHold": true
+}

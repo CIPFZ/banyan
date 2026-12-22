@@ -70,8 +70,11 @@ export function defaultClaude(): string {
 export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
   const port = Number(flag(argv, "port") ?? 7680);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("invalid --port");
-  const holder = (flag(argv, "holder") ?? "direct") as HolderKind;
+  // tmux by default, so that sessions outlive a restart of the workbench (the owner's decision,
+  // 2026-12-22); held directly where tmux is not installed.
+  const holder = (flag(argv, "holder") ?? (onPath("tmux") ? "tmux" : "direct")) as HolderKind;
   if (holder !== "direct" && holder !== "tmux") throw new Error("--holder must be direct or tmux");
+  if (holder === "tmux" && !onPath("tmux")) throw new Error("--holder tmux 需要本机装有 tmux");
   const host = flag(argv, "listen") ?? "0.0.0.0";
   if (!isIP(host)) throw new Error("--listen must be an IP address, for example 127.0.0.1 or 0.0.0.0");
   const passEnv = (flag(argv, "pass-env") ?? "").split(",").map((s) => s.trim()).filter(Boolean);

@@ -4,7 +4,7 @@
 // - tmux:   a separate tmux server owns the PTY; the Banyan server only owns a tmux *client* PTY.
 //   The node survives a server restart and the new server re-attaches.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import * as pty from "node-pty";
@@ -54,6 +54,9 @@ export interface Holder {
   reattach(nodeId: string, runId: string, cols: number, rows: number, env: Record<string, string>): Promise<RunHandle | null>;
   /** Exit code of a run that ended while nobody was attached, if the holder recorded one. */
   recordedExit(runId: string): number | null;
+  /** What scrolled off the session's screen while it ran, kept by the holder (lines with their
+   *  colours); empty when it keeps none. Read before re-attaching, which only redraws the screen. */
+  history?(nodeId: string, env: Record<string, string>): Promise<string>;
 }
 
 export function childPids(pid: number): number[] {
@@ -79,6 +82,7 @@ function shellQuote(s: string): string {
 
 class PtyHandle implements RunHandle {
   private exitCbs: ((info: ExitInfo) => void)[] = [];
+  private dataCbs: ((data: string) => void)[] = [];
   private exited = false;
   constructor(
     readonly pid: number,
@@ -101,7 +105,12 @@ class PtyHandle implements RunHandle {
     if (!this.exited) this.term.resize(Math.max(20, cols), Math.max(5, rows));
   }
   onData(cb: (data: string) => void): void {
+    this.dataCbs.push(cb);
     this.term.onData(cb);
+  }
+  /** Output that reaches the session's terminal by another way than its own (see TmuxHolder). */
+  inject(data: string): void {
+    if (!this.exited) for (const cb of this.dataCbs) cb(data);
   }
   onExit(cb: (info: ExitInfo) => void): void {
     this.exitCbs.push(cb);
@@ -169,6 +178,20 @@ export class TmuxHolder implements Holder {
         "set -g mouse off",
         "set -g remain-on-exit off",
         "setw -g aggressive-resize on",
+        // The page's terminal draws 24-bit colour; without this tmux rounds it to 256 colours.
+        'set -as terminal-features ",xterm-256color:RGB"',
+        // A program's request to copy (OSC 52; Claude Code copies what the person selects this way)
+        // is taken by tmux, which could not pass it on here ("could not expand Ms" with this tmux
+        // and ncurses): it saves the text for the workbench, which passes it on (see clipboard()).
+        "set -g set-clipboard on",
+        // Programs that know they run in tmux (Claude Code among them) wrap the request in tmux's
+        // passthrough; it is let through to the page's terminal as it is.
+        "set -g allow-passthrough on",
+        `set-hook -g pane-set-clipboard "run-shell -b 'tmux -S ${this.socket} save-buffer ${join(this.runtimeDir, "clip-")}#{session_name}'"`,
+        // No alternate screen in the page's terminal, and scrolling by line feeds only (tmux would
+        // scroll several lines at once with CSI n S, which the page's terminal does not keep): what
+        // scrolls off stays in its scrollback, as with a session held directly.
+        "set -as terminal-overrides \",xterm-256color:smcup@:rmcup@:indn@\"",
         "",
       ].join("\n"),
       { mode: 0o600 },
@@ -177,6 +200,40 @@ export class TmuxHolder implements Holder {
 
   private session(nodeId: string): string {
     return `node-${nodeId}`;
+  }
+
+  /** Who is told of a copy made in a session, by session name (see the pane-set-clipboard hook). */
+  private copied = new Map<string, (text: string) => void>();
+  private watcher: FSWatcher | null = null;
+
+  /** Tells `onCopy` of every copy a program in the node's session makes, until the returned
+   *  function is called. */
+  private clipboard(nodeId: string, onCopy: (text: string) => void): () => void {
+    const name = this.session(nodeId);
+    this.copied.set(name, onCopy);
+    this.watcher ??= watch(this.runtimeDir, (_event, file) => {
+      if (typeof file !== "string" || !file.startsWith("clip-node-")) return;
+      // save-buffer writes the file at once; read it a moment later, once, and remove it so that
+      // copying the same text again is seen again.
+      setTimeout(() => {
+        const path = join(this.runtimeDir, file);
+        let text: string;
+        try {
+          text = readFileSync(path, "utf8");
+          unlinkSync(path);
+        } catch {
+          return; // read and removed already
+        }
+        this.copied.get(file.slice("clip-".length))?.(text);
+      }, 50);
+    });
+    return () => {
+      if (this.copied.get(name) === onCopy) this.copied.delete(name);
+      if (!this.copied.size) {
+        this.watcher?.close();
+        this.watcher = null;
+      }
+    };
   }
 
   private exitFile(runId: string): string {
@@ -220,6 +277,16 @@ export class TmuxHolder implements Holder {
     return handle;
   }
 
+  async history(nodeId: string, env: Record<string, string>): Promise<string> {
+    try {
+      // The lines above the visible screen (-E -1), with their colours (-e), wrapped lines joined (-J).
+      const { stdout } = await this.tmux(["capture-pane", "-p", "-e", "-J", "-S", "-2000", "-E", "-1", "-t", this.session(nodeId)], env);
+      return stdout;
+    } catch {
+      return "";
+    }
+  }
+
   async reattach(nodeId: string, runId: string, cols: number, rows: number, env: Record<string, string>): Promise<RunHandle | null> {
     if (!(await this.alive(nodeId, env))) return null;
     const panePid = await this.panePid(nodeId, env);
@@ -229,10 +296,11 @@ export class TmuxHolder implements Holder {
       rows,
       env,
     });
-    return new PtyHandle(
+    const handle: PtyHandle = new PtyHandle(
       panePid,
       term,
       async () => {
+        stopCopies();
         // The tmux client ended. Either the node ended (session gone) or only our client did.
         if (await this.alive(nodeId, env)) return { exitCode: null, signal: null, kind: "detached" };
         return { exitCode: this.recordedExit(runId), signal: null, kind: "exited" };
@@ -250,6 +318,9 @@ export class TmuxHolder implements Holder {
         for (const child of childPids(panePid)) killQuietly(child, sig);
       },
     );
+    // A copy the program made reaches the terminal as the request it was, for the page to carry out.
+    const stopCopies = this.clipboard(nodeId, (text) => handle.inject(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`));
+    return handle;
   }
 
   recordedExit(runId: string): number | null {

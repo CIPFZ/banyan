@@ -11,7 +11,7 @@
 # BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_LISTEN is the
 # address to listen on (default 0.0.0.0, this machine's address included; 127.0.0.1 keeps the
 # page to this machine). BANYAN_ARGS holds further arguments of the server, for example
-# "--holder tmux". The server starts
+# "--holder direct". The server starts
 # with the PATH of a login shell and the names in KEEP below, not with whatever the calling
 # terminal (or an agent session inside it) happens to carry; BANYAN_PASS_ENV adds names to KEEP.
 set -eu
@@ -94,7 +94,7 @@ start() {
     return
   fi
   mkdir -p "$DATA" && chmod 700 "$DATA"
-  build
+  [ -n "${BUILT:-}" ] || build
   # In a subshell, so that the positional parameters it collects do not reach this script.
   (
     set -f
@@ -155,7 +155,12 @@ stop() {
     echo "进程 $pid 在 30 秒内没有退出。" >&2
     exit 1
   fi
-  echo "Banyan 已停止（pid $pid）。它持有的 Claude Code 会话随之一并结束，记录和 worktree 保留。"
+  # How the sessions were held is in the log line of the instance's start.
+  if grep -o 'holder=[a-z]*' "$LOG" 2>/dev/null | tail -n 1 | grep -q tmux; then
+    echo "Banyan 已停止（pid $pid）。会话由 tmux 持有，仍在运行；再启动后接着显示。要结束会话，在页面上结束它们。"
+  else
+    echo "Banyan 已停止（pid $pid）。它持有的 Claude Code 会话随之一并结束，记录和 worktree 保留。"
+  fi
 }
 
 status() {
@@ -205,8 +210,11 @@ case "${1:-}" in
   start) start ;;
   stop) stop ;;
   restart)
+    # Built before stopping: the instance is down only between stop and start, a few seconds,
+    # and the sessions tmux holds miss nothing of the build's time.
+    build
     stop
-    start
+    BUILT=1 start
     ;;
   status) status ;;
   log) tail -n "${BANYAN_LOG_LINES:-40}" "$LOG" ;;
