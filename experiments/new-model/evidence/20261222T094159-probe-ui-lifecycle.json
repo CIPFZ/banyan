@@ -1,0 +1,14 @@
+{
+ "at": "2026-12-22T09:41:59.803Z",
+ "archived": true,
+ "restored": true,
+ "deleted": true,
+ "holds": {
+  "archived": true,
+  "restored": true,
+  "deleted": true,
+  "noPageErrors": true
+ },
+ "allHold": true,
+ "pageErrors": []
+}

@@ -9,7 +9,9 @@
 | [probe-settings.mjs](probe-settings.mjs) | 在 settings 里预授权 banyan 工具，以及 `PreCompact` 钩子是否触发 | [记录](evidence/20261222T073148-probe-settings.json) |
 | [probe-newmodel.mjs](probe-newmodel.mjs) | 新模型的服务端和工具在真实 Claude Code 上：负责人用 `open_session` 开会话，再用 `close_session` 结束它 | [记录](evidence/20261222T082143-probe-newmodel.json) |
 | [probe-handoff.mjs](probe-handoff.mjs) | 真实 Claude Code 上：成员报告、负责人接替、旧名字待送达、新负责人收到并关闭成员 | [记录](evidence/20261222T090711-probe-handoff.json) |
-| [probe-ui.mjs](probe-ui.mjs) | 真实浏览器：群视图、新建会话对话框、进入终端、刷新重开、回到群视图、归档需求 | [记录](evidence/20261222T092122-probe-ui.json) |
+| [probe-ui.mjs](probe-ui.mjs) | 真实浏览器：群视图、新建会话对话框、进入终端、刷新重开、回到群视图、归档需求 | [记录](evidence/20261222T092121-probe-ui.json) |
+| [probe-resume.mjs](probe-resume.mjs) | 真实 Claude Code 上：负责人结束成员后用 `resume_session` 继续它，再发消息，成员在原对话里回答 | [记录](evidence/20261222T093814-probe-resume.json) |
+| [probe-ui-lifecycle.mjs](probe-ui-lifecycle.mjs) | 真实浏览器：从菜单归档需求、在“已归档”里打开并恢复、从菜单删除并确认 | [记录](evidence/20261222T094159-probe-ui-lifecycle.json) |
 
 ## 结论
 
@@ -20,6 +22,8 @@
 - 真实 Claude Code 2.1.303 上接替与消息：成员通过 `SendMessage` 向负责人报告，消息簿记为 delivered；负责人 `handoff_session` 后新负责人启动、旧负责人退出、旧名字别名生效；成员向旧名字发消息在 Claude Code 中失败，但被 Banyan 记为发给新负责人的 pending；新负责人下一次收到提示时拿到该消息（delivered）；新负责人可以 `close_session` 结束旧负责人开启的成员。七项检查全部成立。
 - 启动方式修正：tclaude 0.1.10 下交互式会话通过命令行 `--` 直接给第一句话会显示 `Not logged in`；现在会话启动后由工作台把 brief 作为输入送进终端。新 worktree 的文件夹信任提示由工作台自动回答“是”，否则由另一个会话开的子会话会停在信任对话框。
 - 真实浏览器走查：群视图、新建会话对话框、进入终端、刷新后回到同一会话、回到群视图、归档需求全部成立，页面没有错误。
+- `resume_session`：成员被结束后，负责人让它接着原对话运行（新运行的 `resumedFrom` 指向上一次运行），随后发去的 `SendMessage` 在成员的原对话里被接收并回答，屏幕上保留了之前的对话。
+- 需求生命周期：归档后需求进入边栏“已归档”，打开后标题旁的按钮可恢复；删除经确认框完成，记录移出工作台。页面没有错误。
 
 ## 还没核对
 

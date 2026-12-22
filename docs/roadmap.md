@@ -14,7 +14,7 @@
 
 ## 2. 按新模型重构工作台
 
-当前状态（2026-12-22）：服务端最小闭环已完成——新数据模型、`open_session`/`close_session`/`resume_session`/`sessions`/`repositories`/`messages`/`handoff_session`、worktree 与 base 规则、消息簿和待送达、接替继承、群视图页面；程序测试 19 项通过，真实 Claude Code 已核对开会话、结束会话、成员报告、负责人接替、旧名字待送达和新负责人接管，真实浏览器走查了群视图、新建会话、终端、刷新和归档（见 [`experiments/new-model/`](../experiments/new-model/README.md)）。
+当前状态（2026-12-22）：服务端最小闭环已完成——新数据模型、`open_session`/`close_session`/`resume_session`/`sessions`/`repositories`/`messages`/`handoff_session`、worktree 与 base 规则、消息簿和待送达、接替继承、群视图页面；程序测试 19 项通过，真实 Claude Code 已核对开会话、结束会话、继续会话、成员报告、负责人接替、旧名字待送达和新负责人接管，真实浏览器走查了群视图、新建会话、终端、刷新，以及需求的归档、恢复和删除（见 [`experiments/new-model/`](../experiments/new-model/README.md)）。
 
 - **数据**：项目、仓库、需求、会话（名称、标题、开启者、接替关系、仓库、worktree、分支、状态）和需求消息簿；不再有功能、任务书版本、交付记录。
 - **工具**：`open_session`、`close_session`、`resume_session`、`sessions`、`repositories`、`messages`、`handoff_session`；消息使用 Claude Code 的 `SendMessage`。

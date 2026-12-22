@@ -1,0 +1,26 @@
+{
+ "at": "2026-12-22T09:38:14.817Z",
+ "opened": {
+  "name": "继续成员-qvxvmc",
+  "status": "running",
+  "prompts": 1
+ },
+ "closed": {
+  "screen": " \"继续成员\",\n    \"status\": \"exited\"\n   },\n   \"descendants\": [],\n   \"uncommitted\": [],\n   \"told\": \"「继续成员-qvxvmc」已经结束：工作目录、未提交改动和对话记录都保留。\"\n  }\n✻ Cogitated for 5s · done 9:38 AM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 负责人-uysp60 ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+  "status": "exited"
+ },
+ "resumed": {
+  "screen": "继续成员-qvxvmc\",\n    \"title\": \"继续成员\",\n    \"status\": \"running\"\n   },\n   \"told\": \"「继续成员-qvxvmc」已经接着原来的对话在运行，停在输入框。要它做什么，用 SendMessage 发给它。\"\n  }\n✻ Churned for 7s · done 9:38 AM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 负责人-uysp60 ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+  "status": "running",
+  "resumedFrom": "6e3f5636-bc4d-4759-a8b1-f12f724b1052"
+ },
+ "childScreen": " ▐▛███▛█   Claude Code v2.1.303\n▝▜██████▀  Opus 5 with high effort · API Usage Billing\n ▝▝   ▝▝   ~/.banyan-resume-verify/worktrees/p_3b241u1syb/n_4jpsqvxvmc\n❯ 只回复‘已启动’，不要调用任何工具，不要改文件。\n● 已启动\n✻ Sautéed for 3s · done 9:38 AM\n› Message from @负责人-uysp60: 接着刚才，只回复‘已继续’，不要调用任何工具。 (ctrl+o to expand)\n● 已继续\n✻ Cogitated for 4s · done 9:39 AM\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 继续成员-qvxvmc ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+ "holds": {
+  "opened": true,
+  "closed": true,
+  "resumedSameConversation": true,
+  "receivedMessageAfterResume": true,
+  "answeredAfterResume": true
+ },
+ "allHold": true
+}
