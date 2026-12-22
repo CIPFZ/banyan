@@ -1,0 +1,77 @@
+{
+ "at": "2026-12-22T09:47:24.263Z",
+ "candidate": "/root/banyan-selfuse/banyan",
+ "candidateHead": "d0c14f9",
+ "interventions": [],
+ "repo": {
+  "name": "banyan",
+  "location": "/root/banyan-selfuse/banyan"
+ },
+ "lead": {
+  "id": "n_zth40dtp4k",
+  "name": "负责人-0dtp4k"
+ },
+ "askedAt": "2026-12-22T09:47:33.013Z",
+ "minutes": 8.3,
+ "sessions": [
+  {
+   "name": "负责人-0dtp4k",
+   "entry": true,
+   "opener": null,
+   "status": "running",
+   "prompts": 3,
+   "compacts": 0,
+   "branch": null,
+   "brief": null,
+   "requests": [
+    "request: repositories",
+    "request: open-session",
+    "request: sessions",
+    "request: messages",
+    "message: ← 清理旧兼容字段-lk790v：清理旧兼容字段：已提交 30efcc7（分支 banyan/ckvylk790v，未 push）。typecheck 和 test 都通过。有一项需要你决定：parentId 被新逻辑读取，我先保留了，见下文。 worktree：/root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v 【删除的内容（都在 workbench/ 下）】 -…",
+    "message: → 清理旧兼容字段-lk790v：汇报收到，已核对 30efcc7 的改动，typecheck 和 19/19 测试我都复跑通过。请你再补一个提交（同样不 push），处理下面这些： 1. parentId 删掉。它本来就在用户要删的清单里，页面只是拿它当开启者用。把 web/src/state/treeLayout.ts 第 39、50 行的 `n.parentId` 换成 `n.openerId`（第 17 行 Placed…",
+    "message: ← 清理旧兼容字段-lk790v：补充提交 6cf146b 已完成，叠在 30efcc7 之上，没有 push。typecheck 通过（服务端和 web 都过），npm test 19/19 通过，0 失败。worktree 还是 /root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v 1. parentId：已删除。web/src/state/treeLayout.…"
+   ],
+   "screen": "  Thought for 1m 6s, ran 9 shell commands\n● 成员会话的提交已核对：删得对，npm run typecheck 通过，npm test 19/19 通过。它汇报的 parentId 问题确实成立，因为 web/src/state/treeLayout.ts 第\n  39、50 行读取 n.parentId 来把会话挂到开启者下面，而该字段的值就是 openerId。另外，我在它的目录里还发现几处未清理的旧模型残留：src/git.ts\n  里没有调用者的 WorktreeInfo/worktreeInfo，web/src/lib/status.ts 里没有调用者的 worktreeSummary，以及 index.css:344、git.ts:221、nodes.ts:216\n  三处注释仍写着 feature。我把这些一并交回给成员会话处理。\n  ⎿  “instruct follow-up cleanup commit” → sent to 清理旧兼容字段-lk790v — another Claude session on this machine\n  Ran 1 shell command\n› Message from @清理旧兼容字段-lk790v: 补充提交 6cf146b 已完成，叠在 30efcc7 之上，没有 push。typecheck 通过（服务端和 web 都过），npm test 19/19\n通过，0 失败… (ctrl+o to expand)\n  Thought for 1m 52s, ran 3 shell commands\n● 清理完成。成员会话「清理旧兼容字段-lk790v」在 worktree /root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v（分支 banyan/ckvylk790v，未\n  push）上提交了两个提交，叠在主分支 d0c14f9 上。我在它的目录里看过改动并重跑了检查：npm run typecheck 通过（服务端和 web 都过），npm test 19/19\n  通过。\n  30efcc7 清理旧兼容字段\n  - src/server.ts：状态里推给页面的 features: [] 删掉了。\n  - src/nodes.ts：会话 toJSON 里的 featureId: null、task: null 删掉了。\n  - src/store.ts：Node 的可选字段 featureId、parentId、task 删掉了。\n  - web/src/lib/api.ts：Feature、TaskInfo、WorktreeInfo 类型、State.features、NodeInfo.featureId/task、featureOf() 都删了。\n  - web/src/state/store.ts：reconcile 里对 features 的 share 和比较删了。\n  - 几处还把 feature 当现存对象的注释（config、git、App、useView、term、git.test）改成了会话/需求。\n  6cf146b 补充清理\n  - parentId：成员最初汇报说页面在用所以留着，我核实后让它删了。web/src/state/treeLayout.ts 的 rootsOf/childrenOf 改读 openerId（值本来就和\n    parentId 相同），然后删掉了 toJSON 和 NodeInfo 里的 parentId。行为不变。\n  - 额外查出的旧模型残留：src/git.ts 的 WorktreeInfo 和 worktreeInfo()、web/src/lib/status.ts 的 worktreeSummary()，都没有任何调用者，是旧 feature\n    worktree 状态显示用的，已删。src/nodes.ts 和 web/src/index.css 里剩下的两处 feature 注释也改了。\n  有意保留的\n  - Node/NodeInfo 的 kind: \"project\" | \"repo\"：新逻辑用 kind === \"project\" 判断入口会话，名字虽旧但在用。\n  - NodeRuntime 构造函数的 onTurnEnd 空回调：不是兼容字段，删它要改签名。\n  - treeLayout.ts 里 Placed.parentId 等是布局自己的局部字段，与 NodeInfo 无关。\n  - web/src/index.css 的 .tcard-actions 样式没有使用处，但属于死 CSS 不是兼容字段，没动；成员提了一句，要删可以再说。\n  - workbench/README.md 第 92 行“还保留了旧模型的命名或未使用代码”仍成立（kind 命名和上面那条死 CSS），保留未改。\n  现在 workbench 的 src、web/src、test 里搜不到 feature 字样，也没有清单里的那些字段了。改动只在成员会话的 worktree 分支上，没有合进主分支，也没有\n  push。\n✻ Sautéed for 7m 46s · done 9:55 AM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 负责人-0dtp4k ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  },
+  {
+   "name": "清理旧兼容字段-lk790v",
+   "entry": false,
+   "opener": "负责人-0dtp4k",
+   "status": "running",
+   "prompts": 2,
+   "compacts": 0,
+   "branch": "banyan/ckvylk790v",
+   "brief": "任务：清理 workbench 里旧模型的兼容字段。\n\n背景：Banyan 已换成新模型（需求是群、会话、消息簿、接替），但 workbench 里还留着旧模型（feature / task / 父子树）的兼容字段，要把它们删干净。\n\n已知要删的：\n1. 服务端推给页面的状态里的 `features: []`。\n2. 会话 toJSON 里的 `parentId`、`featureId`、`task`。\n3. store.ts 里 Node 的 `featureId`、`parentId`、`task` 可选字段。\n4. 页面 web/src/lib/api.ts 里的 `Feature`、`TaskInfo`、`WorktreeInfo` 类型，`State.features`，`NodeInfo` 的 `featureId`/`parentId`/`task`，`featureOf` 函数，以及所有用到它们的地方。\n可能还有别的旧模型残留（例如测试、fixture、mock、注释、持久化读写里对这些字段的处理），请自己用 grep 全面查（feature、featureId、parentId、task、TaskInfo、WorktreeInfo、featureOf 等），确认是旧模型兼容用途再删。注意区分：新模型里如果有同名但仍在用的概念（例如\"开启者\"关系、会话 worktree 信息若新模型仍在用），不要误删；拿不准就保留并在汇报里列出。\n\n约束：\n- 行为不变：只删死字段和兼容代码，不改功能。若发现某字段其实被新逻辑读取，停下来说明，不要顺手重构。\n- 先读 AGENTS.md 和相关 docs；如果 docs（product.md / acceptance.md 等）里描述了这些兼容字段，同步更新，保留已有 AT 编号。\n- 在 workbench 目录里 `npm run typecheck` 和 `npm test` 都要通过（web 子项目若有自己的 typecheck，也一起跑）。\n- 用 git 提交到你的分支，提交信息写清楚删了什么；不要 push。\n\n做完怎样算完：改动已提交，typecheck 和 test 全部通过。然后用 SendMessage 发给「负责人-0dtp4k」，汇报：提交号、你的 worktree 目录、删了哪些东西（按文件列）、额外发现并删掉的残留、有意保留的及理由、typecheck 和 test 的结果（通过的测试数）。",
+   "commits": "6cf146b refactor: drop parentId and the unused feature-worktree status helpers\n30efcc7 refactor: drop the old model's compatibility fields from the workbench",
+   "diffstat": "workbench/src/config.ts               |  2 +-\n workbench/src/git.ts                  | 57 +----------------------------------\n workbench/src/nodes.ts                |  6 +---\n workbench/src/server.ts               |  1 -\n workbench/src/store.ts                |  4 ---\n workbench/test/git.test.ts            |  4 +--\n workbench/web/src/app/App.tsx         |  2 +-\n workbench/web/src/app/useView.ts      |  2 +-\n workbench/web/src/index.css           |  2 +-\n workbench/web/src/lib/api.ts          | 40 ------------------------\n workbench/web/src/lib/status.ts       |  7 -----\n workbench/web/src/state/store.ts      |  5 ++-\n workbench/web/src/state/treeLayout.ts |  4 +--\n workbench/web/src/terminal/term.ts    |  4 +--\n 14 files changed, 14 insertions(+), 126 deletions(-)",
+   "uncommitted": "",
+   "requests": [
+    "message: → 负责人-0dtp4k：清理旧兼容字段：已提交 30efcc7（分支 banyan/ckvylk790v，未 push）。typecheck 和 test 都通过。有一项需要你决定：parentId 被新逻辑读取，我先保留了，见下文。 worktree：/root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v 【删除的内容（都在 workbench/ 下）】 -…",
+    "message: ← 负责人-0dtp4k：汇报收到，已核对 30efcc7 的改动，typecheck 和 19/19 测试我都复跑通过。请你再补一个提交（同样不 push），处理下面这些： 1. parentId 删掉。它本来就在用户要删的清单里，页面只是拿它当开启者用。把 web/src/state/treeLayout.ts 第 39、50 行的 `n.parentId` 换成 `n.openerId`（第 17 行 Placed…",
+    "message: → 负责人-0dtp4k：补充提交 6cf146b 已完成，叠在 30efcc7 之上，没有 push。typecheck 通过（服务端和 web 都过），npm test 19/19 通过，0 失败。worktree 还是 /root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v 1. parentId：已删除。web/src/state/treeLayout.…"
+   ],
+   "screen": "    Nothing on the page used any of them.\n  - web/src/state/store.ts: it no longer handles features when merging a new state.\n  Also found: six comments still talked about features as if they existed (in config.ts, git.ts, App.tsx, useView.ts, term.ts and git.test.ts). I\n  reworded them to refer to sessions and requirements. No tests, fixtures, mocks or saved-data handling dealt with these fields. The docs don't\n  describe them either, so I left the docs unchanged and no AT numbers are affected.\n  Kept on purpose:\n  - kind: \"project\" | \"repo\": it's commented as old-page compatibility, but current code uses kind === \"project\" to find the entry session.\n  - Worktree status helpers: worktreeInfo() and WorktreeInfo in src/git.ts, and worktreeSummary() on the page, have no callers now. They show a\n    worktree's status, which sessions might use later, so I wasn't sure enough to delete them.\n  - The onTurnEnd callback: the server passes it an empty function, so it does nothing. Removing it means changing a constructor signature, which\n    goes beyond deleting a field.\n  - README line 92: it says some old names and unused code remain, which is still true because of the items above.\n  I've sent all of this to 负责人-0dtp4k.\n✻ Cooked for 2m 34s · done 9:50 AM\n› Message from @负责人-0dtp4k: 汇报收到，已核对 30efcc7 的改动，typecheck 和 19/19 测试我都复跑通过。请你再补一个提交（同样不\npush），处理下面这些： (ctrl+o to expand)\n  Thought for 7s, searched for 2 patterns, ran 2 shell commands\n● Trailing blank line left at end of both files; trim it.\n  Thought for 6s, ran 3 shell commands\n  ⎿  “补充提交 6cf146b 完成” → sent to 负责人-0dtp4k — another Claude session on this machine\n● I made the follow-up commit 6cf146b, on top of 30efcc7, and didn't push it. Typecheck passes for both the server and the page, npm test passes\n  19 of 19, and I've sent the report to 负责人-0dtp4k.\n  What this commit does:\n  - parentId: removed from the session's toJSON and from the page's NodeInfo. The page's tree layout (treeLayout.ts) now places each session under\n    its opener using openerId instead. It's the same value, so the tree looks the same.\n  - Unused worktree status code: deleted WorktreeInfo and worktreeInfo() from src/git.ts and worktreeSummary() from the page's status.ts. Nothing\n    called them; they were left over from showing a feature's worktree status.\n  - Comments: reworded the two that still mentioned features: the one on the onTurnEnd callback (the callback itself stays) and one in index.css.\n    Searching src, web/src and test now finds no \"feature\" anywhere.\n  The README sentence saying some old-model names and unused code remain is still true, so I left it. kind still uses the old names (\"project\" for\n  the entry session, \"repo\" for the others). The .tcard-actions styles in index.css aren't used anywhere on the page either. I only changed their\n  comment as asked and told 负责人-0dtp4k they can be deleted if wanted.\n✻ Worked for 1m 4s · done 9:53 AM\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 清理旧兼容字段-lk790v ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  }
+ ],
+ "messages": [
+  {
+   "from": "清理旧兼容字段-lk790v",
+   "to": "负责人-0dtp4k",
+   "status": "delivered",
+   "text": "清理旧兼容字段：已提交 30efcc7（分支 banyan/ckvylk790v，未 push）。typecheck 和 test 都通过。有一项需要你决定：parentId 被新逻辑读取，我先保留了，见下文。\nworktree：/root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v\n\n【删除的内容（都在 workbench/ 下）】\n- src/server.ts：stateMessage 里的 `features: []`\n- src/nodes.ts：toJSON 里的 `featureId: null` 和 `task: null`（连同说明注释）\n- src/store.ts：Node 的可选字段 `featureId`、`parentId`、`task`。服务端没有任何地方读它们，toJSON 用的是 openerId。\n- web/src/lib/api.ts：`WorktreeInfo`、`Feature`、`TaskInfo` 三个类型，`State.features`，`NodeInfo.featureId`，`NodeInfo.task`，`featureOf()`\n- web/src/state/store.ts：reconcile 里对 `features` 的 share 和比较\n\n【额外发现的"
+  },
+  {
+   "from": "负责人-0dtp4k",
+   "to": "清理旧兼容字段-lk790v",
+   "status": "delivered",
+   "text": "汇报收到，已核对 30efcc7 的改动，typecheck 和 19/19 测试我都复跑通过。请你再补一个提交（同样不 push），处理下面这些：\n\n1. parentId 删掉。它本来就在用户要删的清单里，页面只是拿它当开启者用。把 web/src/state/treeLayout.ts 第 39、50 行的 `n.parentId` 换成 `n.openerId`（第 17 行 Placed.parentId 和下面 placeRow/place 的参数是布局自己的局部字段，跟 NodeInfo 无关，不用动），然后删掉 src/nodes.ts toJSON 里的 `parentId: this.node.openerId` 和 web/src/lib/api.ts NodeInfo 里的 `parentId`。行为不变。\n\n2. src/git.ts 的 `WorktreeInfo` 接口和 `worktreeInfo()`、web/src/lib/status.ts 的 `worktreeSummary()`：我查了没有任何调用者，是旧 feature worktree 状态显示的遗留，按“可能还有别的”一并删掉（连注释里“feature worktree”那句一起）。\n\n3. 还有三处注释仍把 feature 当现存对象：src/git.ts:221、src/node"
+  },
+  {
+   "from": "清理旧兼容字段-lk790v",
+   "to": "负责人-0dtp4k",
+   "status": "delivered",
+   "text": "补充提交 6cf146b 已完成，叠在 30efcc7 之上，没有 push。typecheck 通过（服务端和 web 都过），npm test 19/19 通过，0 失败。worktree 还是 /root/.banyan-selfuse/worktrees/p_7pzl7z4r9h/n_ckvylk790v\n\n1. parentId：已删除。web/src/state/treeLayout.ts 里 rootsOf 和 childrenOf 的 `n.parentId` 改成了 `n.openerId`。Placed.parentId 和 placeRow/place 的参数没动。src/nodes.ts toJSON 里的 `parentId` 和 web/src/lib/api.ts 的 `NodeInfo.parentId` 都删了。现在 src 和 web/src 里只剩 treeLayout 自己的局部 parentId。\n2. src/git.ts 的 `WorktreeInfo` 接口和 `worktreeInfo()` 已删，第 221 行那句“feature worktree”注释随函数一起删掉。web/src/lib/status.ts 的 `worktreeSummary()` 也删了。删完后 git.ts 里没有留下没用的 import（typeche"
+  }
+ ]
+}
