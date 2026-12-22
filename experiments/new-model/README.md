@@ -17,6 +17,7 @@
 | [probe-tmux-restart.mjs](probe-tmux-restart.mjs) | `--holder tmux` 下，成员正在一轮中间时重启工作台：进程、状态、成员自己做完、汇报和消息簿 | [记录](evidence/20261222T144305-probe-tmux-restart.json) |
 | [probe-tmux-terminal.mjs](probe-tmux-terminal.mjs) | 页面终端里的真实 Claude Code，tmux 持有：中文输入法、Shift+Enter、多行粘贴不提前提交、Esc 中断、长回复能否回滚；同一脚本在直接持有下跑一遍作对照 | [tmux](evidence/20261222T150727-probe-tmux-terminal.json)，[直接持有](evidence/20261222T150819-probe-tmux-terminal.json) |
 | [probe-ui-acceptance.mjs](probe-ui-acceptance.mjs) | 页面上：待送达标记、在负责人卡片上请它交接、接替后旧负责人折叠、会话运行时归档先确认 | [记录](evidence/20261222T160428-probe-ui-acceptance.json) |
+| [probe-bell.mjs](probe-bell.mjs) | 铃铛：一个会话提问时人在另一个会话里，计数、列表、“前往”、回答后清空 | [记录](evidence/20261222T160816-probe-bell.json) |
 | [selfuse2.mjs](selfuse2.mjs) | 第二次自用：两层开会话、负责人接替、工作台重启放在同一个需求里；脚本只在这几处和授权提示上替人做事，并计数 | [记录](evidence/20261222T121050-selfuse2.json) |
 | [probe-ui-lifecycle.mjs](probe-ui-lifecycle.mjs) | 真实浏览器：从菜单归档需求、在“已归档”里打开并恢复、从菜单删除并确认 | [记录](evidence/20261222T094159-probe-ui-lifecycle.json) |
 

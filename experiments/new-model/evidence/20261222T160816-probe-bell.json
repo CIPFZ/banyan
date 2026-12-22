@@ -1,0 +1,25 @@
+{
+ "at": "2026-12-22T16:08:17.233Z",
+ "attention": {
+  "kind": "question",
+  "summary": "今天先做前端还是后端？",
+  "source": "PreToolUse",
+  "since": "2026-12-22T16:08:29.536Z"
+ },
+ "bellLabel": "待处理，1 项",
+ "screenStaysOnOther": "#/p/p_v0i87zi09h/r/q_kk115a09ci/n/n_ae8lekj81i",
+ "bellList": "待回答负责人等待澄清回答：今天先做前端还是后端？",
+ "afterGoto": "#/p/p_v0i87zi09h/r/q_kk115a09ci/n/n_di2mhovhhr",
+ "bellAfter": "待处理",
+ "holds": {
+  "asked": true,
+  "bellCounts": true,
+  "personNotMoved": true,
+  "listed": true,
+  "gotoTakesThere": true,
+  "clearedOnceAnswered": true,
+  "nothingThrew": true
+ },
+ "allHold": true,
+ "pageErrors": []
+}
