@@ -27,7 +27,7 @@ export type DialogKind =
   | "requirement"
   | "session"
   | { kind: "repo"; repo: Repo | null }
-  | { kind: "edit-project" | "delete-project" | "edit-requirement" | "archive-requirement" | "delete-requirement" | "delete-repo"; id: string };
+  | { kind: "edit-project" | "delete-project" | "edit-requirement" | "archive-requirement" | "delete-requirement" | "delete-repo" | "handoff"; id: string };
 
 const CLONE_LABEL: Record<Repo["cloneStatus"], string> = { none: "", pending: "克隆中", ready: "", error: "克隆失败" };
 

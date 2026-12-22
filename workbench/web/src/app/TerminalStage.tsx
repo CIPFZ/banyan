@@ -75,13 +75,13 @@ function NoScreen({ node }: { node: NodeInfo }) {
         </p>
       ) : null}
       <div className="mt-4 flex items-center gap-2">
-        {node.status === "none" || node.status === "exited" ? (
+        {(node.status === "none" || node.status === "exited") && !node.replacedBy ? (
           <Button size="lg" data-action={resumable ? "resume" : "start"} disabled={!node.cwdExists} className={resumable ? "" : "bg-[#2c8a5e] hover:bg-[#277a54]"} onClick={() => startSession(node, resumable ? "resume" : "new")}>
             {resumable ? <RotateCcw /> : <Play />}
             {resumable ? "继续会话" : "启动 Claude Code"}
           </Button>
         ) : null}
-        {node.status === "exited" && resumable ? (
+        {node.status === "exited" && resumable && !node.replacedBy ? (
           <Button size="lg" variant="ghost" className="text-[#c9d1cc] hover:bg-white/10 hover:text-white" data-action="new-session" onClick={() => startSession(node, "new")}>
             另开新会话
           </Button>

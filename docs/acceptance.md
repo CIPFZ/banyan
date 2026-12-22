@@ -18,3 +18,24 @@
 | AT-12 | 需求群视图 | 负责人置顶、成员平铺并显示开启者、状态和等待事项；已退出和已接替的旧会话折叠；有待送达消息的会话有标记；人能直接新建顶层会话；点击进入终端，离开不结束会话；铃铛汇总待人回应事项 |
 | AT-13 | 归档、删除和重启 | 归档前列出运行中的会话并确认结束；归档后保留会话、消息和目录，可恢复；删除只处理记录，目录、worktree、分支和提交保留；服务重启后运行中的会话仍是原来的进程、接着运行（tmux 持有），已退出的会话显示真实状态并可继续；worktree 清理由人手动处理 |
 | AT-14 | 真实使用 | 用一个真实需求完成上述主路径，再用 Banyan 自身的一项修改验证一次 |
+
+## 核对记录（2026-12-22）
+
+“程序”指 `workbench` 的 `npm test`（替身程序代替 Claude Code，共 30 项）；“真实”指用真实 Claude Code 2.1.303（tmux 持有、bypass 运行）在只听本机的验证实例上跑的脚本，记录在 [`experiments/new-model/`](../experiments/new-model/README.md)。
+
+| 编号 | 结果 | 依据 |
+| --- | --- | --- |
+| AT-01 | 通过 | 程序：负责人记录随需求建立、首次启动才有进程；真实：浏览器里刷新回到同一会话和终端（[probe-ui](../experiments/new-model/evidence/20261222T092121-probe-ui.json)），工作台重启后会话照常运行（[probe-tmux-restart](../experiments/new-model/evidence/20261222T144305-probe-tmux-restart.json)） |
+| AT-02 | 通过 | 程序：worktree 和分支、brief、开启者、默认与显式 `base`、开启者未提交的改动不带过去、准备命令；真实：负责人用 `open_session` 开会话（[probe-newmodel](../experiments/new-model/evidence/20261222T082143-probe-newmodel.json)），准备命令装好依赖（[第三次自用](../experiments/new-model/evidence/20261222T142334-selfuse.json)） |
+| AT-03 | 通过 | 程序：多层开会话，结束开启者不影响它开的会话；真实：负责人 → 成员 → 审查会话，审查与成员、负责人与审查会话之间直接互发消息（[第二次自用](../experiments/new-model/evidence/20261222T121050-selfuse2.json)） |
+| AT-04 | 通过 | 程序：子孙关系的权限、不能结束自己和别的分支、结果列出运行中的子孙和未提交改动、不连带结束；真实：结束和继续（[probe-newmodel](../experiments/new-model/evidence/20261222T082143-probe-newmodel.json)、[probe-resume](../experiments/new-model/evidence/20261222T093814-probe-resume.json)） |
+| AT-05 | 通过（程序） | 超过同时运行数或层级时被拒绝并说明怎样调高；`--max-sessions`、`--max-depth` 调高后重启，同样的请求成功。没有用真实会话碰上限 |
+| AT-06 | 通过 | 程序：`messages` 只返回自己收发的；真实：审查会话把结论发给开它的成员，不发给负责人（[第二次自用](../experiments/new-model/evidence/20261222T121050-selfuse2.json)） |
+| AT-07 | 通过 | 程序：待送达、恢复后交给对方、不重复、消息簿在重启后仍在；真实：发给旧名字的消息待送达后交给新负责人（[probe-handoff](../experiments/new-model/evidence/20261222T090711-probe-handoff.json)） |
+| AT-08 | 通过 | 程序与真实（[probe-handoff](../experiments/new-model/evidence/20261222T090711-probe-handoff.json)、[第二次自用](../experiments/new-model/evidence/20261222T121050-selfuse2.json)）：新负责人以总结开始、接管旧负责人开的会话、旧名字的消息转给它、旧负责人结束 |
+| AT-09 | 通过 | 程序：请负责人交接、人自己写交接说明两条路，被接替的负责人不能再运行；真实：在负责人卡片上点“换新会话接替”留空，负责人自己总结并交接（[probe-ui-acceptance](../experiments/new-model/evidence/20261222T160428-probe-ui-acceptance.json)）。人自己写说明的那条路只有程序检查 |
+| AT-10 | 通过 | brief 作为第一句送达（真实：各次自用），检查器里只读显示；共享方案由会话写进仓库文件，工作台不另设功能 |
+| AT-11 | 通过 | 程序：成果的提交数、最近提交、未提交文件；真实：卡片和检查器显示成果（[probe-ui-work](../experiments/new-model/evidence/20261222T105435-probe-ui-work.json)），三次自用的成果都由人用 git 取回合入 |
+| AT-12 | 部分 | 真实：负责人置顶、成员平铺、开启者、新建会话、进入终端、离开不结束（[probe-ui](../experiments/new-model/evidence/20261222T092121-probe-ui.json)），待送达标记、接替后旧负责人折叠为“已由新会话接替”（[probe-ui-acceptance](../experiments/new-model/evidence/20261222T160428-probe-ui-acceptance.json)）。铃铛汇总待人回应的事项在新页面上没有专门核对 |
+| AT-13 | 通过 | 程序：会话运行时不能归档、归档保留会话、删除只移记录而 worktree 和分支留下；真实：归档前确认框列出运行中的会话并先结束（[probe-ui-acceptance](../experiments/new-model/evidence/20261222T160428-probe-ui-acceptance.json)）、归档恢复删除（[probe-ui-lifecycle](../experiments/new-model/evidence/20261222T094159-probe-ui-lifecycle.json)）、重启后会话照常运行（[probe-tmux-restart](../experiments/new-model/evidence/20261222T144305-probe-tmux-restart.json)） |
+| AT-14 | 通过 | Banyan 自身的三项修改都在工作台里由会话做完，人只说需求（[第一次](../experiments/new-model/evidence/20261222T094723-selfuse.json)、[第二次](../experiments/new-model/evidence/20261222T121050-selfuse2.json)、[第三次](../experiments/new-model/evidence/20261222T142334-selfuse.json)）。还没有用负责人自己的真实需求试过 |

@@ -2,7 +2,7 @@
 // is and how it is doing, and what can be done to it. It replaces the tree while the person is in
 // the session; leaving does not end the session.
 import { memo, useState } from "react";
-import { ChevronLeft, Copy, EllipsisVertical, Flag, Play, Power, RotateCcw, Square } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, Copy, EllipsisVertical, Flag, Play, Power, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusChip } from "@/components/StatusMark";
@@ -15,7 +15,7 @@ import { Confirm } from "@/app/dialogs";
 
 // Drawn again only when the session or its repository changed: not for every change in the
 // workbench's state while the person is in the session.
-export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeInfo; repo: Repo | null }) {
+export const NodeHeader = memo(function NodeHeader({ node, repo, onHandoff }: { node: NodeInfo; repo: Repo | null; /** Opens the handover; only for the current lead. */ onHandoff?: (id: string) => void }) {
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const status = statusOf(node);
   const resumable = !!node.run?.prompts;
@@ -35,7 +35,7 @@ export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeI
         {where ? <span className="truncate text-[11px] text-muted-foreground">{where}</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-1" data-slot="active-controls">
-        {node.status === "none" || node.status === "exited" ? (
+        {(node.status === "none" || node.status === "exited") && !node.replacedBy ? (
           <Button size="sm" data-action={resumable ? "resume" : "start"} disabled={!node.cwdExists} title={node.cwdExists ? undefined : "工作目录不存在"} onClick={() => startSession(node, resumable ? "resume" : "new")}>
             {resumable ? <RotateCcw /> : <Play />}
             {resumable ? "继续会话" : "启动 Claude Code"}
@@ -60,6 +60,12 @@ export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeI
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={4} className="w-60" onCloseAutoFocus={backToTerminal}>
+            {node.entry && !node.replacedBy && onHandoff ? (
+              <DropdownMenuItem onSelect={() => onHandoff(node.id)} data-action="handoff">
+                <ArrowRightLeft />
+                换新会话接替…
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => copyText(node.cwd, "目录")} data-action="copy-path">
               <Copy />
               复制工作目录
@@ -70,7 +76,7 @@ export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeI
                 复制分支名
               </DropdownMenuItem>
             ) : null}
-            {(node.status === "exited" && resumable) || node.status === "running" ? (
+            {((node.status === "exited" && resumable) || node.status === "running") && !node.replacedBy ? (
               <DropdownMenuItem onSelect={() => startSession(node, "new")} data-action="new-session" title={resumable ? "开始一段新的对话；原来的对话不再从页面继续" : undefined}>
                 <Play />
                 另开新会话

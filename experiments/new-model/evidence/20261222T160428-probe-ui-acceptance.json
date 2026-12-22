@@ -1,0 +1,35 @@
+{
+ "at": "2026-12-22T16:04:28.982Z",
+ "memberCard": "暂停的成员暂停的成员-14x9wx分支 banyan/dx7314x9wx还没有提交已退出退出码未知 · 1 条待送达消息",
+ "handoffButton": "请负责人总结并交接",
+ "successor": {
+  "name": "负责人-dy6ag0",
+  "briefStart": "【交接总结｜需求「验收走查」｜原入口负责人：负责人-jrl4ok】\n\n一、需求目标与当前要求\n- 需求名「验收走查」。到目前为止，用户只提过一个具体操作：用 SendMessage 给会话「暂停的成员-14x9wx」发一句话：“回来以后先看一下 README。”并且明确说发完不要做别的。\n- 用户还没有说明更大的目标或验收范围，也没有交代具体任务。\n- 项目登记的仓库：backend。工作目录：/"
+ },
+ "oldLeadTimeline": [
+  "handoff-asked",
+  "handoff-session"
+ ],
+ "groupAfterHandoff": {
+  "firstCard": "n_nn5fdy6ag0",
+  "newLeadCard": "负责人入口负责人负责人-dy6ag0运行中接替了旧会话 · Claude Code 还没有报告状态",
+  "folded": "已退出 / 已接替（2）",
+  "oldLeadCard": "负责人负责人-jrl4ok对话 2 轮已退出已由新会话接替 · 退出码未知"
+ },
+ "archiveDialog": "归档需求“验收走查”？它会从需求列表收进“已归档”。树、记录和 worktree 都保留，可以打开查看、继续会话，也可以恢复。“负责人”还在运行。确认后会先结束它。取消结束会话并归档",
+ "afterArchive": [
+  "exited",
+  "exited",
+  "exited"
+ ],
+ "holds": {
+  "pendingOnCard": true,
+  "askedThenHandedOver": true,
+  "newLeadOnTop": true,
+  "oldLeadFolded": true,
+  "archiveAskedAndNamed": true,
+  "nothingThrew": true
+ },
+ "allHold": true,
+ "pageErrors": []
+}

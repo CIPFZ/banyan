@@ -56,6 +56,8 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     // What the session asked of the workbench: opening, ending and continuing a session are news, looking around is not.
     case "request": {
       if (detail === "open-session") return { text: "开了一个新会话，交给它一件事", kind: "info", group: "open" };
+      if (detail === "handoff-asked") return { text: "被你请求交接给新会话", kind: "info", group: "handoff" };
+      if (detail === "handoff-session") return { text: "交接给了新会话", kind: "info", group: "handoff" };
       const closed = /^close-session: (.+)$/.exec(detail);
       if (closed) return { text: `结束了会话「${closed[1]}」`, kind: "info", group: "close" };
       const resumed = /^resume-session: (.+)$/.exec(detail);

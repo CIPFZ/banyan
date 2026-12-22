@@ -196,11 +196,15 @@ test("open_session creates a worktree session with a brief and default/explicit 
     // A commit in the child worktree becomes the default base for its own child.
     writeFileSync(join(child.node.cwd, "new.txt"), "hello\n");
     commit(child.node.cwd, "work in child");
+    // Not committed: it stays in the opener's directory.
+    writeFileSync(join(child.node.cwd, "draft.txt"), "not committed\n");
     const secondBase = git(child.node.cwd, "rev-parse", "HEAD");
     assert.notEqual(secondBase, firstBase);
     const nested = await askAs(child, "open-session", { title: "实现二", repository: repo.name, brief: "子任务" });
     assert.equal(nested.ok, true, JSON.stringify(nested));
     grandchild = srv.nodes.get(nested.session.id)!;
+    assert.ok(existsSync(join(grandchild.node.cwd, "new.txt")), "what the opener committed is there");
+    assert.ok(!existsSync(join(grandchild.node.cwd, "draft.txt")), "what it did not commit is not");
     assert.equal(grandchild.node.baseCommit, secondBase, "default base follows the opener's current commit");
     assert.equal(grandchild.node.openerId, child.node.id);
     const pinned = await askAs(child, "open-session", { title: "验证", repository: repo.name, brief: "固定旧提交", base: firstBase });
@@ -391,6 +395,12 @@ test("messages from SendMessage are kept; a message to an ended session is pendi
     assert.equal(pending.to, child.node.id);
     assert.equal(pending.from, root.node.id);
 
+    // Another session sees none of the messages between these two.
+    const third = srv.nodes.get((await askAs(root, "open-session", { title: "旁观", brief: "旁观" })).session.id)!;
+    const seenByThird = await askAs(third, "messages", { limit: 50 });
+    assert.equal(seenByThird.ok, true);
+    assert.ok(!seenByThird.messages.some((m: any) => m.text === "你不在时的消息"), "messages are only of their sender and receiver");
+    await stopAll(third);
     const listedByRoot = await askAs(root, "messages", { limit: 10 });
     assert.ok(listedByRoot.messages.some((m: any) => m.text === "你不在时的消息" && m.status === "pending"));
 
@@ -589,11 +599,20 @@ test("with --holder tmux a session outlives the workbench: the same process is h
     before.input("before-restart\r");
     await waitFor(() => (before.snapshot().includes("before-restart") ? true : undefined), "the input echoed");
 
+    // A message in the ledger before the restart.
+    await new Promise<void>((resolve) => {
+      const sock = connect(before.hookSocket, () =>
+        sock.end(JSON.stringify({ node: before.node.id, run: before.lastRun!.runId, payload: { hook_event_name: "PostToolUse", session_id: before.lastRun!.sessionId, tool_name: "SendMessage", tool_input: { to: before.sessionName, message: "重启前的消息" }, tool_response: { success: true } } }) + "\n"),
+      );
+      sock.on("close", () => resolve());
+    });
+    assert.ok(first.store.data.messages.some((m) => m.text === "重启前的消息"));
     await first.close();
     first = undefined;
     process.kill(pid, 0); // the process lives on without the workbench
 
     second = await startServer(loadConfig(args));
+    assert.ok(second.store.data.messages.some((m) => m.text === "重启前的消息"), "the message ledger is there after the restart");
     const after = second.nodes.get(root.id)!;
     assert.equal(after.status, "running", "held again, not shown as ended");
     assert.equal(after.lastRun!.pid, pid, "the same process");
@@ -659,6 +678,94 @@ test("through tmux a session's 24-bit colours arrive as drawn, a copy it asks fo
       /* none left */
     }
   }
+});
+
+test("open_session is refused beyond the running sessions and the levels allowed, and goes on once they are raised", async () => {
+  assert.throws(() => loadConfig(["--claude", echo, "--max-sessions", "0"]), /正整数/);
+  const dataDir = join(dir, "limits-data");
+  await setPassphrase(join(dataDir, "passphrase"), PASSPHRASE);
+  const port = srv.address.port + 19;
+  const o = `http://127.0.0.1:${port}`;
+  const base = ["--port", String(port), "--data", dataDir, "--claude", echo, "--listen", "127.0.0.1", "--holder", "tmux"];
+  let work: Running | undefined = await startServer(loadConfig([...base, "--max-sessions", "2", "--max-depth", "1"]));
+  try {
+    const t = (await (await fetch(`${o}/api/login`, { method: "POST", headers: { origin: o, "content-type": "application/json" }, body: JSON.stringify({ passphrase: PASSPHRASE }) })).json()).session as string;
+    const call = async (method: string, path: string, body?: unknown) =>
+      (await fetch(`${o}${path}`, { method, headers: { origin: o, authorization: `Bearer ${t}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) })).json();
+    const project = (await call("POST", "/api/projects", { name: "上限" })).project;
+    const { root } = await call("POST", "/api/requirements", { projectId: project.id, title: "上限" });
+    await call("POST", `/api/nodes/${root.id}/start`, {});
+    const lead = work.nodes.get(root.id)!;
+    const a = await askAs(lead, "open-session", { title: "A", brief: "做 A" });
+    assert.equal(a.ok, true, JSON.stringify(a));
+    const deeper = await askAs(work.nodes.get(a.session.id)!, "open-session", { title: "B", brief: "做 B" });
+    assert.equal(deeper.ok, false);
+    assert.match(deeper.error, /层级最多 1 层.*--max-depth/);
+    const more = await askAs(lead, "open-session", { title: "C", brief: "做 C" });
+    assert.equal(more.ok, false);
+    assert.match(more.error, /最多 2 个.*--max-sessions/);
+    // Raised by the person: the same sessions (held by tmux) go on.
+    await work.close();
+    work = await startServer(loadConfig([...base, "--max-sessions", "4", "--max-depth", "2"]));
+    const lead2 = work.nodes.get(root.id)!;
+    assert.equal((await askAs(work.nodes.get(a.session.id)!, "open-session", { title: "B", brief: "做 B" })).ok, true);
+    assert.equal((await askAs(lead2, "open-session", { title: "C", brief: "做 C" })).ok, true);
+    for (const n of work.nodes.values()) if (n.status === "running") await n.stop("terminate");
+  } finally {
+    await work?.close();
+  }
+});
+
+test("the person hands the lead over: a running idle lead is asked to, otherwise the person's own text starts the new lead", async () => {
+  const { root } = await freshWorkflow("人接替");
+  await root.start();
+  let lead: NodeRuntime | undefined;
+  let member: NodeRuntime | undefined;
+  try {
+    member = srv.nodes.get((await askAs(root, "open-session", { title: "成员", brief: "做事" })).session.id)!;
+    assert.equal((await call("POST", `/api/nodes/${member.node.id}/handoff`, auth(), {})).status, 409, "only the lead is handed over");
+    // Working: not asked now.
+    await hook(root, "UserPromptSubmit", { prompt: "在忙" });
+    assert.equal((await call("POST", `/api/nodes/${root.node.id}/handoff`, auth(), {})).status, 409);
+    // Idle: asked, as if the person typed it.
+    await hook(root, "Stop");
+    const asked = await call("POST", `/api/nodes/${root.node.id}/handoff`, auth(), {});
+    assert.deepEqual(asked.body, { asked: true });
+    await waitFor(() => (root.snapshot().includes("handoff_session") ? true : undefined), "the request to reach the lead");
+    assert.equal(root.node.replacedBy, null, "the lead hands over itself, by its tool");
+    // The person's own text: the new lead starts with it at once.
+    const done = await call("POST", `/api/nodes/${root.node.id}/handoff`, auth(), { summary: "人写的交接：目标、进展、下一步。" });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    lead = srv.nodes.get(done.body.node.id)!;
+    assert.equal(lead.node.entry, true);
+    assert.equal(lead.node.brief, "人写的交接：目标、进展、下一步。");
+    assert.equal(root.node.replacedBy, lead.node.id);
+    await waitFor(() => (root.status === "exited" ? true : undefined), "the old lead to end");
+    assert.equal((await call("POST", `/api/nodes/${root.node.id}/handoff`, auth(), {})).status, 409, "a replaced lead is not handed over again");
+    assert.equal((await call("POST", `/api/nodes/${root.node.id}/resume`, auth(), {})).status, 409, "nor run again: it is kept to be read");
+    assert.equal((await askAs(lead, "close-session", { session: member.sessionName })).ok, true, "the new lead manages the old lead's sessions");
+  } finally {
+    await stopAll(lead, member, root);
+  }
+});
+
+test("archiving waits for running sessions to be ended; deleting takes the records and leaves directories and branches", async () => {
+  const { repo, requirement, root } = await freshWorkflow("删除");
+  await root.start();
+  const made = srv.nodes.get((await askAs(root, "open-session", { title: "留下", repository: repo.name, brief: "做事" })).session.id)!;
+  writeFileSync(join(made.node.cwd, "kept.txt"), "kept\n");
+  commit(made.node.cwd, "kept");
+  const { cwd, branch } = made.node;
+  assert.equal((await call("POST", `/api/requirements/${requirement.id}/archive`, auth(), {})).status, 409, "not while sessions run");
+  await stopAll(made, root);
+  assert.equal((await call("POST", `/api/requirements/${requirement.id}/archive`, auth(), {})).status, 200);
+  assert.ok(srv.store.data.nodes.some((n) => n.id === made.node.id), "archived: the sessions stay");
+  await call("POST", `/api/requirements/${requirement.id}/unarchive`, auth(), {});
+  assert.equal((await call("DELETE", `/api/requirements/${requirement.id}`, auth())).status, 200);
+  assert.ok(!srv.store.data.nodes.some((n) => n.requirementId === requirement.id), "deleted: its sessions leave the workbench");
+  assert.ok(!srv.store.data.messages.some((m) => m.requirementId === requirement.id));
+  assert.ok(existsSync(join(cwd, "kept.txt")), "the worktree stays on disk");
+  assert.equal(git(repo.location, "rev-parse", "--verify", `refs/heads/${branch}`).length, 40, "and its branch");
 });
 
 test("the tools server lists the new tools and speaks MCP", async () => {

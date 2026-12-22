@@ -439,7 +439,7 @@ function ArchiveRequirementDialog({ requirementId, open, onOpenChange }: Open & 
       kind="archive-requirement"
       title={`归档需求“${requirement?.title ?? ""}”？`}
       confirmLabel="结束会话并归档"
-      summary="它会从需求列表收进“已归档”。树、记录和 worktree 都保留，可以打开查看、继续会话，也可以恢复。"
+      summary="它会从需求列表收进“已归档”。会话、消息和 worktree 都保留，可以打开查看、继续会话，也可以恢复。"
       details={<Running nodes={running} />}
       onConfirm={async () => {
         await endSessions(running);
@@ -549,6 +549,50 @@ function DeleteProjectDialog({ projectId, open, onOpenChange }: Open & { project
   );
 }
 
+/** A new session takes the lead's place (AT-09). Left empty, the lead is asked to summarise its
+ *  work and hand over itself; with a text of the person's, that text is what the new lead starts
+ *  with — for a lead that cannot answer. */
+export function HandoffDialog({ nodeId, open, onOpenChange }: Open & { nodeId: string | null }) {
+  const lead = useStateValue()?.nodes.find((n) => n.id === nodeId) ?? null;
+  const [summary, setSummary] = useState("");
+  useEffect(() => {
+    if (open) setSummary("");
+  }, [open, nodeId]);
+  const canAsk = lead?.status === "running" && lead.agentState !== "working" && !lead.attention;
+  const form = useSubmit(
+    async () => {
+      if (!lead) throw new Error("这个负责人已经不在了");
+      const text = summary.trim();
+      if (!text && !canAsk) throw new Error("负责人现在没法请它总结（没有在运行，或者正在处理）：请自己写一份交接说明");
+      const done = await api<{ asked?: boolean; handedOver?: boolean }>(`/api/nodes/${lead.id}/handoff`, text ? { summary: text } : {});
+      if (done.asked) toast("已请负责人总结并交接", { description: "它写完交接总结后，新负责人会接替它的位置。" });
+      else {
+        await waitFor((s) => !!s.nodes.find((n) => n.id === lead.id)?.replacedBy);
+        toast("新负责人已经接替");
+      }
+    },
+    () => onOpenChange(false),
+  );
+  return (
+    <Form
+      open={open && !!lead}
+      onOpenChange={onOpenChange}
+      title="换新会话接替负责人"
+      description="新会话以一份交接总结作为第一句话开始，接替负责人的位置：它开的会话、消息和名字都转给新会话；旧会话结束，只读保留。"
+      submitLabel={summary.trim() ? "用这份说明接替" : "请负责人总结并交接"}
+      form={form}
+    >
+      <Field
+        label="交接说明"
+        htmlFor="handoff-summary"
+        hint={canAsk ? "可选。留空时请负责人自己总结并交接；负责人没法回应时，在这里写下目标、进展、下一步和出处，新负责人以它开始。" : "负责人现在没法自己总结（没有在运行，或者正在处理）：在这里写下目标、进展、下一步和出处，新负责人以它开始。"}
+      >
+        <Textarea id="handoff-summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} maxLength={20000} className="min-h-28 text-[13px]" />
+      </Field>
+    </Form>
+  );
+}
+
 /** The dialogs of the life cycle; the one asked for is the one that is open. */
 export function LifecycleDialogs({ dialog, onClose }: { dialog: DialogKind | null; onClose: () => void }) {
   const state = useStateValue();
@@ -567,7 +611,9 @@ export function LifecycleDialogs({ dialog, onClose }: { dialog: DialogKind | nul
         ? state.projects.some((p) => p.id === id)
         : is("delete-repo")
           ? state.repos.some((r) => r.id === id)
-          : state.requirements.some((r) => r.id === id);
+          : is("handoff")
+            ? state.nodes.some((n) => n.id === id && n.entry && !n.replacedBy)
+            : state.requirements.some((r) => r.id === id);
     if (!there) onClose();
   }, [state, asked, kind, id, onClose]);
 
@@ -578,6 +624,7 @@ export function LifecycleDialogs({ dialog, onClose }: { dialog: DialogKind | nul
       <EditRequirementDialog requirementId={kind === "edit-requirement" ? id : null} open={is("edit-requirement")} onOpenChange={change} />
       <ArchiveRequirementDialog requirementId={kind === "archive-requirement" ? id : null} open={is("archive-requirement")} onOpenChange={change} />
       <DeleteRepoDialog repoId={kind === "delete-repo" ? id : null} open={is("delete-repo")} onOpenChange={change} />
+      <HandoffDialog nodeId={kind === "handoff" ? id : null} open={is("handoff")} onOpenChange={change} />
       <DeleteRequirementDialog requirementId={kind === "delete-requirement" ? id : null} open={is("delete-requirement")} onOpenChange={change} />
       <DeleteProjectDialog projectId={kind === "delete-project" ? id : null} open={is("delete-project")} onOpenChange={change} />
     </>

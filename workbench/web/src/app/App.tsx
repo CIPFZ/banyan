@@ -99,6 +99,7 @@ export default function App() {
   }, [live]);
 
   const newSession = useCallback(() => setDialog("session"), []);
+  const handoff = useCallback((id: string) => setDialog({ kind: "handoff", id }), []);
   const openSwitcher = useCallback(() => setSwitcher(true), []);
 
   const closeDialog = () => setDialog(null);
@@ -134,7 +135,7 @@ export default function App() {
             {/* The session on screen, or the project's pages. It only lies under the tree: the
                 terminal's host element stays in the page for as long as the page lives. */}
             <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
-              {node ? <NodeHeader node={node} repo={repo} /> : null}
+              {node ? <NodeHeader node={node} repo={repo} onHandoff={handoff} /> : null}
               <div className="relative min-h-0 flex-1 bg-terminal">
                 <TerminalStage node={requirement ? node : null} />
                 {hasState && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} onDialog={setDialog} /> : null}

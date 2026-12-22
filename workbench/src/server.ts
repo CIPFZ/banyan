@@ -61,9 +61,10 @@ function pageFile(path: string): { file: string; type: string } | null {
 
 const STOP_METHODS: StopMethod[] = ["esc", "ctrl-c", "sigint", "sigterm", "sigkill", "terminate"];
 const BRIEF_MAX = 20_000;
-const MAX_RUNNING_PER_REQUIREMENT = 8;
-const MAX_DEPTH = 3;
 const SETUP_MAX = 2000;
+/** What the lead is told when the person asks it to hand over. */
+const HANDOFF_ASK =
+  "请把当前工作交接给一个新会话：先总结——需求目标与当前要求、已定和已否决的方案及理由、各子会话在做什么和最近进展、未决问题、下一步、关键出处（文件、提交、会话名）——用你自己的话写，简洁完整；然后调用 banyan 的 handoff_session，summary 填这份总结。交接后不用再做别的。";
 /** How long a repository's setup command may run in a new worktree. */
 const SETUP_LIMIT_MS = 20 * 60_000;
 
@@ -529,6 +530,65 @@ export async function startServer(cfg: Config): Promise<Running> {
     return rt;
   };
 
+  /** A new session takes the lead's place with this summary as its first message: it inherits the
+   *  lead's position, its sessions' management, its messages and its name as an alias; the old
+   *  lead is ended and kept read-only. The tool and the person's handover both come here. */
+  const handOver = async (from: NodeRuntime, requirement: Requirement, summary: string): Promise<NodeRuntime> => {
+    const old = from.node;
+    const id = newId("n");
+    const now = new Date().toISOString();
+    const successor: Node = {
+      id,
+      requirementId: old.requirementId,
+      name: old.name,
+      kind: old.kind,
+      entry: true,
+      openerId: old.openerId,
+      repoId: old.repoId,
+      cwd: old.cwd,
+      branch: old.branch,
+      baseCommit: old.baseCommit,
+      brief: summary,
+      succeedsId: old.id,
+      replacedBy: null,
+      compacts: 0,
+      createdAt: now,
+    };
+    old.replacedBy = id;
+    old.entry = false;
+    requirement.leadId = id;
+    for (const m of store.data.messages) {
+      if (m.from === old.id) m.from = id;
+      if (m.to === old.id) m.to = id;
+    }
+    store.data.nodes.push(successor);
+    store.save();
+    let rt: NodeRuntime;
+    try {
+      rt = await addNode(successor);
+    } catch (e) {
+      store.data.nodes = store.data.nodes.filter((n) => n.id !== id);
+      old.replacedBy = null;
+      old.entry = true;
+      requirement.leadId = old.id;
+      store.save();
+      throw new HttpError(409, `没能建立接替会话：${sameError(e)}`);
+    }
+    try {
+      await rt.start({ prompt: summary });
+    } catch (e) {
+      log(`node ${id}: handoff successor created but did not start: ${sameError(e)}`);
+    }
+    try {
+      if (from.status === "running" || from.status === "unverified") await from.stop("terminate", rt.sessionName);
+    } catch {
+      /* the old session may already be gone */
+    }
+    schedule();
+    log(`node ${old.id}: handed over to node ${id}`);
+    return rt;
+  };
+
   const answer = async (op: string, args: unknown, from: NodeRuntime): Promise<Record<string, unknown>> => {
     const requirement = store.requirement(from.node.requirementId);
     if (!requirement) return { ok: false, error: "这个会话所属的需求不在工作台里了" };
@@ -606,9 +666,9 @@ export async function startServer(cfg: Config): Promise<Running> {
         if (repo.kind === "git" && repo.cloneStatus !== "ready") return { ok: false, error: "仓库还没有克隆好，稍后再开" };
       }
       const depth = depthOf(from.node) + 1;
-      if (depth > MAX_DEPTH) return { ok: false, error: `开启层级最多 ${MAX_DEPTH} 层，不能再往下开了` };
+      if (depth > cfg.maxDepth) return { ok: false, error: `开启层级最多 ${cfg.maxDepth} 层，不能再往下开了（人可以用 --max-depth 调高）` };
       const running = [...nodes.values()].filter((x) => x.node.requirementId === requirement.id && x.status === "running").length;
-      if (running >= MAX_RUNNING_PER_REQUIREMENT) return { ok: false, error: `这个需求同时运行的会话最多 ${MAX_RUNNING_PER_REQUIREMENT} 个，先结束一些再开` };
+      if (running >= cfg.maxSessions) return { ok: false, error: `这个需求同时运行的会话最多 ${cfg.maxSessions} 个，先结束一些再开（人可以用 --max-sessions 调高）` };
       try {
         const made = await createSession(requirement, { title, repo, brief: a.brief, base: typeof a.base === "string" ? a.base : undefined, opener: from });
         return {
@@ -680,58 +740,12 @@ export async function startServer(cfg: Config): Promise<Running> {
       const summary = typeof a.summary === "string" ? a.summary.trim() : "";
       if (!summary) return { ok: false, error: "summary 不能为空：请先总结当前工作再交接。" };
       if (summary.length > BRIEF_MAX) return { ok: false, error: `交接总结太长：最多 ${BRIEF_MAX} 个字符` };
-      const old = from.node;
-      const id = newId("n");
-      const now = new Date().toISOString();
-      const successor: Node = {
-        id,
-        requirementId: old.requirementId,
-        name: old.name,
-        kind: old.kind,
-        entry: true,
-        openerId: old.openerId,
-        repoId: old.repoId,
-        cwd: old.cwd,
-        branch: old.branch,
-        baseCommit: old.baseCommit,
-        brief: summary,
-        succeedsId: old.id,
-        replacedBy: null,
-        compacts: 0,
-        createdAt: now,
-      };
-      old.replacedBy = id;
-      old.entry = false;
-      requirement.leadId = id;
-      for (const m of store.data.messages) {
-        if (m.from === old.id) m.from = id;
-        if (m.to === old.id) m.to = id;
-      }
-      store.data.nodes.push(successor);
-      store.save();
-      let rt: NodeRuntime;
       try {
-        rt = await addNode(successor);
+        const rt = await handOver(from, requirement, summary);
+        return { ok: true, session: { id: rt.node.id, name: rt.sessionName, title: rt.node.name, directory: rt.node.cwd }, told: `新负责人「${rt.sessionName}」已经以这份交接总结开始，接替你的位置；旧会话随即结束。` };
       } catch (e) {
-        store.data.nodes = store.data.nodes.filter((n) => n.id !== id);
-        old.replacedBy = null;
-        old.entry = true;
-        requirement.leadId = old.id;
-        store.save();
-        return { ok: false, error: `没能建立接替会话：${sameError(e)}` };
+        return { ok: false, error: sameError(e) };
       }
-      try {
-        await rt.start({ prompt: summary });
-      } catch (e) {
-        log(`node ${id}: handoff successor created but did not start: ${sameError(e)}`);
-      }
-      try {
-        if (from.status === "running" || from.status === "unverified") await from.stop("terminate", rt.sessionName);
-      } catch {
-        /* the old session may already be gone */
-      }
-      schedule();
-      return { ok: true, session: { id: rt.node.id, name: rt.sessionName, title: rt.node.name, directory: rt.node.cwd }, told: `新负责人「${rt.sessionName}」已经以这份交接总结开始，接替你的位置；旧会话随即结束。` };
     }
     return { ok: false, error: `没有叫 ${op} 的操作` };
   };
@@ -1102,6 +1116,30 @@ export async function startServer(cfg: Config): Promise<Running> {
         return json(req, res, 200, { timeline });
       }
 
+      // The person hands the lead over (AT-09): with a summary of their own the new lead starts with
+      // it at once (for a lead that cannot answer); without one, a running and idle lead is asked to
+      // summarise and call handoff_session itself.
+      m = /^\/api\/nodes\/([a-z0-9_]+)\/handoff$/.exec(path);
+      if (m && req.method === "POST") {
+        const n = node(m[1]!);
+        const requirement = store.requirement(n.node.requirementId);
+        if (!requirement || !n.node.entry || n.node.replacedBy) throw new HttpError(409, "只有当前的入口负责人可以接替");
+        const body = (await readBody(req)) as { summary?: unknown };
+        const summary = typeof body.summary === "string" ? body.summary.trim() : "";
+        if (summary) {
+          if (summary.length > BRIEF_MAX) throw new HttpError(400, `交接说明太长：最多 ${BRIEF_MAX} 个字符`);
+          const rt = await handOver(n, requirement, summary);
+          return json(req, res, 200, { handedOver: true, node: rt.toJSON() });
+        }
+        if (n.status !== "running") throw new HttpError(409, "负责人没有在运行，没法请它总结：请自己写一份交接说明");
+        if (n.attention || n.agentState === "working") throw new HttpError(409, "负责人正在处理或在等你回应，等它这一轮结束再请它交接，或者自己写交接说明");
+        n.input(`\x1b[200~${HANDOFF_ASK}\x1b[201~`);
+        setTimeout(() => n.input("\r"), 150);
+        n.noteRequestDone("handoff-asked");
+        log(`node ${n.node.id}: the person asked it to hand over`);
+        return json(req, res, 200, { asked: true });
+      }
+
       m = /^\/api\/nodes\/([a-z0-9_]+)\/(start|resume|stop|seen|release|timeline)$/.exec(path);
       if (m) {
         const n = node(m[1]!);
@@ -1118,6 +1156,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         const body = (await readBody(req)) as { mode?: string; method?: string };
         if (m[2] === "start" || m[2] === "resume") {
           const resume = m[2] === "resume" || body.mode === "resume";
+          if (n.node.replacedBy) throw new HttpError(409, "这个会话已经由新会话接替，只能查看它的对话，不能再运行");
           await preparing.get(n.node.id);
           const restored = n.cwdExistsNow ? undefined : await restoreDirectory(n);
           const run = await n.start({ resume });

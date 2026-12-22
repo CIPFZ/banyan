@@ -31,6 +31,10 @@ export interface Config {
    *  channel: for instances used only to check things, so that their sessions cannot message the
    *  owner's (the channel is the whole user's; the owner keeps it as it is, 2026-12-10). */
   peerMessages: boolean;
+  /** How many sessions of one requirement may run at once, and how many levels sessions may open
+   *  under the lead; open_session refuses beyond them. */
+  maxSessions: number;
+  maxDepth: number;
   kitDir: string;
 }
 
@@ -94,7 +98,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     kitDir: resolve(flag(argv, "kit") ?? kitDefault),
     tapDir: flag(argv, "tap") ? resolve(flag(argv, "tap")!) : null,
     peerMessages: flag(argv, "peer-messages") !== "off",
+    maxSessions: Number(flag(argv, "max-sessions") ?? 8),
+    maxDepth: Number(flag(argv, "max-depth") ?? 3),
   };
+  for (const [name, value] of [["max-sessions", cfg.maxSessions], ["max-depth", cfg.maxDepth]] as const) {
+    if (!Number.isInteger(value) || value < 1) throw new Error(`--${name} 要一个正整数`);
+  }
   if (flag(argv, "permission-mode") !== undefined) throw new Error("Banyan 的会话一律以 bypassPermissions 运行，不接受 --permission-mode");
   if (!onPath(cfg.claudeCommand)) throw new Error(`找不到节点程序 ${cfg.claudeCommand}（--claude）`);
   if (!existsSync(cfg.python)) throw new Error(`找不到 hook 用的 Python：${cfg.python}（--python）`);

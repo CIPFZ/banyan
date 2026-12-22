@@ -145,7 +145,7 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
 
       <Section title="操作">
         <div className="flex flex-wrap gap-2">
-          {node.status === "none" || node.status === "exited" ? (
+          {(node.status === "none" || node.status === "exited") && !node.replacedBy ? (
             <Button size="sm" disabled={!node.cwdExists} data-action={resumable ? "resume" : "start"} onClick={() => startSession(node, resumable ? "resume" : "new")}>
               {resumable ? <RotateCcw /> : <Play />}
               {resumable ? "继续会话" : "启动 Claude Code"}
@@ -164,7 +164,7 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
           ) : null}
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
-          {running || (node.status === "exited" && resumable) ? (
+          {(running || (node.status === "exited" && resumable)) && !node.replacedBy ? (
             <button type="button" data-action="new-session" className="text-primary underline-offset-2 hover:underline" onClick={() => startSession(node, "new")}>
               另开新会话
             </button>

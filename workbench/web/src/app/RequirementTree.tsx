@@ -2,7 +2,7 @@
 // ended/replaced sessions folded underneath. A card opens that session's terminal. To the right,
 // what has lately happened in the requirement.
 import { memo, useEffect, useState } from "react";
-import { Archive, ArchiveRestore, CodeXml, EllipsisVertical, MessagesSquare, Play, Plus, RotateCcw } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, CodeXml, EllipsisVertical, MessagesSquare, Play, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusChip } from "@/components/StatusMark";
@@ -55,10 +55,25 @@ function detailOf(node: NodeInfo, messages: LedgerMessage[]): string {
   return bits.join(" · ");
 }
 
-const SessionCard = memo(function SessionCard({ node, messages, lead = false, opener }: { node: NodeInfo; messages: LedgerMessage[]; lead?: boolean; /** The title of the session that opened this one. */ opener?: string }) {
+const SessionCard = memo(function SessionCard({
+  node,
+  messages,
+  lead = false,
+  opener,
+  onHandoff,
+}: {
+  node: NodeInfo;
+  messages: LedgerMessage[];
+  lead?: boolean;
+  /** The title of the session that opened this one. */
+  opener?: string;
+  /** Opens the handover of the lead (on the lead's card only). */
+  onHandoff?: () => void;
+}) {
   const status = statusOf(node);
   const resumable = !!node.run?.prompts;
-  const canStart = node.status === "none" || node.status === "exited";
+  // A lead that was handed over is kept to be read, not run again.
+  const canStart = (node.status === "none" || node.status === "exited") && !node.replacedBy;
   const startLabel = resumable ? "继续会话" : "启动 Claude Code";
   const Icon = node.entry ? MessagesSquare : CodeXml;
   return (
@@ -80,6 +95,22 @@ const SessionCard = memo(function SessionCard({ node, messages, lead = false, op
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-semibold">{node.name}</span>
         {lead ? <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-muted-foreground">入口负责人</span> : null}
+        {onHandoff ? (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+            aria-label="换新会话接替"
+            title="换新会话接替：负责人上下文太长时，用一份交接总结开一个新会话接替它"
+            data-action="handoff"
+            onClick={(e) => {
+              e.stopPropagation();
+              onHandoff();
+            }}
+          >
+            <ArrowRightLeft />
+          </Button>
+        ) : null}
       </div>
       <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={node.sessionName}>
         {node.sessionName}
@@ -245,7 +276,7 @@ const GroupBody = memo(function GroupBody({
         <section className="min-w-0 flex-1 overflow-y-auto" aria-label="需求成员">
           {lead ? (
             <div className="mb-3">
-              <SessionCard node={lead} messages={messages} lead />
+              <SessionCard node={lead} messages={messages} lead onHandoff={putAside ? undefined : () => onDialog({ kind: "handoff", id: lead.id })} />
             </div>
           ) : null}
           {active.length ? (
