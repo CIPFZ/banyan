@@ -36,7 +36,7 @@ interface Box {
 export function rootsOf(nodes: NodeInfo[]): NodeInfo[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const entry = nodes.find((n) => n.kind === "project") ?? null;
-  const rest = nodes.filter((n) => !(n.parentId && byId.has(n.parentId)) && (!entry || n.id !== entry.id));
+  const rest = nodes.filter((n) => !(n.openerId && byId.has(n.openerId)) && (!entry || n.id !== entry.id));
   return entry ? [entry, ...rest] : rest;
 }
 
@@ -47,7 +47,7 @@ export function childrenOf(nodes: NodeInfo[]): { roots: NodeInfo[]; children: Ma
   const entry = nodes.find((n) => n.kind === "project") ?? null;
   const children = new Map<string, NodeInfo[]>();
   for (const n of nodes) {
-    const parent = n.parentId ? byId.get(n.parentId) : undefined;
+    const parent = n.openerId ? byId.get(n.openerId) : undefined;
     const under = parent ? parent.id : entry && n.id !== entry.id ? entry.id : null;
     if (under) children.set(under, [...(children.get(under) ?? []), n]);
   }

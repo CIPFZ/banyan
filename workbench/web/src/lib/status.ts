@@ -130,10 +130,3 @@ export function shortText(t: string, max = 60): string {
   const head = Math.ceil((max - 1) / 2);
   return `${t.slice(0, head)}…${t.slice(-(max - 1 - head))}`;
 }
-
-export function worktreeSummary(w: { commits: number; staged: number; unstaged: number; untracked: number } | null | undefined): string {
-  if (!w) return "工作目录不存在";
-  const pending = w.staged + w.unstaged + w.untracked;
-  const parts = [w.commits ? `已提交 ${w.commits}` : "无新提交", pending ? `未提交 ${pending}` : "无未提交改动"];
-  return parts.join(" · ");
-}

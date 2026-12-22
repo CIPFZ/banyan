@@ -213,7 +213,7 @@ export class NodeRuntime {
     private store: Store,
     private baseEnv: NodeEnv,
     private onChange: () => void,
-    /** Called when a turn ends or a run ends, so the feature's worktree can be re-read. */
+    /** Called when a turn ends or a run ends, so the session's worktree can be re-read. */
     private onTurnEnd: () => void = () => undefined,
     /** The other sessions of the requirement, running or ended. */
     private peersOf: () => Peer[] = () => [],
@@ -934,7 +934,6 @@ export class NodeRuntime {
       requirementId: this.node.requirementId,
       kind: this.node.kind,
       name: this.node.name,
-      parentId: this.node.openerId,
       repoId: this.node.repoId,
       openerId: this.node.openerId,
       entry: this.node.entry,

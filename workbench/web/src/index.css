@@ -341,7 +341,7 @@
   .tcard:focus-visible {
     @apply ring-2 ring-ring/50;
   }
-  /* What can be done from a card (start or continue the session, the feature's menu) appears
+  /* What can be done from a card (start or continue the session, the session's menu) appears
    * over its top-right corner while the card is pointed at, so that the lines of the card keep the
    * whole width. */
   .tcard-actions {

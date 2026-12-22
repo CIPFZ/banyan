@@ -64,7 +64,6 @@ export interface NodeInfo {
   requirementId: string;
   kind: "project" | "repo";
   name: string;
-  parentId: string | null;
   repoId: string | null;
   openerId: string | null;
   entry: boolean;
