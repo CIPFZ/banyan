@@ -1,5 +1,5 @@
 // Git operations Banyan performs itself: checking a registered repository, cloning an address,
-// and creating or finding the worktree of a feature. All calls are asynchronous so that a slow
+// and creating or finding the worktree of a session. All calls are asynchronous so that a slow
 // repository never blocks the workbench.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";

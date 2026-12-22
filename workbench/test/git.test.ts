@@ -1,4 +1,4 @@
-// Unit tests of the two pure helpers in src/git.ts: the slug a feature title gives to a branch and
+// Unit tests of the two pure helpers in src/git.ts: the slug a session title gives to a branch and
 // the name a Git address gives to a repository. They need no repository, server or terminal;
 // server.test.ts covers how the server uses both.
 //
@@ -51,7 +51,7 @@ const limit: readonly Row[] = [
   ["order cancel and order export again and again", "order-cancel-and-order-export-ag"],
 ];
 
-/** Nothing a branch can use is left; the server then names the branch after the feature alone. */
+/** Nothing a branch can use is left; the server then names the branch after the session id alone. */
 const unusable = ["", " ", "-", "---", "_", "…", "—", "— 订单导出 —", "接口约定", "日本語", "Привет", "🙂"];
 
 /** Accented letters keep their base letter; ß becomes ss. */

@@ -52,11 +52,10 @@ function reconcile(before: State | null, next: State): State {
   const projects = share(before.projects, next.projects);
   const repos = share(before.repos, next.repos);
   const requirements = share(before.requirements, next.requirements);
-  const features = share(before.features, next.features);
   const nodes = share(before.nodes, next.nodes);
   const messages = share(before.messages, next.messages);
-  if (projects === before.projects && repos === before.repos && requirements === before.requirements && features === before.features && nodes === before.nodes && messages === before.messages) return before;
-  return { t: "state", projects, repos, requirements, features, nodes, messages };
+  if (projects === before.projects && repos === before.repos && requirements === before.requirements && nodes === before.nodes && messages === before.messages) return before;
+  return { t: "state", projects, repos, requirements, nodes, messages };
 }
 
 function subscribe(listener: () => void): () => void {

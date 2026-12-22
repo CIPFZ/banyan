@@ -28,42 +28,11 @@ export interface Requirement {
   /** Set while the requirement is put aside: its tree and records stay, it leaves the list. */
   archivedAt?: string;
 }
-export interface WorktreeInfo {
-  branch: string;
-  commit: string;
-  commits: number;
-  staged: number;
-  unstaged: number;
-  untracked: number;
-  dirty: boolean;
-}
-export interface Feature {
-  id: string;
-  requirementId: string;
-  repoId: string;
-  title: string;
-  branch: string;
-  path: string;
-  baseCommit: string;
-  createdAt: string;
-  worktree: WorktreeInfo | null;
-}
 export interface Attention {
   kind: "permission" | "question" | "elicitation";
   summary: string;
   since: string;
   source: string;
-}
-/** A session's task (任务书): what it was opened with, in its latest version; who wrote it, and whether the session has it. */
-export interface TaskInfo {
-  text: string;
-  at: string;
-  /** The session that wrote it (a node id), or null when the person did. */
-  by: string | null;
-  /** How many versions there are. */
-  count: number;
-  /** start: the session began with it; prompt: it was brought to the session afterwards; pending: not yet. */
-  given: "start" | "prompt" | "pending";
 }
 export type RunStatus = "none" | "running" | "unverified" | "exited";
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";
@@ -96,7 +65,6 @@ export interface NodeInfo {
   kind: "project" | "repo";
   name: string;
   parentId: string | null;
-  featureId: string | null;
   repoId: string | null;
   openerId: string | null;
   entry: boolean;
@@ -121,8 +89,6 @@ export interface NodeInfo {
   mail: Mail | null;
   /** The session it sent a message to and has not heard back from since (a node id). */
   waitingFor: string | null;
-  /** The task the session was opened for, when it was. */
-  task: TaskInfo | null;
   holder: string;
   run: RunInfo | null;
   runCount: number;
@@ -145,7 +111,6 @@ export interface State {
   projects: Project[];
   repos: Repo[];
   requirements: Requirement[];
-  features: Feature[];
   nodes: NodeInfo[];
   messages: LedgerMessage[];
 }
@@ -259,10 +224,6 @@ export function nodesOf(state: State | null | undefined, requirementId: string |
 
 export function nodeById(state: State | null | undefined, id: string | null | undefined): NodeInfo | null {
   return state?.nodes.find((n) => n.id === id) ?? null;
-}
-
-export function featureOf(state: State | null | undefined, node: NodeInfo | null): Feature | null {
-  return (node?.featureId && state?.features.find((f) => f.id === node.featureId)) || null;
 }
 
 export function repoOf(state: State | null | undefined, id: string | null | undefined): Repo | null {

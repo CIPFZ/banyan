@@ -935,7 +935,6 @@ export class NodeRuntime {
       kind: this.node.kind,
       name: this.node.name,
       parentId: this.node.openerId,
-      featureId: null,
       repoId: this.node.repoId,
       openerId: this.node.openerId,
       entry: this.node.entry,
@@ -957,8 +956,6 @@ export class NodeRuntime {
       /** The latest message to or from another Claude Code session, and the session this one sent to and has not heard back from. */
       mail: this.mail,
       waitingFor: this.waitingFor,
-      /** Compatibility with the old page; there is no versioned task any more. */
-      task: null,
       lastClear: this.lastClear,
       holder: this.holder.kind,
       run: run

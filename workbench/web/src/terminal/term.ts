@@ -407,8 +407,8 @@ export class Terminals {
     return "dom";
   }
 
-  /** Drops what is kept of sessions that left the workbench (a feature, a requirement or a project
-   *  was deleted), and shows nothing when one of them was on screen. Nothing is asked for them
+  /** Drops what is kept of sessions that left the workbench (a requirement or a project was
+   *  deleted), and shows nothing when one of them was on screen. Nothing is asked for them
    *  again: there is nothing left to reach. */
   forgetMissing(live: Set<string>): void {
     for (const id of this.seen.keys()) {

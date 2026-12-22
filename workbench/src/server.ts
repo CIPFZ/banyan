@@ -178,7 +178,6 @@ export async function startServer(cfg: Config): Promise<Running> {
     projects: store.data.projects,
     repos: store.data.repos,
     requirements: store.data.requirements,
-    features: [],
     nodes: [...nodes.values()].map((n) => n.toJSON()),
     messages: store.data.messages,
   });

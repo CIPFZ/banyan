@@ -92,7 +92,7 @@ export default function App() {
   // The sessions there are, as one word that changes when one comes or goes.
   const live = useSelected((s) => s?.nodes.map((n) => n.id).join(" ") ?? "");
 
-  // A session that left the workbench (its feature, its requirement or its project was deleted)
+  // A session that left the workbench (its requirement or its project was deleted)
   // has no terminal left to show: what is kept of it is dropped, and nothing is asked of it again.
   useEffect(() => {
     if (live) terminals.forgetMissing(new Set(live.split(" ")));

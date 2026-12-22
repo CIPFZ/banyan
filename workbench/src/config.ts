@@ -14,7 +14,7 @@ export interface Config {
    *  this machine's address (the owner's decision, 2026-12-04); `127.0.0.1` keeps it to this machine. */
   host: string;
   holder: HolderKind;
-  /** Where Banyan keeps its records, node sockets, clones and feature worktrees. */
+  /** Where Banyan keeps its records, node sockets, clones and session worktrees. */
   dataDir: string;
   claudeCommand: string;
   claudeArgs: string[];

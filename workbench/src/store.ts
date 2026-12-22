@@ -64,10 +64,6 @@ export interface Node {
   /** How many times Claude Code compacted this session's context. */
   compacts: number;
   createdAt: string;
-  /** Compatibility fields for the old page; always null. */
-  featureId?: null;
-  parentId?: string | null;
-  task?: null;
 }
 
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";

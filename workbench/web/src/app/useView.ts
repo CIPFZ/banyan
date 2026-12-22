@@ -30,7 +30,7 @@ export function useView(): View {
   const node = useSelected((s) => (requirement ? (nodeById(s, route.nodeId) ?? null) : null), [requirement, route.nodeId]);
   const entry = useSelected((s) => (requirement ? (s?.nodes.find((n) => n.kind === "project" && n.requirementId === requirement.id) ?? null) : null), [requirement]);
 
-  // A place in the address bar that no longer exists (another instance, a removed feature) falls
+  // A place in the address bar that no longer exists (another instance, a deleted requirement) falls
   // back to the nearest one that does.
   useEffect(() => {
     if (!state || loggedOut || !route.projectId) return;
