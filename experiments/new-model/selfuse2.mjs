@@ -40,7 +40,7 @@ mkdirSync(EVIDENCE, { recursive: true });
 
 const startServer = () => {
   const log = openSync(join(DATA, "server.out"), "a");
-  const child = spawn(process.execPath, [SERVER, "--port", PORT, "--data", DATA, "--listen", "127.0.0.1", "--permission-mode", "default"], { detached: true, stdio: ["ignore", log, log] });
+  const child = spawn(process.execPath, [SERVER, "--port", PORT, "--data", DATA, "--listen", "127.0.0.1"], { detached: true, stdio: ["ignore", log, log] });
   child.unref();
 };
 const serverUp = async () => {

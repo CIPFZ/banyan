@@ -17,7 +17,7 @@ sh workbench/scripts/banyan.sh passwd       # 设置或修改进入口令
 sh workbench/scripts/banyan.sh stop
 ```
 
-实例默认监听本机所有地址（`0.0.0.0`），端口 `7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA`、`BANYAN_LISTEN` 改端口、数据目录和监听地址，`BANYAN_ARGS` 带上服务的其他参数（例如 `--permission-mode default`）。
+实例默认监听本机所有地址（`0.0.0.0`），端口 `7680`，数据在 `~/.banyan`，日志在 `~/.banyan/server.log`。`BANYAN_PORT`、`BANYAN_DATA`、`BANYAN_LISTEN` 改端口、数据目录和监听地址，`BANYAN_ARGS` 带上服务的其他参数（例如 `--holder tmux`）。
 
 ## 参数
 
@@ -27,7 +27,6 @@ sh workbench/scripts/banyan.sh stop
 | `--listen <地址>` | 监听地址，默认 `0.0.0.0`；`127.0.0.1` 只让本机访问 |
 | `--data <目录>` | 数据目录，默认 `~/.banyan` |
 | `--claude <程序>` | 节点启动的程序，默认优先 `tclaude`，其次是 `claude` |
-| `--permission-mode <模式>` | 传给 Claude Code 的 `--permission-mode`；留空沿用本机设置 |
 | `--pass-env A,B` | 额外传给节点的环境变量**名称** |
 | `--allow-host <地址>` | 额外放行的 `Host` |
 | `--peer-messages off` | 让这个实例的会话退出 Claude Code 会话间消息通道；只用于检查的实例 |
@@ -46,7 +45,7 @@ sh workbench/scripts/banyan.sh stop
 
 ## 会话的工具
 
-每个 Claude Code 会话通过 MCP 加载以下工具；会话的设置里已预授权这些工具，并注册了 `PreCompact` 钩子。
+每个会话都以 `bypassPermissions` 运行，不管本机 Claude Code 默认是什么；服务不接受 `--permission-mode`。每个 Claude Code 会话通过 MCP 加载以下工具；会话的设置里已预授权这些工具，并注册了 `PreCompact` 钩子。
 
 - `open_session`（title、brief，可选 repository、base）：在同一需求里开新会话。指定仓库时创建 worktree 和分支，默认从开启者当前提交切出，否则从仓库默认分支切出。brief 作为新会话第一句话；会话启动后由工作台作为输入送入终端。
 - `close_session`：结束自己的一个子孙会话，不能结束自己或其他分支的会话；结果列出仍在运行的子孙和未提交改动。

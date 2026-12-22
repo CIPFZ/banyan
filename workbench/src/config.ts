@@ -20,8 +20,6 @@ export interface Config {
   claudeArgs: string[];
   /** Extra environment variable NAMES copied from the server environment into nodes. */
   passEnv: string[];
-  /** Passed to Claude Code as `--permission-mode`; null keeps the user's own setting. */
-  permissionMode: string | null;
   /** Interpreter that runs the hook relay inside nodes. */
   python: string;
   /** Other Host header values the workbench answers to, besides its own addresses. */
@@ -88,13 +86,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): Config {
     claudeCommand: flag(argv, "claude") ?? defaultClaude(),
     claudeArgs: extra ? extra.split(" ").filter(Boolean) : [],
     passEnv,
-    permissionMode: flag(argv, "permission-mode") ?? null,
     python: flag(argv, "python") ?? "/usr/bin/python3",
     extraHosts: flags(argv, "allow-host"),
     kitDir: resolve(flag(argv, "kit") ?? kitDefault),
     tapDir: flag(argv, "tap") ? resolve(flag(argv, "tap")!) : null,
     peerMessages: flag(argv, "peer-messages") !== "off",
   };
+  if (flag(argv, "permission-mode") !== undefined) throw new Error("Banyan 的会话一律以 bypassPermissions 运行，不接受 --permission-mode");
   if (!onPath(cfg.claudeCommand)) throw new Error(`找不到节点程序 ${cfg.claudeCommand}（--claude）`);
   if (!existsSync(cfg.python)) throw new Error(`找不到 hook 用的 Python：${cfg.python}（--python）`);
   if (!existsSync(join(cfg.kitDir, "hook-relay.py"))) throw new Error(`找不到 hook-relay.py：${cfg.kitDir}（--kit）`);

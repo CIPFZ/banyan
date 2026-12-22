@@ -7,7 +7,7 @@
 2026-12-22 在本机真实 Claude Code（tclaude 0.1.10，Claude Code 2.1.303）上核对，脚本和记录在 [`experiments/new-model/`](../experiments/new-model/README.md)：
 
 - **向已退出会话发 `SendMessage`**：工具返回 `success:false` 和 `No agent named '…' is reachable.`；发送方钩子仍有 `PreToolUse`（带 `to`、`message` 参数）和 `PostToolUse`（带失败的 `tool_response`）。Banyan 可以据此把消息记为“待送达”，对方恢复或启动时再交给它。
-- **默认权限模式下的 MCP 工具**：`--permission-mode default` 下调用 `mcp__banyan__sessions` 会弹出工具授权，等待人选择，不是自动放行。在会话的 `--settings` 里写 `permissions.allow: ["mcp__banyan__sessions"]` 后，工具直接执行，不再弹授权。
+- **权限模式**：会话一律以 `bypassPermissions` 运行（负责人的决定，2026-12-22），工作台在命令行上明确传它。实测命令行参数盖过本机默认：设置里默认是 `default` 时，带参数的会话是 bypass，不带的是 manual，每步都要授权。
 - **上下文压缩钩子**：注册 `PreCompact` 后，执行 `/compact` 时钩子收到 `PreCompact` 事件（`matched: true`），可以用来在卡片上显示压缩次数。
 
 尚未核对：旧名字别名和待送达消息交给新负责人（待实现后验证）；长消息在钩子中的完整性。
@@ -29,7 +29,7 @@
 
 第一次自用（2026-12-22）：Banyan 自身的“清理旧兼容字段”。人只对负责人说了一句需求，之后没有介入，8 分钟完成：负责人自己写任务说明开成员会话，成员提交并汇报，负责人复核后发回一轮补充（删 `parentId` 和两处无人调用的旧函数），成员再提交，负责人复跑检查后向人给出结论。
 
-第二次自用（2026-12-22）：检查器“成果”里未提交文件从 porcelain 状态码改成中文状态，同一个需求里依次经历了两层开会话（成员提交后自己开只读审查会话）、负责人接替、工作台重启。15.7 分钟完成，成员按审查意见修正后提交，测试 22/22 通过。人做的事：说出需求、请负责人交接、重启后在新负责人卡片上点“继续会话”并说一句“工作台重启过”。（这次特意用 `--permission-mode default` 启动，另外批准了 39 次授权；实际使用时会话沿用本机的 bypass 设置，不会出现授权，第一次自用就是 0 次。）重启后由新负责人自己用 `sessions`、`messages` 看清情况，继续成员，成员继续审查会话，事情接着做完。两次的记录见 [`experiments/new-model/`](../experiments/new-model/README.md)。
+第二次自用（2026-12-22）：检查器“成果”里未提交文件从 porcelain 状态码改成中文状态，同一个需求里依次经历了两层开会话（成员提交后自己开只读审查会话）、负责人接替、工作台重启。15.7 分钟完成，成员按审查意见修正后提交，测试 22/22 通过。人做的事：说出需求、请负责人交接、重启后在新负责人卡片上点“继续会话”并说一句“工作台重启过”。（这次特意用 `--permission-mode default` 启动，另外批准了 39 次授权；工作台现在一律以 bypass 运行会话，不再接受别的模式。）重启后由新负责人自己用 `sessions`、`messages` 看清情况，继续成员，成员继续审查会话，事情接着做完。两次的记录见 [`experiments/new-model/`](../experiments/new-model/README.md)。
 
 两次自用暴露、还没解决的缺口：
 

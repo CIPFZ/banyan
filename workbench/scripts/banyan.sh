@@ -11,7 +11,7 @@
 # BANYAN_PORT (default 7680) and BANYAN_DATA (default ~/.banyan) say where. BANYAN_LISTEN is the
 # address to listen on (default 0.0.0.0, this machine's address included; 127.0.0.1 keeps the
 # page to this machine). BANYAN_ARGS holds further arguments of the server, for example
-# "--permission-mode default". The server starts
+# "--holder tmux". The server starts
 # with the PATH of a login shell and the names in KEEP below, not with whatever the calling
 # terminal (or an agent session inside it) happens to carry; BANYAN_PASS_ENV adds names to KEEP.
 set -eu

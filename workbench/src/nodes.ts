@@ -393,7 +393,10 @@ export class NodeRuntime {
     const name = sessionName(this.node);
     const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile, "--name", name, "--mcp-config", sessionToolsFile(this.cfg)];
     args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
-    if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
+    // Every session runs with bypassed permissions, whatever the person's own Claude Code default
+    // is: sessions open and drive each other, and one stopped at a permission prompt stops the
+    // work (the owner's decision, 2026-12-22).
+    args.push("--permission-mode", "bypassPermissions");
     // The opening brief is not passed on the command line: in this Claude Code wrapper an
     // interactive prompt given after "--" reports "Not logged in". It is sent as input once the
     // session has started and is waiting for input (see sendPendingPrompt).

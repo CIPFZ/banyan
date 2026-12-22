@@ -460,6 +460,40 @@ process.stdin.on("data", (d) => {
   }
 });
 
+test("every session is started with bypassed permissions, and another permission mode is refused", async () => {
+  assert.throws(() => loadConfig(["--claude", echo, "--permission-mode", "default"]), /bypassPermissions/);
+  // A stand-in that says what it was started with.
+  const saysArgs = join(dir, "stand-in-says-args.sh");
+  writeFileSync(saysArgs, '#!/bin/sh\nfor a in "$@"; do printf "arg:%s\\n" "$a"; done\nexec cat\n');
+  chmodSync(saysArgs, 0o755);
+  const work = await startServer(loadConfig(["--port", String(srv.address.port + 13), "--data", join(dir, "bypass-data"), "--claude", saysArgs, "--listen", "127.0.0.1"]));
+  try {
+    const projDir = mkdtempSync(join(tmpdir(), "banyan-bypass-"));
+    const now = new Date().toISOString();
+    work.store.data.projects.push({ id: "p_bypass", name: "bypass", dir: projDir, createdAt: now });
+    work.store.data.requirements.push({ id: "q_bypass", projectId: "p_bypass", title: "bypass", brief: "", createdAt: now, leadId: "n_bypass" });
+    const node = { id: "n_bypass", requirementId: "q_bypass", name: "负责人", kind: "project" as const, entry: true, openerId: null, repoId: null, cwd: projDir, branch: null, baseCommit: null, brief: null, succeedsId: null, replacedBy: null, compacts: 0, createdAt: now };
+    work.store.data.nodes.push(node);
+    const rt = new NodeRuntime(node, work.cfg, new (await import("../src/holders.js")).DirectHolder(), work.store, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" }, names: [] }, () => undefined);
+    await rt.listen();
+    try {
+      await rt.start();
+      await waitFor(() => (rt.snapshot().includes("arg:--session-id") ? true : undefined), "the stand-in's arguments");
+      // The serialized screen carries cursor movements; only the text matters here.
+      const said = rt.snapshot().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "\n").split("\n").map((l) => l.trim());
+      const at = said.indexOf("arg:--permission-mode");
+      assert.ok(at >= 0, "the session is given a permission mode");
+      assert.equal(said[at + 1], "arg:bypassPermissions");
+    } finally {
+      if (rt.status === "running") await rt.stop("terminate").catch(() => undefined);
+      await waitFor(() => (rt.status !== "running" ? true : undefined), "the stand-in to end");
+      rt.close();
+    }
+  } finally {
+    await work.close();
+  }
+});
+
 test("the tools server lists the new tools and speaks MCP", async () => {
   const { root } = await freshWorkflow("工具");
   await root.start();
