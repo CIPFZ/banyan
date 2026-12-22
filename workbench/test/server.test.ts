@@ -558,6 +558,54 @@ test("every session is started with bypassed permissions, and another permission
   }
 });
 
+test("with --holder tmux a session outlives the workbench: the same process is held again after a restart", async () => {
+  const dataDir = join(dir, "tmux-data");
+  await setPassphrase(join(dataDir, "passphrase"), PASSPHRASE);
+  const port = srv.address.port + 15;
+  const args = ["--port", String(port), "--data", dataDir, "--claude", echo, "--listen", "127.0.0.1", "--holder", "tmux"];
+  const o = `http://127.0.0.1:${port}`;
+  const login = async () => (await (await fetch(`${o}/api/login`, { method: "POST", headers: { origin: o, "content-type": "application/json" }, body: JSON.stringify({ passphrase: PASSPHRASE }) })).json()).session as string;
+  const call = async (t: string, method: string, path: string, body?: unknown) =>
+    (await fetch(`${o}${path}`, { method, headers: { origin: o, authorization: `Bearer ${t}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) })).json();
+  let first: Running | undefined = await startServer(loadConfig(args));
+  let second: Running | undefined;
+  try {
+    const t = await login();
+    const project = (await call(t, "POST", "/api/projects", { name: "tmux" })).project;
+    const { root } = await call(t, "POST", "/api/requirements", { projectId: project.id, title: "挺过重启" });
+    await call(t, "POST", `/api/nodes/${root.id}/start`, {});
+    const before = first.nodes.get(root.id)!;
+    const pid = before.lastRun!.pid;
+    before.input("before-restart\r");
+    await waitFor(() => (before.snapshot().includes("before-restart") ? true : undefined), "the input echoed");
+
+    await first.close();
+    first = undefined;
+    process.kill(pid, 0); // the process lives on without the workbench
+
+    second = await startServer(loadConfig(args));
+    const after = second.nodes.get(root.id)!;
+    assert.equal(after.status, "running", "held again, not shown as ended");
+    assert.equal(after.lastRun!.pid, pid, "the same process");
+    assert.equal(after.lastRun!.endedAt, undefined);
+    await waitFor(() => (after.snapshot().includes("before-restart") ? true : undefined), "its screen comes back");
+    after.input("after-restart\r");
+    await waitFor(() => (after.snapshot().includes("after-restart") ? true : undefined), "input reaches it after the restart");
+
+    await after.stop("terminate");
+    await waitFor(() => (after.status === "exited" ? true : undefined), "the session ends when ended");
+    assert.throws(() => process.kill(pid, 0), "its process is gone");
+  } finally {
+    await first?.close();
+    await second?.close();
+    try {
+      execFileSync("tmux", ["-S", join(dataDir, "tmux.sock"), "kill-server"], { stdio: "ignore" });
+    } catch {
+      /* no server left */
+    }
+  }
+});
+
 test("the tools server lists the new tools and speaks MCP", async () => {
   const { root } = await freshWorkflow("工具");
   await root.start();

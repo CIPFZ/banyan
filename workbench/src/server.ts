@@ -258,10 +258,10 @@ export async function startServer(cfg: Config): Promise<Running> {
     if (changed) schedule();
   };
   // Running sessions are the ones that change: every few seconds. All of them now and then, since a
-  // person may commit in a worktree with no session running.
+  // person may commit in a worktree with no session running. Also with no page open: the sessions'
+  // own `sessions` tool reports it.
   let sweeps = 0;
   const workTimer = setInterval(() => {
-    if (!controlClients.size) return;
     sweeps++;
     if (sweeps % 8 === 0) return void readWork();
     const running = [...nodes.values()].filter((x) => x.status === "running" && x.node.branch).map((x) => x.node.id);
@@ -293,6 +293,8 @@ export async function startServer(cfg: Config): Promise<Running> {
     await n.reconcile();
   }
   for (const repo of store.data.repos) if (repo.kind === "git" && repo.cloneStatus === "pending") void cloneRepo(repo);
+  // What the sessions made is known again at once after a restart, not only once a page connects.
+  void readWork();
 
   const registerOwnRepository = async (project: Project): Promise<Repo | null> => {
     if (store.data.repos.some((r) => r.projectId === project.id)) return null;

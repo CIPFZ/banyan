@@ -1,0 +1,54 @@
+{
+ "at": "2026-12-22T14:43:05.955Z",
+ "beforeRestart": [
+  {
+   "name": "负责人-6ffvlh",
+   "pid": 2090058,
+   "status": "running",
+   "state": "waiting"
+  },
+  {
+   "name": "慢任务-0gbiks",
+   "pid": 2090540,
+   "status": "running",
+   "state": "working"
+  }
+ ],
+ "downSeconds": 1.1,
+ "afterRestart": [
+  {
+   "name": "负责人-6ffvlh",
+   "pid": 2090058,
+   "status": "running",
+   "state": "unknown"
+  },
+  {
+   "name": "慢任务-0gbiks",
+   "pid": 2090540,
+   "status": "running",
+   "state": "unknown"
+  }
+ ],
+ "report": {
+  "from": "慢任务-0gbiks",
+  "to": "负责人-6ffvlh",
+  "status": "delivered",
+  "at": "2026-12-22T14:44:33.921Z"
+ },
+ "memberWork": {
+  "ahead": 1,
+  "commits": [
+   "slow done"
+  ]
+ },
+ "leadHeardIt": true,
+ "holds": {
+  "samePids": true,
+  "runningAfterRestart": true,
+  "memberFinishedAlone": true,
+  "reportInLedger": true,
+  "leadHeardIt": true,
+  "hooksAfterRestart": true
+ },
+ "allHold": true
+}
