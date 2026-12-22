@@ -61,6 +61,8 @@ export type StopMethod = "esc" | "ctrl-c" | "sigint" | "sigterm" | "sigkill" | "
 type Listener = (msg: object) => void;
 
 const DIALOG_FOOTER = /Esc to cancel/;
+/** Claude Code's question whether the session's folder is trusted (2.1.303). */
+const TRUST_PROMPT = /Is this a project you created or one you trust[\s\S]*Yes, I trust this folder/;
 const MAX_SOCKET_PATH = 100;
 
 function short(s: unknown, n = 90): string {
@@ -767,15 +769,31 @@ export class NodeRuntime {
     this.trustTimer = setTimeout(() => {
       this.trustTimer = null;
       if (this.trustAnswered || !this.handle) return;
-      const text = this.visibleText();
-      if (/Is this a project you created or one you trust/.test(text) && /Yes, I trust this folder/.test(text)) {
-        this.trustAnswered = true;
-        this.handle.write("\x1b[B\r");
-        this.note("server", "answered the folder trust prompt with yes", "info");
-        this.onChange();
-      }
+      if (!TRUST_PROMPT.test(this.visibleText())) return;
+      this.trustAnswered = true;
+      void this.answerTrust();
     }, 400);
     this.trustTimer.unref();
+  }
+
+  /** Enter is pressed only while "Yes" is the selected choice: keys pressed blindly, at the same
+   *  moment as a person's, once selected "No, exit" and ended the session. */
+  private async answerTrust(): Promise<void> {
+    for (let i = 0; i < 6 && this.handle; i++) {
+      const text = this.visibleText();
+      if (!TRUST_PROMPT.test(text)) return; // answered meanwhile (by the person)
+      if (/❯\s*(\d\.\s*)?Yes, I trust this folder/.test(text)) {
+        this.handle.write("\r");
+        this.note("server", "answered the folder trust prompt with yes", "info");
+        this.onChange();
+        return;
+      }
+      this.handle.write("\x1b[B");
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    // Could not tell which choice is selected: left to the person.
+    this.trustAnswered = false;
+    this.note("server", "folder trust prompt left to the person: the selected choice could not be read", "info");
   }
 
   /** Sends the opening brief once the session has started. Bracketed paste keeps newlines from

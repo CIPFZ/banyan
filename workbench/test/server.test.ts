@@ -391,6 +391,75 @@ test("handoff_session replaces the lead, inherits descendants and aliases, and o
   }
 });
 
+test("the folder trust prompt is answered with Enter only while Yes is selected, also when a person presses keys too", async () => {
+  // A stand-in for Claude Code's trust question: Down moves the selection, Enter takes it.
+  const trustStandIn = join(dir, "stand-in-trust.mjs");
+  writeFileSync(
+    trustStandIn,
+    `#!/usr/bin/env node
+let sel = 0;
+const draw = () => process.stdout.write("\\x1b[2J\\x1b[HAccessing workspace:\\r\\nQuick safety check: Is this a project you created or one you trust?\\r\\n" + (sel === 0 ? "❯ No, exit\\r\\n  Yes, I trust this folder" : "  No, exit\\r\\n❯ Yes, I trust this folder") + "\\r\\nEnter to confirm · Esc to cancel\\r\\n");
+process.stdin.setRawMode(true);
+draw();
+process.stdin.on("data", (d) => {
+  const s = d.toString();
+  if (s.includes("\\x1b[B")) { sel = 1 - sel; draw(); }
+  if (s.includes("\\r")) {
+    if (sel === 1) { process.stdout.write("\\x1b[2J\\x1b[HTRUSTED\\r\\n"); process.stdin.removeAllListeners("data"); process.stdin.on("data", () => {}); }
+    else { process.stdout.write("EXITED\\r\\n"); process.exit(1); }
+  }
+});
+`,
+  );
+  chmodSync(trustStandIn, 0o755);
+  const dataDir = join(dir, "trust-data");
+  const work = await startServer(loadConfig(["--port", String(srv.address.port + 11), "--data", dataDir, "--claude", trustStandIn, "--listen", "127.0.0.1"]));
+  const nodes: NodeRuntime[] = [];
+  try {
+    for (const personToo of [false, true]) {
+      const projDir = mkdtempSync(join(tmpdir(), "banyan-trust-"));
+      const p = { id: "p_trust" + (personToo ? "b" : "a"), name: "信任", dir: projDir, createdAt: new Date().toISOString() };
+      work.store.data.projects.push(p);
+      work.store.data.requirements.push({ id: `q_trust${personToo ? "b" : "a"}`, projectId: p.id, title: "信任", brief: "", createdAt: p.createdAt, leadId: `n_trust${personToo ? "b" : "a"}` });
+      const node = {
+        id: `n_trust${personToo ? "b" : "a"}`,
+        requirementId: `q_trust${personToo ? "b" : "a"}`,
+        name: "负责人",
+        kind: "project" as const,
+        entry: true,
+        openerId: null,
+        repoId: null,
+        cwd: projDir,
+        branch: null,
+        baseCommit: null,
+        brief: null,
+        succeedsId: null,
+        replacedBy: null,
+        compacts: 0,
+        createdAt: p.createdAt,
+      };
+      work.store.data.nodes.push(node);
+      const rt = new NodeRuntime(node, work.cfg, new (await import("../src/holders.js")).DirectHolder(), work.store, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" }, names: [] }, () => undefined);
+      await rt.listen();
+      nodes.push(rt);
+      await rt.start();
+      await waitFor(() => (rt.snapshot().includes("Yes, I trust this folder") ? true : undefined), "the trust prompt");
+      // A person presses Down at the same moment the workbench is about to answer.
+      if (personToo) rt.input("\x1b[B");
+      await waitFor(() => (rt.snapshot().includes("TRUSTED") || rt.snapshot().includes("EXITED") || rt.status === "exited" ? true : undefined), "an answer");
+      assert.ok(rt.snapshot().includes("TRUSTED"), `the folder is trusted${personToo ? " even with the person's key" : ""}`);
+      assert.equal(rt.status, "running");
+    }
+  } finally {
+    for (const rt of nodes) {
+      if (rt.status === "running") await rt.stop("terminate").catch(() => undefined);
+      await waitFor(() => (rt.status !== "running" ? true : undefined), "the stand-in to end");
+      rt.close();
+    }
+    await work.close();
+  }
+});
+
 test("the tools server lists the new tools and speaks MCP", async () => {
   const { root } = await freshWorkflow("工具");
   await root.start();
