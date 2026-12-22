@@ -4,7 +4,7 @@
 //
 //   BANYAN_CDP=http://127.0.0.1:9230 BANYAN_PASSPHRASE=… BANYAN_PORT=7696 \
 //     BANYAN_CANDIDATE=~/banyan-selfuse/banyan node experiments/new-model/selfuse.mjs
-import { mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { chromium } from "../../workbench/node_modules/playwright-core/index.mjs";
@@ -101,17 +101,22 @@ const out = { at: new Date().toISOString(), candidate: CANDIDATE, candidateHead:
 const project = (await api("POST", "/api/projects", { name: `自用 ${new Date().toTimeString().slice(0, 8)}`, dir: CANDIDATE })).project;
 await sleep(500);
 const repo = (await state()).repos.find((r) => r.projectId === project.id);
+// Another task, and a setup command for the repository, can be given in a JSON file:
+// { "title": …, "brief": …, "ask": [lines], "setup": "…" }.
+const TASK = process.env.BANYAN_TASK_FILE ? JSON.parse(readFileSync(process.env.BANYAN_TASK_FILE, "utf8")) : null;
+if (TASK?.setup && repo) await api("PATCH", `/api/repos/${repo.id}`, { name: repo.name, note: repo.note, setup: TASK.setup });
+out.setup = TASK?.setup ?? null;
 out.repo = repo ? { name: repo.name, location: repo.location } : null;
 const requirement = (await api("POST", "/api/requirements", {
   projectId: project.id,
-  title: "清理旧兼容字段",
-  brief: "新模型重构后，workbench 的服务端状态和页面类型里还留着旧模型的兼容字段，要删干净。",
+  title: TASK?.title ?? "清理旧兼容字段",
+  brief: TASK?.brief ?? "新模型重构后，workbench 的服务端状态和页面类型里还留着旧模型的兼容字段，要删干净。",
 })).requirement;
 const lead = (await state()).nodes.find((n) => n.requirementId === requirement.id && n.entry);
 out.lead = { id: lead.id, name: lead.sessionName };
 
 // The one thing the person says.
-const ASK = [
+const ASK = TASK ? TASK.ask.join("\n") : [
   "需求：Banyan 换成新模型（需求是群、会话、消息簿、接替）之后，workbench 里还留着旧模型的兼容字段，请把它们删干净。",
   "已知的有：服务端推给页面的状态里的 features: []；会话 toJSON 里的 parentId、featureId、task；store.ts 里 Node 的 featureId、parentId、task 可选字段；页面 web/src/lib/api.ts 里的 Feature、TaskInfo、WorktreeInfo 类型、State.features、NodeInfo 的 featureId/parentId/task、featureOf 函数，以及用到它们的地方。可能还有别的，自己查。",
   "要求：行为不变；workbench 里 npm run typecheck 和 npm test 都要通过；用 git 提交，不要 push。",
@@ -180,6 +185,11 @@ try {
     entry.requests = (await timeline(n.id)).filter((e) => e.event === "request" || e.event === "message").map((e) => `${e.event}: ${e.detail}`);
     await show(n.id).catch(() => undefined);
     entry.screen = tail(await screen(n.id).catch(() => ""), 60);
+    // Its own dependencies, or another checkout's borrowed through a link.
+    if (n.branch) entry.nodeModules = git(n.cwd, "rev-parse", "--show-toplevel").startsWith("ERR") ? null : (() => { try { return lstatSync(join(n.cwd, "workbench", "node_modules")).isSymbolicLink() ? "symlink" : "own"; } catch { return "none"; } })();
+    entry.setup = n.setup ? { status: n.setup.status, exitCode: n.setup.exitCode } : null;
+    // How often it looked at messages or sessions: polling shows as many of these.
+    entry.looks = entry.requests.filter((r) => /^request: (messages|sessions)$/.test(r)).length;
     out.sessions.push(entry);
   }
   out.messages = s.messages.filter((m) => m.requirementId === requirement.id).map((m) => ({ from: m.fromName, to: m.toName, status: m.status, text: m.text.slice(0, 600) }));

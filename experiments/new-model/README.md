@@ -13,6 +13,7 @@
 | [probe-resume.mjs](probe-resume.mjs) | 真实 Claude Code 上：负责人结束成员后用 `resume_session` 继续它，再发消息，成员在原对话里回答 | [记录](evidence/20261222T093814-probe-resume.json) |
 | [selfuse.mjs](selfuse.mjs) | 自用：Banyan 自身的“清理旧兼容字段”，人只对负责人说一句需求，脚本只观察 | [记录](evidence/20261222T094723-selfuse.json) |
 | [probe-ui-work.mjs](probe-ui-work.mjs) | 真实浏览器：会话的成果在卡片（已提交 1 · 未提交 1）和检查器（提交列表、未提交的文件）里，开启者按标题写出 | [记录](evidence/20261222T105435-probe-ui-work.json)，[卡片](evidence/20261222T105435-ui-work-card.png)，[检查器](evidence/20261222T105435-ui-work-inspector.png) |
+| [selfuse.mjs](selfuse.mjs) + [selfuse3-task.json](selfuse3-task.json) | 第三次自用：`sessions` 工具带上成果；仓库登记了准备命令，检查新 worktree 的依赖和负责人是否轮询 | [记录](evidence/20261222T142334-selfuse.json) |
 | [selfuse2.mjs](selfuse2.mjs) | 第二次自用：两层开会话、负责人接替、工作台重启放在同一个需求里；脚本只在这几处和授权提示上替人做事，并计数 | [记录](evidence/20261222T121050-selfuse2.json) |
 | [probe-ui-lifecycle.mjs](probe-ui-lifecycle.mjs) | 真实浏览器：从菜单归档需求、在“已归档”里打开并恢复、从菜单删除并确认 | [记录](evidence/20261222T094159-probe-ui-lifecycle.json) |
 
@@ -29,6 +30,7 @@
 - 自用（实例不带权限模式，即本机的 bypass）：人介入 0 次，用时 8.3 分钟。负责人调用 `repositories`、`open_session` 开成员，任务说明写了背景、清单、约束、怎样算完和汇报内容；成员提交 `30efcc7` 并汇报，把 `parentId` 标为“页面在读，先保留”；负责人在成员目录里复核、复跑 typecheck 和测试后，用 SendMessage 发回一轮补充（`treeLayout.ts` 改读 `openerId` 后删 `parentId`，删无人调用的 `worktreeInfo`/`worktreeSummary`）；成员提交 `6cf146b` 再汇报；负责人复跑后向人给出结论和有意保留的项。三条消息都记在消息簿里。另行复核：成员分支上 typecheck 通过、测试 19/19 通过。
 - 第二次自用：15.7 分钟完成。负责人开成员；人请负责人交接，新负责人接位；成员提交 `399a55b` 后用 `open_session`（`base` 为它的提交）开只读审查会话；审查进行中重启工作台，四个会话全部结束。人在新负责人卡片上继续它并说“工作台重启过”，新负责人用 `sessions`/`messages` 看清情况、`resume_session` 继续成员，成员继续审查会话，审查意见（两处要改）回到成员，成员修正提交 `4e31cb1` 后向新负责人汇报。另行复核：typecheck 通过，测试 22/22 通过。这一轮特意用 `--permission-mode default` 启动工作台，所以另有 39 次授权由人批准（成员 29、负责人 9、审查 1）；工作台现在一律以 `bypassPermissions` 运行会话，不再接受 `--permission-mode`，不会出现授权。成员为跑测试软链了另一个检出的 `node_modules`；负责人等汇报时反复调用 `messages`/`sessions` 轮询。
 - 这一轮之前有一次失败：负责人第一次在新目录启动时，工作台的信任提示自动回答（盲按“下 + 回车”）和脚本的按键交错，选中了“No, exit”，负责人退出。已改为只在确认选中“Yes”时回车，并加了测试。
+- 第三次自用：4 分钟完成，人介入 0 次。仓库登记了准备命令（`cd workbench && npm ci … && npm --prefix web ci …`），成员的 worktree 先执行它（8 秒，成功）再启动，成员用的是自己目录里的 `node_modules`；负责人和成员等待时调用 `messages`/`sessions` 都是 0 次（第二次自用时负责人约 10 次）。成员提交 `9a08830` 并汇报，负责人看过全部改动、复跑 typecheck 和测试（25/25）后给人结论，合不合由人定。
 - 需求生命周期：归档后需求进入边栏“已归档”，打开后标题旁的按钮可恢复；删除经确认框完成，记录移出工作台。页面没有错误。
 
 ## 还没核对

@@ -1,0 +1,11 @@
+{
+  "title": "sessions 工具带上成果",
+  "brief": "banyan 的 sessions 工具返回每个会话的成果（起始提交之后的提交数、最近一次提交、未提交的文件数），让负责人不用进目录跑 git 也能知道成员做到哪了。",
+  "setup": "cd workbench && npm ci --no-audit --no-fund && npm --prefix web ci --no-audit --no-fund",
+  "ask": [
+    "需求：banyan 给会话的 sessions 工具，现在列出每个会话的名字、状态、开启者、分支等，但看不出它做了什么。请让它对带分支的会话再返回成果：起始提交之后有几个提交、最近一次提交（提交号前 8 位和标题）、未提交的文件有几个。没有分支的会话不返回这一项。",
+    "工作台服务端已经在读每个会话的成果（workbench/src/server.ts 里的 work，来自 workbench/src/git.ts 的 sessionWork），sessions 的回答在 server.ts 的 answer 里组装。",
+    "要求：只改 sessions 的回答，其他行为不变；在 workbench/test/server.test.ts 里补测试；workbench 里 npm run typecheck 和 npm test 都要通过；用 git 提交，不要 push。",
+    "分工：你是负责人，不要自己改代码。用 banyan 的 open_session 开一个成员会话在 banyan 仓库里做，任务说明写清楚，并要求它做完用 SendMessage 向你汇报提交号和测试结果。收到汇报后你自己核对，再告诉我结论。"
+  ]
+}
