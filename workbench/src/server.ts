@@ -535,6 +535,13 @@ export async function startServer(cfg: Config): Promise<Running> {
       store.data.repos
         .filter((r) => r.projectId === requirement.projectId)
         .map((r) => ({ id: r.id, name: r.name, note: r.note, ready: r.kind !== "git" || r.cloneStatus === "ready" }));
+    // What a session with a branch has made, once the workbench has read it.
+    const workInfo = (x: NodeRuntime) => {
+      const w = x.node.branch ? work.get(x.node.id) : undefined;
+      if (!w) return {};
+      const last = w.commits[0];
+      return { work: { ahead: w.ahead, lastCommit: last ? { hash: last.hash.slice(0, 8), subject: last.subject } : null, uncommitted: w.uncommitted.length } };
+    };
     const sessionInfo = (x: NodeRuntime) => {
       const j = x.toJSON();
       const opener = x.node.openerId ? store.current(x.node.openerId) ?? store.node(x.node.openerId) : undefined;
@@ -552,6 +559,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         succeeds: x.node.succeedsId ? store.node(x.node.succeedsId)?.name ?? null : null,
         replacedBy: x.node.replacedBy ? store.node(x.node.replacedBy)?.name ?? null : null,
         ...(x.node.setup ? { setup: { command: x.node.setup.command, status: x.node.setup.status } } : {}),
+        ...workInfo(x),
         yourself: j.id === from.node.id,
         openedByYou: x.node.openerId === from.node.id,
       };

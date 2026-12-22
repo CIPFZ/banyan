@@ -255,7 +255,7 @@ test("a repository's setup command runs in a new worktree before the session sta
   }
 });
 
-test("what a session made is in the state: its commits since its base and its uncommitted files", async () => {
+test("what a session made is in the state and in sessions: its commits since its base and its uncommitted files", async () => {
   const { repo, root } = await freshWorkflow("成果");
   await root.start();
   let child: NodeRuntime | undefined;
@@ -273,6 +273,8 @@ test("what a session made is in the state: its commits since its base and its un
       return null;
     })();
     assert.deepEqual(first && { ahead: first.ahead, commits: first.commits.length, uncommitted: first.uncommitted.length }, { ahead: 0, commits: 0, uncommitted: 0 });
+    const sessionsWork = async (n: NodeRuntime) => (await askAs(root, "sessions")).sessions.find((s: any) => s.id === n.node.id);
+    assert.deepEqual((await sessionsWork(child)).work, { ahead: 0, lastCommit: null, uncommitted: 0 }, "sessions shows a new session has made nothing");
 
     writeFileSync(join(child.node.cwd, "a.txt"), "a\n");
     commit(child.node.cwd, "add a");
@@ -292,6 +294,17 @@ test("what a session made is in the state: its commits since its base and its un
     assert.deepEqual(read.uncommitted, ["?? dirty.txt"]);
     // The lead has no branch, so nothing is read for it.
     assert.equal((await api("GET", "/api/state")).nodes.find((n: any) => n.id === root.node.id).work, null);
+    // The sessions tool tells the same: how many commits, the newest one's short hash and subject, how many files are not committed.
+    const head = git(child.node.cwd, "rev-parse", "HEAD");
+    writeFileSync(join(child.node.cwd, "README.md"), "# changed\n");
+    await hook(child, "Stop");
+    let listed: any = null;
+    for (let i = 0; i < 100 && !(listed?.work?.uncommitted === 2); i++) {
+      listed = await sessionsWork(child);
+      await sleep(50);
+    }
+    assert.deepEqual(listed.work, { ahead: 2, lastCommit: { hash: head.slice(0, 8), subject: "add b" }, uncommitted: 2 });
+    assert.ok(!("work" in (await sessionsWork(root))), "a session without a branch has no work in sessions");
   } finally {
     await stopAll(child, root);
   }
