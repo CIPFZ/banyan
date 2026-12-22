@@ -1,0 +1,33 @@
+{
+ "at": "2026-12-22T09:21:22.226Z",
+ "groupView": true,
+ "leadCard": "负责人入口负责人负责人-yk7qa5未启动还没有启动",
+ "newSessionButton": true,
+ "createdSession": {
+  "id": "n_4e7w4pzdt7",
+  "name": "界面成员-4pzdt7",
+  "title": "界面成员",
+  "status": "none",
+  "openerId": null
+ },
+ "enteredTerminal": true,
+ "terminalReady": true,
+ "nodeOnScreen": "界面成员",
+ "reloadedToSession": true,
+ "terminalAfterReload": true,
+ "backToGroup": true,
+ "archived": true,
+ "holds": {
+  "groupView": true,
+  "leadCard": true,
+  "newSessionButton": true,
+  "dialogCreatedSession": true,
+  "enteredTerminal": true,
+  "reloadedToSession": true,
+  "backToGroup": true,
+  "archived": true,
+  "noPageErrors": true
+ },
+ "allHold": true,
+ "pageErrors": []
+}

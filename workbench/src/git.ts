@@ -111,6 +111,30 @@ export async function headCommit(repo: string): Promise<string> {
   }
 }
 
+/** Resolves a branch, tag or commit to the commit it names. */
+export async function resolveCommit(repo: string, ref: string): Promise<string> {
+  try {
+    return (await git(["rev-parse", "--verify", `${ref}^{commit}`], { cwd: repo })).trim();
+  } catch {
+    throw new GitError(`找不到提交或分支：${ref}`);
+  }
+}
+
+/** Paths with uncommitted changes in a worktree (empty when clean or not a worktree). */
+export async function uncommittedFiles(path: string): Promise<string[]> {
+  if (!existsSync(join(path, ".git"))) return [];
+  try {
+    const out = await git(["status", "--porcelain"], { cwd: path, timeout: 60_000 });
+    return out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.slice(3).trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function branchExists(repo: string, branch: string): Promise<boolean> {
   try {
     await git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: repo });
@@ -150,8 +174,13 @@ export function branchSlug(text: string): string {
  * exist yet and the directory must not exist.
  */
 export async function addWorktree(repo: string, path: string, branch: string): Promise<string> {
+  return addWorktreeAt(repo, path, branch, "HEAD");
+}
+
+/** Creates a worktree with a new branch at a given commit-ish. */
+export async function addWorktreeAt(repo: string, path: string, branch: string, commit: string): Promise<string> {
   try {
-    await git(["worktree", "add", "-q", "-b", branch, path, "HEAD"], { cwd: repo, timeout: 10 * 60_000 });
+    await git(["worktree", "add", "-q", "-b", branch, path, commit], { cwd: repo, timeout: 10 * 60_000 });
   } catch (e) {
     await rm(path, { recursive: true, force: true });
     throw e instanceof GitError ? e : new GitError((e as Error).message);

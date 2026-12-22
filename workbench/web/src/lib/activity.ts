@@ -43,8 +43,8 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
     }
     case "UserPromptSubmit":
       // A turn a message of another session started is not a prompt of the person's; the line after it says what came.
-      // The task the session began with is said to be that, not a prompt of the person's.
-      if (detail === "任务书") return { text: "按任务书开始工作", kind: "info", group: "task" };
+      // The brief the session began with is said to be that, not a prompt of the person's.
+      if (detail === "任务说明") return { text: "按任务说明开始工作", kind: "info", group: "task" };
       return /另一个会话/.test(detail) ? null : { text: "收到你的消息", kind: "info", group: "prompt" };
     case "Stop":
       return { text: "已回复，等你继续", kind: "waiting", group: "reply" };
@@ -62,9 +62,9 @@ export function describe(e: RequirementEvent): { text: string; kind: Activity["k
       if (resumed) return { text: `让会话「${resumed[1]}」接着原来的对话运行`, kind: "info", group: "resume" };
       return null;
     }
-    // A later version of the task reached the session.
-    case "task":
-      return { text: "拿到了任务书的新一版", kind: "info", group: "task" };
+    // PreCompact: the session's context was compacted.
+    case "PreCompact":
+      return { text: `压缩了上下文（第 ${detail.match(/\d+/)?.[0] ?? "?"} 次）`, kind: "info", group: "compact" };
     case "PreToolUse":
       return detail.startsWith("AskUserQuestion") && e.effect === "raise" ? { text: "提出了一个问题", kind: "waiting", group: "question" } : null;
     case "Notification":

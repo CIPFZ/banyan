@@ -1,0 +1,62 @@
+{
+ "at": "2026-12-22T07:31:48.662Z",
+ "planner": {
+  "id": "n_5y6eai6zsu",
+  "name": "项目-CC-ai6zsu"
+ },
+ "settingsEdited": {
+  "path": "/root/.banyan-verify-new/nodes/n_5y6eai6zsu/settings.json",
+  "permissions": {
+   "allow": [
+    "mcp__banyan__sessions"
+   ]
+  },
+  "hasPreCompact": true
+ },
+ "preauthorized": {
+  "attention": null,
+  "screen": " ▐▛███▛█   Claude Code v2.1.303\n▝▜██████▀  Opus 5 with high effort · API Usage Billing\n ▝▝   ▝▝   ~/.banyan-verify-samples-new\n❯ 请调用 banyan 的 sessions 工具，把返回的原文完整告诉我。\n  Thought for 11s, called banyan\n● {\n   \"ok\": true,\n   \"requirement\": {\n    \"id\": \"q_wysn9mxrhs\",\n    \"title\": \"设置探针\"\n   },\n   \"sessions\": [\n    {\n     \"id\": \"n_5y6eai6zsu\",\n     \"name\": \"项目-CC-ai6zsu\",\n     \"title\": \"项目 CC\",\n     \"kind\": \"project\",\n     \"status\": \"running\",\n     \"state\": \"working\",\n     \"directory\": \"/root/.banyan-verify-samples-new\",\n     \"task\": false,\n     \"yourself\": true,\n     \"openedByYou\": false\n    }\n   ]\n  }\n✻ Churned for 12s · done 7:32 AM\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 项目-CC-ai6zsu ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts",
+  "timeline": [
+   {
+    "at": "2026-12-22T07:31:59.116Z",
+    "event": "PreToolUse",
+    "detail": "mcp__banyan__sessions",
+    "matched": true,
+    "effect": "info"
+   },
+   {
+    "at": "2026-12-22T07:31:59.132Z",
+    "event": "request",
+    "detail": "sessions",
+    "matched": true,
+    "effect": "info"
+   },
+   {
+    "at": "2026-12-22T07:31:59.166Z",
+    "event": "PostToolUse",
+    "detail": "mcp__banyan__sessions",
+    "matched": true,
+    "effect": "info"
+   }
+  ]
+ },
+ "compact": {
+  "event": {
+   "at": "2026-12-22T07:32:19.288Z",
+   "event": "PreCompact",
+   "detail": "",
+   "matched": true,
+   "effect": "info"
+  },
+  "timelineAfter": [
+   {
+    "at": "2026-12-22T07:32:19.288Z",
+    "event": "PreCompact",
+    "detail": "",
+    "matched": true,
+    "effect": "info"
+   }
+  ],
+  "screen": " ▐▛███▛█   Claude Code v2.1.303\n▝▜██████▀  Opus 5 with high effort · API Usage Billing\n ▝▝   ▝▝   ~/.banyan-verify-samples-new\n❯ 请调用 banyan 的 sessions 工具，把返回的原文完整告诉我。\n  Thought for 11s, called banyan\n● {\n   \"ok\": true,\n   \"requirement\": {\n    \"id\": \"q_wysn9mxrhs\",\n    \"title\": \"设置探针\"\n   },\n   \"sessions\": [\n    {\n     \"id\": \"n_5y6eai6zsu\",\n     \"name\": \"项目-CC-ai6zsu\",\n     \"title\": \"项目 CC\",\n     \"kind\": \"project\",\n     \"status\": \"running\",\n     \"state\": \"working\",\n     \"directory\": \"/root/.banyan-verify-samples-new\",\n     \"task\": false,\n     \"yourself\": true,\n     \"openedByYou\": false\n    }\n   ]\n  }\n✻ Churned for 12s · done 7:32 AM\n❯ 请用一句话回答：1+1 等于几？不要调用工具。\n● 1+1 等于 2。\n✻ Baked for 6s · done 7:32 AM\n❯ /compact\n· Compacting conversation… (0s)\n  ⎿  Tip: Double-tap esc to rewind the code and/or conversation to a previous point in time\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 项目-CC-ai6zsu ─\n❯\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · esc to interrupt"
+ }
+}

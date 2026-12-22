@@ -15,7 +15,7 @@ import { Sidebar, type DialogKind } from "@/app/Sidebar";
 import { Switcher } from "@/app/Switcher";
 import { TerminalStage } from "@/app/TerminalStage";
 import { Toolbar } from "@/app/Toolbar";
-import { NewFeatureDialog, NewProjectDialog, NewRequirementDialog, RepoDialog } from "@/app/dialogs";
+import { NewProjectDialog, NewRequirementDialog, NewSessionDialog, RepoDialog } from "@/app/dialogs";
 import { LifecycleDialogs } from "@/app/lifecycle";
 import { terminals } from "@/terminal/term";
 import { Home } from "@/app/pages/Home";
@@ -23,7 +23,7 @@ import { Overview } from "@/app/pages/Overview";
 import { useView } from "@/app/useView";
 import { LIMITS, getLayout, useLayout } from "@/state/layout";
 import { addChord, addPlain, isCommand } from "@/state/shortcuts";
-import { featureOf, repoOf } from "@/lib/api";
+import { repoOf } from "@/lib/api";
 import { logout, markSeen, start, useConnected, useLoggedOut, useSelected } from "@/state/store";
 
 function logoutNow(): void {
@@ -87,8 +87,7 @@ export default function App() {
     [activeId],
     (a, b) => a === b || (a.length === b.length && a.every((x, i) => x.node === b[i]!.node && x.kind === b[i]!.kind && x.text === b[i]!.text)),
   );
-  // What the session's bar says of its feature and its repository: the same as before while they did not change.
-  const feature = useSelected((s) => (node ? featureOf(s, node) : null), [node]);
+  // What the session's bar says of its repository: the same as before while it did not change.
   const repo = useSelected((s) => (node ? repoOf(s, node.repoId) : null), [node]);
   // The sessions there are, as one word that changes when one comes or goes.
   const live = useSelected((s) => s?.nodes.map((n) => n.id).join(" ") ?? "");
@@ -99,7 +98,7 @@ export default function App() {
     if (live) terminals.forgetMissing(new Set(live.split(" ")));
   }, [live]);
 
-  const newFeature = useCallback(() => setDialog("feature"), []);
+  const newSession = useCallback(() => setDialog("session"), []);
   const openSwitcher = useCallback(() => setSwitcher(true), []);
 
   const closeDialog = () => setDialog(null);
@@ -130,12 +129,12 @@ export default function App() {
              when open, stands to the right of this whole view. */}
           <div className="relative min-w-0 flex-1">
             {/* The tree, where the person sees how the requirement's sessions are doing and enters one. */}
-            {inTree ? <RequirementTree view={view} onNewFeature={newFeature} onDialog={setDialog} /> : null}
+            {inTree ? <RequirementTree view={view} onNewSession={newSession} onDialog={setDialog} /> : null}
 
             {/* The session on screen, or the project's pages. It only lies under the tree: the
                 terminal's host element stays in the page for as long as the page lives. */}
             <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
-              {node ? <NodeHeader node={node} feature={feature} repo={repo} /> : null}
+              {node ? <NodeHeader node={node} repo={repo} /> : null}
               <div className="relative min-h-0 flex-1 bg-terminal">
                 <TerminalStage node={requirement ? node : null} />
                 {hasState && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} onDialog={setDialog} /> : null}
@@ -159,7 +158,7 @@ export default function App() {
 
       <NewProjectDialog open={dialog === "project"} onOpenChange={(open) => !open && closeDialog()} />
       <NewRequirementDialog projectId={project?.id ?? null} open={dialog === "requirement"} onOpenChange={(open) => !open && closeDialog()} />
-      <NewFeatureDialog requirement={requirement} open={dialog === "feature"} onOpenChange={(open) => !open && closeDialog()} />
+      <NewSessionDialog requirement={requirement} open={dialog === "session"} onOpenChange={(open) => !open && closeDialog()} />
       <RepoDialog
         projectId={project?.id ?? null}
         repo={repoForm?.repo ?? null}

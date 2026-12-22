@@ -3,7 +3,7 @@
 import { memo } from "react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { StatusMark } from "@/components/StatusMark";
-import { featureOf, repoOf, type NodeInfo, type State } from "@/lib/api";
+import { repoOf, type NodeInfo, type State } from "@/lib/api";
 import { statusOf } from "@/lib/status";
 import { useStateValue } from "@/state/store";
 import { sameList, useSelected } from "@/state/store";
@@ -31,10 +31,9 @@ function groupsOf(state: State | null): Group[] {
 const sameGroups = (a: Group[], b: Group[]): boolean => a === b || (a.length === b.length && a.every((g, i) => g.key === b[i]!.key && g.heading === b[i]!.heading && sameList(g.sessions, b[i]!.sessions)));
 
 function secondLine(state: State | null, node: NodeInfo): string {
-  const feature = featureOf(state, node);
   const repo = repoOf(state, node.repoId);
-  if (!repo && !feature) return "项目级会话";
-  return [repo?.name, feature?.branch].filter(Boolean).join(" · ");
+  if (node.entry) return "入口负责人";
+  return [repo?.name, node.branch].filter(Boolean).join(" · ") || "项目目录会话";
 }
 
 export const Switcher = memo(function Switcher({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

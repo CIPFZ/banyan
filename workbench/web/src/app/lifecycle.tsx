@@ -1,14 +1,13 @@
-// The life cycle of what the person created, on the page: renaming a project, a requirement or a
-// feature; putting a requirement aside and taking it back; deleting a feature, a repository, a
-// requirement or a project; and the "more" menus of the sidebar's rows, of the tree's cards and of
-// the project's pages, where these are reached.
+// The life cycle of what the person created, on the page: renaming a project or a requirement;
+// putting a requirement aside and taking it back; deleting a repository, a requirement or a
+// project; and the "more" menus of the sidebar's rows and the project's pages, where these are reached.
 //
 // Two rules run through all of it. Nothing leaves while a session in it runs without the person
 // saying so: the confirmation names the sessions that run and ends them first. And taking
 // something out of the workbench removes records, never directories: before confirming, the
 // person sees where the worktrees, branches and commits stay.
 import { Fragment, useEffect, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from "react";
-import { Archive, ArchiveRestore, ChevronRight, Copy, EllipsisVertical, FolderMinus, FolderX, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronRight, Copy, EllipsisVertical, FolderMinus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -17,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
-import { api, request, type Feature, type NodeInfo, type Project, type Requirement, type Repo, type State } from "@/lib/api";
+import { api, request, type NodeInfo, type Project, type Requirement, type Repo, type State } from "@/lib/api";
 import { backFromDialog, backToTerminal, rememberOpener } from "@/app/focus";
 import { copyText } from "@/app/actions";
 import { Field, Form, useSubmit, waitFor } from "@/app/dialogs";
@@ -62,12 +61,6 @@ export const requirementMenu = (requirement: Requirement, open: OpenDialog): Men
 export const repoMenu = (repo: Repo, open: OpenDialog): MenuItem[] => [
   { label: "编辑仓库…", action: "edit-repo", icon: <Pencil />, onSelect: () => open({ kind: "repo", repo }) },
   { label: "移除仓库…", action: "delete-repo", icon: <FolderMinus />, destructive: true, onSelect: () => open({ kind: "delete-repo", id: repo.id }) },
-];
-
-/** What can be done to a feature, reached from its card in the tree. The branch keeps its name when the feature is renamed. */
-export const featureMenu = (feature: Feature, open: OpenDialog): MenuItem[] => [
-  { label: "改名…", action: "rename-feature", icon: <Pencil />, onSelect: () => open({ kind: "rename-feature", id: feature.id }) },
-  { label: "移除功能…", action: "remove-feature", icon: <FolderX />, destructive: true, onSelect: () => open({ kind: "delete-feature", id: feature.id }) },
 ];
 
 /** What a menu was opened from: the button of a "more" menu, or the row or card that was right-clicked. */
@@ -331,31 +324,28 @@ function Running({ nodes }: { nodes: NodeInfo[] }) {
   );
 }
 
-/** The worktrees that stay on disk, and where, so that the work can be found again. */
-function Kept({ features }: { features: Feature[] }) {
-  if (!features.length) return null;
+/** The directories and branches that stay on disk, and where, so that the work can be found again. */
+function Kept({ nodes }: { nodes: NodeInfo[] }) {
+  const kept = nodes.filter((n) => n.cwd);
+  if (!kept.length) return null;
   return (
     <div className="mt-2" data-slot="kept">
-      <p>worktree、分支和提交都留在原处：</p>
+      <p>目录、分支和提交都留在原处：</p>
       <ul className="mt-1 max-h-36 overflow-y-auto rounded-md bg-muted/60 p-1" data-slot="kept-list">
-        {features.map((f) => {
-          const pending = (f.worktree?.staged ?? 0) + (f.worktree?.unstaged ?? 0) + (f.worktree?.untracked ?? 0);
-          return (
-            <li key={f.id} className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[12px]" data-feature={f.id}>
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-medium text-popover-foreground">{f.title}</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {f.branch}
-                  {!f.worktree ? " · 目录不存在" : pending ? ` · 未提交 ${pending} 个文件` : " · 没有未提交的改动"}
-                </span>
+        {kept.map((n) => (
+          <li key={n.id} className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[12px]" data-node={n.id}>
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-medium text-popover-foreground">{n.name}</span>
+              <span className="text-muted-foreground">
+                {" "}
+                · {n.branch ?? "项目目录"} · {n.cwd}
               </span>
-              <Button variant="ghost" size="icon-xs" aria-label={`复制“${f.title}”的目录`} title={f.path} disabled={!f.worktree} className="-mr-1 text-muted-foreground hover:text-foreground" onClick={() => void copyText(f.path, "目录")}>
-                <Copy />
-              </Button>
-            </li>
-          );
-        })}
+            </span>
+            <Button variant="ghost" size="icon-xs" aria-label={`复制“${n.name}”的目录`} title={n.cwd} className="-mr-1 text-muted-foreground hover:text-foreground" onClick={() => void copyText(n.cwd, "目录")}>
+              <Copy />
+            </Button>
+          </li>
+        ))}
       </ul>
     </div>
   );
@@ -435,30 +425,6 @@ export function EditRequirementDialog({ requirementId, open, onOpenChange }: Ope
   );
 }
 
-/** The feature's new name; its session takes it, its branch keeps the one it was given. */
-export function RenameFeatureDialog({ featureId, open, onOpenChange }: Open & { featureId: string | null }) {
-  const feature = useStateValue()?.features.find((f) => f.id === featureId) ?? null;
-  const [title, setTitle] = useState("");
-  useEffect(() => {
-    if (open && feature) setTitle(feature.title);
-  }, [open, feature?.id]);
-  const form = useSubmit(
-    async () => {
-      if (!feature) throw new Error("这个功能已经不在了");
-      const { feature: saved } = await request<{ feature: Feature }>("PATCH", `/api/features/${feature.id}`, { title: title.trim() });
-      await waitFor((s) => s.features.find((f) => f.id === feature.id)?.title === saved.title);
-    },
-    () => onOpenChange(false),
-  );
-  return (
-    <Form open={open && !!feature} onOpenChange={onOpenChange} title="功能改名" description={feature ? `会话跟着改名；分支 ${feature.branch} 不变。` : ""} submitLabel="保存" form={form}>
-      <Field label="功能名称" htmlFor="feature-title">
-        <Input id="feature-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
-      </Field>
-    </Form>
-  );
-}
-
 // ---- the confirmations ----
 
 /** Only reached while a session in the requirement runs: without one, it is put aside at once. */
@@ -485,42 +451,12 @@ function ArchiveRequirementDialog({ requirementId, open, onOpenChange }: Open & 
   );
 }
 
-function DeleteFeatureDialog({ featureId, open, onOpenChange }: Open & { featureId: string | null }) {
-  const state = useStateValue();
-  const feature = (state?.features ?? []).find((f) => f.id === featureId) ?? null;
-  const node = (state?.nodes ?? []).find((n) => n.featureId === featureId) ?? null;
-  const running = node && isRunning(node) ? [node] : [];
-  return (
-    <Ask
-      open={open && !!feature}
-      onOpenChange={onOpenChange}
-      kind="delete-feature"
-      title={`移除功能“${feature?.title ?? ""}”？`}
-      confirmLabel={running.length ? "结束会话并移除" : "移除功能"}
-      summary="这个功能和它的会话会从 Banyan 移除，无法撤销。worktree 之后可以用 git worktree remove 清理。"
-      details={
-        <>
-          <Running nodes={running} />
-          <Kept features={feature ? [feature] : []} />
-        </>
-      }
-      onConfirm={async () => {
-        await endSessions(running);
-        await request("DELETE", `/api/features/${featureId}`);
-        await waitFor((s) => !s.features.some((f) => f.id === featureId));
-        onOpenChange(false);
-        toast(`已移除“${feature?.title ?? ""}”`, { description: `worktree、分支和提交保留在 ${feature?.path ?? ""}`, duration: 8000 });
-      }}
-    />
-  );
-}
-
 /** A repository leaves the project's list. Nothing on disk goes with it, except Banyan's own copy
  *  of a repository that was registered by its Git address. */
 export function DeleteRepoDialog({ repoId, open, onOpenChange }: Open & { repoId: string | null }) {
   const state = useStateValue();
   const repo = (state?.repos ?? []).find((r) => r.id === repoId) ?? null;
-  const inUse = (state?.features ?? []).filter((f) => f.repoId === repoId);
+  const inUse = (state?.nodes ?? []).filter((n) => n.repoId === repoId);
   return (
     <Ask
       open={open && !!repo}
@@ -530,7 +466,7 @@ export function DeleteRepoDialog({ repoId, open, onOpenChange }: Open & { repoId
       confirmLabel="移除仓库"
       disabled={inUse.length > 0}
       summary={repo?.kind === "git" ? "仓库的登记会从项目里移除，Banyan 为它克隆的副本一并删除。原来的仓库不受影响。" : "仓库的登记会从项目里移除，本地仓库本身不受影响。"}
-      details={inUse.length ? <p className="font-medium text-attention">还有 {inUse.length} 个功能在用它：{inUse.map((f) => `“${f.title}”`).join("、")}。先移除这些功能，才能移除仓库。</p> : null}
+      details={inUse.length ? <p className="font-medium text-attention">还有 {inUse.length} 个会话在用这个仓库：{inUse.map((n) => `“${n.name}”`).join("、")}。先删除这些会话，才能移除仓库。</p> : null}
       onConfirm={async () => {
         await request("DELETE", `/api/repos/${repoId}`);
         await waitFor((s) => !s.repos.some((r) => r.id === repoId));
@@ -544,13 +480,9 @@ export function DeleteRepoDialog({ repoId, open, onOpenChange }: Open & { repoId
 function DeleteRequirementDialog({ requirementId, open, onOpenChange }: Open & { requirementId: string | null }) {
   const state = useStateValue();
   const requirement = state?.requirements.find((r) => r.id === requirementId) ?? null;
-  const features = (state?.features ?? []).filter((f) => f.requirementId === requirementId);
   const nodes = (state?.nodes ?? []).filter((n) => n.requirementId === requirementId);
   const running = runningIn(state, [requirementId]);
-  const together = counts([
-    [features.length, "功能"],
-    [nodes.length, "会话"],
-  ]);
+  const together = counts([[nodes.length, "会话"]]);
   return (
     <Ask
       open={open && !!requirement}
@@ -562,7 +494,7 @@ function DeleteRequirementDialog({ requirementId, open, onOpenChange }: Open & {
       details={
         <>
           <Running nodes={running} />
-          <Kept features={features} />
+          <Kept nodes={nodes} />
         </>
       }
       onConfirm={async () => {
@@ -570,7 +502,7 @@ function DeleteRequirementDialog({ requirementId, open, onOpenChange }: Open & {
         await request("DELETE", `/api/requirements/${requirementId}`);
         await waitFor((s) => !s.requirements.some((r) => r.id === requirementId));
         onOpenChange(false);
-        toast(`已删除需求“${requirement?.title ?? ""}”`, { description: features.length ? `${features.length} 个功能的 worktree、分支和提交留在原处` : undefined, duration: 8000 });
+        toast(`已删除需求“${requirement?.title ?? ""}”`, { description: "会话的目录、分支和提交留在原处", duration: 8000 });
       }}
     />
   );
@@ -580,14 +512,12 @@ function DeleteProjectDialog({ projectId, open, onOpenChange }: Open & { project
   const state = useStateValue();
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const own = (state?.requirements ?? []).filter((r) => r.projectId === projectId);
-  const features = (state?.features ?? []).filter((f) => own.some((r) => r.id === f.requirementId));
   const nodes = (state?.nodes ?? []).filter((n) => own.some((r) => r.id === n.requirementId));
   const repos = (state?.repos ?? []).filter((r) => r.projectId === projectId);
   const running = runningIn(state, own.map((r) => r.id));
   const clones = repos.filter((r) => r.kind === "git").length;
   const together = counts([
     [own.length, "需求"],
-    [features.length, "功能"],
     [nodes.length, "会话"],
     [repos.length, "仓库的登记"],
   ]);
@@ -602,7 +532,7 @@ function DeleteProjectDialog({ projectId, open, onOpenChange }: Open & { project
       details={
         <>
           <Running nodes={running} />
-          <Kept features={features} />
+          <Kept nodes={nodes} />
           <p className="mt-2">
             项目目录和本地仓库不动。{clones ? `${clones} 个按 Git 地址克隆的仓库副本会一并删除。` : ""}
           </p>
@@ -637,9 +567,7 @@ export function LifecycleDialogs({ dialog, onClose }: { dialog: DialogKind | nul
         ? state.projects.some((p) => p.id === id)
         : is("delete-repo")
           ? state.repos.some((r) => r.id === id)
-          : is("rename-feature", "delete-feature")
-            ? state.features.some((f) => f.id === id)
-            : state.requirements.some((r) => r.id === id);
+          : state.requirements.some((r) => r.id === id);
     if (!there) onClose();
   }, [state, asked, kind, id, onClose]);
 
@@ -648,9 +576,7 @@ export function LifecycleDialogs({ dialog, onClose }: { dialog: DialogKind | nul
     <>
       <EditProjectDialog projectId={kind === "edit-project" ? id : null} open={is("edit-project")} onOpenChange={change} />
       <EditRequirementDialog requirementId={kind === "edit-requirement" ? id : null} open={is("edit-requirement")} onOpenChange={change} />
-      <RenameFeatureDialog featureId={kind === "rename-feature" ? id : null} open={is("rename-feature")} onOpenChange={change} />
       <ArchiveRequirementDialog requirementId={kind === "archive-requirement" ? id : null} open={is("archive-requirement")} onOpenChange={change} />
-      <DeleteFeatureDialog featureId={kind === "delete-feature" ? id : null} open={is("delete-feature")} onOpenChange={change} />
       <DeleteRepoDialog repoId={kind === "delete-repo" ? id : null} open={is("delete-repo")} onOpenChange={change} />
       <DeleteRequirementDialog requirementId={kind === "delete-requirement" ? id : null} open={is("delete-requirement")} onOpenChange={change} />
       <DeleteProjectDialog projectId={kind === "delete-project" ? id : null} open={is("delete-project")} onOpenChange={change} />

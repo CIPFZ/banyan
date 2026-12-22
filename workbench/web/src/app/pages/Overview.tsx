@@ -18,9 +18,9 @@ function repoState(repo: Repo): string {
   return repo.cloneStatus === "error" ? `克隆失败：${repo.cloneError ?? "未知原因"}` : "等待克隆";
 }
 
-/** How many feature sessions a requirement has, how many run and how many wait for the person. */
+/** How many sessions a requirement has, how many run and how many wait for the person. */
 interface Counts {
-  features: number;
+  sessions: number;
   running: number;
   waiting: number;
 }
@@ -35,7 +35,7 @@ interface OverviewData {
 const countsOf = (nodes: NodeInfo[], requirementId: string): Counts => {
   const own = nodes.filter((n) => n.requirementId === requirementId);
   return {
-    features: own.length - (own.some((n) => n.kind === "project") ? 1 : 0),
+    sessions: own.length,
     running: own.filter((n) => n.status === "running").length,
     waiting: own.filter((n) => n.attention).length,
   };
@@ -75,10 +75,10 @@ export function Overview({ view, onDialog }: { view: View; onDialog: (dialog: Di
 // Drawn again only when something on the page changed, not for every change in the workbench.
 const OverviewBody = memo(function OverviewBody({ data, project, onDialog }: { data: OverviewData; project: Project; onDialog: (dialog: DialogKind) => void }) {
   const { requirements, archived, repos } = data;
-  /** "3 个功能会话 · 1 个运行中" */
-  const lineOf = ({ features, running, waiting }: Counts) => (
+  /** "3 个会话 · 1 个运行中" */
+  const lineOf = ({ sessions, running, waiting }: Counts) => (
     <span className="mt-0.5 block text-[12px] text-muted-foreground tabular-nums">
-      {features} 个功能会话
+      {sessions} 个会话
       {running ? ` · ${running} 个运行中` : ""}
       {waiting ? <span className="font-medium text-attention"> · {waiting} 个待处理</span> : ""}
     </span>

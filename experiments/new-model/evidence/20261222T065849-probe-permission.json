@@ -1,0 +1,41 @@
+{
+ "at": "2026-12-22T06:58:49.663Z",
+ "planner": {
+  "id": "n_oo20y23ibe",
+  "name": "项目-CC-y23ibe"
+ },
+ "ready": true,
+ "heard": true,
+ "afterAsk": {
+  "attention": {
+   "kind": "permission",
+   "summary": "mcp__banyan__sessions",
+   "source": "PermissionRequest",
+   "since": "2026-12-22T06:59:01.345Z"
+  },
+  "agentState": "working",
+  "sawAttention": {
+   "kind": "permission",
+   "summary": "mcp__banyan__sessions",
+   "source": "PermissionRequest",
+   "since": "2026-12-22T06:59:01.345Z"
+  },
+  "screen": " ▐▛███▛█   Claude Code v2.1.303\n▝▜██████▀  Opus 5 with high effort · API Usage Billing\n ▝▝   ▝▝   ~/.banyan-verify-samples-new\n❯ 请调用 banyan 的 sessions 工具，把返回的原文完整告诉我。\n  Thinking for 6s, calling banyan…\n  ⎿  I'm calling the banyan sessions tool and reporting its full raw output as requested.\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Tool use\n banyan — Sessions Tool: (MCP)\n About the banyan — Sessions Tool:\n │ 同一需求里的会话:各自的名字、标题、是否在运行、是否带着任务书。要和哪个会话说话(SendMessage 的 to\n │ 填它的名字),或者看自己开的会话怎样了,用它。\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for banyan — Sessions commands in /root/.banyan-verify-samples-new\n   3. No\n Esc to cancel · Tab to amend"
+ },
+ "timeline": [
+  {
+   "at": "2026-12-22T06:59:01.288Z",
+   "event": "PreToolUse",
+   "detail": "mcp__banyan__sessions",
+   "matched": true,
+   "effect": "info"
+  },
+  {
+   "at": "2026-12-22T06:59:01.345Z",
+   "event": "PermissionRequest",
+   "detail": "mcp__banyan__sessions",
+   "matched": true,
+   "effect": "raise"
+  }
+ ]
+}

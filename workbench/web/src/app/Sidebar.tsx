@@ -20,14 +20,14 @@ import { sameList, useSelected } from "@/state/store";
 import { MoreButton, MoreOnRightClick, projectMenu, repoMenu, requirementMenu, type MenuItem } from "@/app/lifecycle";
 import type { View } from "@/app/useView";
 
-/** What the page asks: a new project, requirement, feature or repository, or one of the dialogs
+/** What the page asks: a new project, requirement, session or repository, or one of the dialogs
  *  of the life cycle about the thing with that id (app/lifecycle.tsx). */
 export type DialogKind =
   | "project"
   | "requirement"
-  | "feature"
+  | "session"
   | { kind: "repo"; repo: Repo | null }
-  | { kind: "edit-project" | "delete-project" | "edit-requirement" | "archive-requirement" | "delete-requirement" | "rename-feature" | "delete-feature" | "delete-repo"; id: string };
+  | { kind: "edit-project" | "delete-project" | "edit-requirement" | "archive-requirement" | "delete-requirement" | "delete-repo"; id: string };
 
 const CLONE_LABEL: Record<Repo["cloneStatus"], string> = { none: "", pending: "克隆中", ready: "", error: "克隆失败" };
 

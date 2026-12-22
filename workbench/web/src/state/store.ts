@@ -54,8 +54,9 @@ function reconcile(before: State | null, next: State): State {
   const requirements = share(before.requirements, next.requirements);
   const features = share(before.features, next.features);
   const nodes = share(before.nodes, next.nodes);
-  if (projects === before.projects && repos === before.repos && requirements === before.requirements && features === before.features && nodes === before.nodes) return before;
-  return { t: "state", projects, repos, requirements, features, nodes };
+  const messages = share(before.messages, next.messages);
+  if (projects === before.projects && repos === before.repos && requirements === before.requirements && features === before.features && nodes === before.nodes && messages === before.messages) return before;
+  return { t: "state", projects, repos, requirements, features, nodes, messages };
 }
 
 function subscribe(listener: () => void): () => void {

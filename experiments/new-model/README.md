@@ -1,0 +1,27 @@
+# 新模型验证
+
+2026-12-22 在本机真实 Claude Code（tclaude 0.1.10，Claude Code 2.1.303）上核对新模型里尚未确定的几件事。验证实例只监听 `127.0.0.1:7691`，数据目录和示例仓库都是临时的。
+
+| 脚本 | 核对什么 | 记录 |
+| --- | --- | --- |
+| [probe-sendmessage.mjs](probe-sendmessage.mjs) | 向已退出的会话发 `SendMessage` 的结果，以及发送方钩子能看到什么 | [记录](evidence/20261222T065405-probe-sendmessage.json) |
+| [probe-permission.mjs](probe-permission.mjs) | `--permission-mode default` 下调用 banyan MCP 工具是否需要人授权 | [记录](evidence/20261222T065849-probe-permission.json) |
+| [probe-settings.mjs](probe-settings.mjs) | 在 settings 里预授权 banyan 工具，以及 `PreCompact` 钩子是否触发 | [记录](evidence/20261222T073148-probe-settings.json) |
+| [probe-newmodel.mjs](probe-newmodel.mjs) | 新模型的服务端和工具在真实 Claude Code 上：负责人用 `open_session` 开会话，再用 `close_session` 结束它 | [记录](evidence/20261222T082143-probe-newmodel.json) |
+| [probe-handoff.mjs](probe-handoff.mjs) | 真实 Claude Code 上：成员报告、负责人接替、旧名字待送达、新负责人收到并关闭成员 | [记录](evidence/20261222T090711-probe-handoff.json) |
+| [probe-ui.mjs](probe-ui.mjs) | 真实浏览器：群视图、新建会话对话框、进入终端、刷新重开、回到群视图、归档需求 | [记录](evidence/20261222T092122-probe-ui.json) |
+
+## 结论
+
+- 向已退出会话发 `SendMessage` 会失败，工具返回 `success:false`、`No agent named '…' is reachable.`；发送方的 `PreToolUse` 仍带 `to` 和 `message` 参数，`PostToolUse` 仍带失败的 `tool_response`。因此可以在钩子里把失败的发送记为待送达消息。
+- `--permission-mode default` 下调用 `mcp__banyan__sessions` 会弹出工具授权框（`PermissionRequest`，summary 为 `mcp__banyan__sessions`），不会自动放行。在节点的 `settings.json` 里写 `permissions.allow: ["mcp__banyan__sessions"]` 后，工具直接执行，时间线只有 `PreToolUse` / `request` / `PostToolUse`，没有授权提示。
+- 在节点的 `settings.json` 里注册 `PreCompact` 钩子后，终端执行 `/compact` 时收到 `PreCompact` 事件（`matched: true`）。
+- 新模型在真实 Claude Code 2.1.303 上：负责人调用 `open_session` 建出带独立 worktree 和分支的会话（`baseCommit` 为仓库 HEAD，目录存在，状态 running）；随后调用 `close_session` 结束它，返回 `exited`，负责人仍在运行；两个调用都记为 `request` 事件，没有工具授权提示。
+- 真实 Claude Code 2.1.303 上接替与消息：成员通过 `SendMessage` 向负责人报告，消息簿记为 delivered；负责人 `handoff_session` 后新负责人启动、旧负责人退出、旧名字别名生效；成员向旧名字发消息在 Claude Code 中失败，但被 Banyan 记为发给新负责人的 pending；新负责人下一次收到提示时拿到该消息（delivered）；新负责人可以 `close_session` 结束旧负责人开启的成员。七项检查全部成立。
+- 启动方式修正：tclaude 0.1.10 下交互式会话通过命令行 `--` 直接给第一句话会显示 `Not logged in`；现在会话启动后由工作台把 brief 作为输入送进终端。新 worktree 的文件夹信任提示由工作台自动回答“是”，否则由另一个会话开的子会话会停在信任对话框。
+- 真实浏览器走查：群视图、新建会话对话框、进入终端、刷新后回到同一会话、回到群视图、归档需求全部成立，页面没有错误。
+
+## 还没核对
+
+- 旧名字别名转交、待送达消息交给接替后的负责人。
+- 长消息在钩子中的完整性。

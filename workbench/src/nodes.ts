@@ -32,6 +32,7 @@ export const HOOK_EVENTS = [
   "Stop",
   "StopFailure",
   "SessionEnd",
+  "PreCompact",
 ] as const;
 
 /** none: never started; running: this server holds the terminal; unverified: a recorded process
@@ -118,21 +119,31 @@ export interface Mail {
 const CROSS_SESSION = /^<cross-session-message\b([^>]*)>([\s\S]*)<\/cross-session-message>\s*$/;
 
 /** What a session is told of the other sessions of its requirement, and of what it may ask its workbench for. */
-function rosterText(requirement: string, self: Peer, others: Peer[], repositories: string[]): string {
-  const line = (p: Peer) => `「${p.name}」${p.kind === "project" ? "（项目 CC" : `（仓库会话「${p.title}」`}，目录 ${p.cwd}）`;
+function rosterText(
+  requirement: string,
+  self: Peer,
+  others: Peer[],
+  repositories: string[],
+  opener: string | null,
+  lead: string | null,
+  entry: boolean,
+): string {
+  const line = (p: Peer) => `「${p.name}」（${p.kind === "project" ? "入口会话" : "成员会话"}，目录 ${p.cwd}）`;
   return [
     `[Banyan] 你在 Banyan 工作台的需求「${requirement}」里，这个会话的名字是「${self.name}」。`,
-    others.length ? `同一需求里现在运行着的其他会话（你的协作对象）：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
-    "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具。",
-    `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。`,
-    "要结束另一个会话（它出了问题、走错了方向，或者暂时不用了），用 close_session；要一个已结束的会话接着原来的对话运行，用 resume_session，之后再用 SendMessage 告诉它做什么。一个会话不能结束自己，也不能结束开它的那个会话。",
-  ].join(" ");
+    entry ? "你是这个需求的入口负责人。" : opener ? `开你的会话是「${opener}」；你的进展和结果默认向它汇报，不要自动报给负责人，除非任务说明另有指定。` : "这个会话由人开启。",
+    lead && !entry ? `这个需求的入口负责人是「${lead}」。` : "",
+    others.length ? `同一需求里现在运行着的其他会话：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
+    "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具；查看自己收发的消息和待送达消息，用 messages 工具。",
+    `这个项目登记的仓库：${repositories.join("、") || "（还没有）"}。要开一个新的会话交给它一件事，用 banyan 的 open_session 工具（可以指定仓库和起始提交，任务说明一次写全）。`,
+    "要结束或继续会话，用 close_session / resume_session；只能操作自己的子孙会话，不能结束自己。负责人长上下文需要换新会话接替时，用 handoff_session 写一份交接总结。",
+  ].filter(Boolean).join(" ");
 }
 
 /** What a session is told when its workbench keeps it off the channel between sessions: no names
- *  and nobody to write to, but it can still open a session for a task. */
+ *  and nobody to write to, but it can still use its tools. */
 function toolsText(repositories: string[]): string {
-  return `这个项目登记的仓库：${repositories.join("、")}。要开一个新的会话交给它一件事（在其中一个仓库里，用它自己的 worktree 和分支），用 banyan 的 open_session 工具，把任务书一次写全。要结束另一个会话用 close_session，要一个已结束的会话接着原来的对话运行用 resume_session；一个会话不能结束自己，也不能结束开它的那个会话。`;
+  return `这个项目登记的仓库：${repositories.join("、") || "（还没有）"}。要开一个新的会话用 open_session，结束用 close_session，继续用 resume_session，查看消息用 messages；负责人需要换新会话接替时用 handoff_session。一个会话只能操作自己的子孙会话，不能结束自己。`;
 }
 
 /** The output of a hook that adds context to the session's next turn. */
@@ -169,6 +180,11 @@ export class NodeRuntime {
   waitingFor: string | null = null;
   /** The current turn began with a message of another session, so what it sends is an answer. */
   private turnFromPeer = false;
+  /** The opening brief, sent once Claude Code has started and is waiting for input. */
+  private pendingPrompt: string | null = null;
+  /** Whether the folder-trust prompt of this run has been answered. */
+  private trustAnswered = false;
+  private trustTimer: NodeJS.Timeout | null = null;
   /** When a person last opened this node; replies and prompts since then are reported as unseen. */
   private seenAt: string;
   /** Hook timeline of this server process. In memory only. */
@@ -256,7 +272,20 @@ export class NodeRuntime {
     const hooks = Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [hook] }]]));
     // A workbench that is only for checks takes its sessions off the channel through which Claude
     // Code sessions of this user message each other.
-    const settings: Record<string, unknown> = { hooks };
+    const settings: Record<string, unknown> = {
+      hooks,
+      permissions: {
+        allow: [
+          "mcp__banyan__open_session",
+          "mcp__banyan__sessions",
+          "mcp__banyan__close_session",
+          "mcp__banyan__resume_session",
+          "mcp__banyan__repositories",
+          "mcp__banyan__messages",
+          "mcp__banyan__handoff_session",
+        ],
+      },
+    };
     if (!this.cfg.peerMessages) settings.env = { CLAUDE_CODE_HARBOR_KITE: "0" };
     writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
     if (existsSync(this.hookSocket)) unlinkSync(this.hookSocket);
@@ -363,19 +392,12 @@ export class NodeRuntime {
     const args = [...this.cfg.claudeArgs, "--settings", this.settingsFile, "--name", name, "--mcp-config", sessionToolsFile(this.cfg)];
     args.push(...(opts.resume ? ["--resume", sessionId] : ["--session-id", sessionId]));
     if (this.cfg.permissionMode) args.push("--permission-mode", this.cfg.permissionMode);
-    // The first message of the session, as if the person typed it (a task it was opened for). Claude
-    // Code reads a bare word after the options as a value of the last one: it goes after "--".
-    if (opts.prompt) args.push("--", opts.prompt);
-    // A session with a task has its latest version: as the first message when that is what was
-    // passed, otherwise as context when it starts (a session that begins again does not hold what
-    // it was told in a run before).
-    const task = this.node.task?.versions;
-    if (task?.length) {
-      const latest = task.at(-1)!;
-      if (opts.prompt && latest.text === opts.prompt) latest.given = "start";
-      else if (latest.given === "start") latest.given = "pending";
-    }
+    // The opening brief is not passed on the command line: in this Claude Code wrapper an
+    // interactive prompt given after "--" reports "Not logged in". It is sent as input once the
+    // session has started and is waiting for input (see sendPendingPrompt).
     const env = this.envFor({ runId });
+    this.pendingPrompt = opts.prompt ?? null;
+    this.trustAnswered = false;
     this.mirror.reset();
     this.decModes.clear();
     this.attention = null;
@@ -409,7 +431,7 @@ export class NodeRuntime {
     };
     this.store.runs(this.node.id).push(run);
     this.store.save();
-    this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}${opts.prompt ? "; with a task" : ""}`, "info");
+    this.note("server", `started run ${runId.slice(0, 8)} (${opts.resume ? "resume" : "new"} session ${sessionId.slice(0, 8)}); env names: ${env.names.join(",")}${opts.prompt ? "; with a brief" : ""}`, "info");
     this.tap?.run(runId);
     // Pages drop what they showed of the previous run; the new run's first output follows on the same stream.
     for (const l of this.termListeners) l({ t: "reset", run: runId });
@@ -424,6 +446,7 @@ export class NodeRuntime {
       this.tap?.program(d);
       this.writeToMirror(d);
       this.trackModes(d);
+      this.scheduleTrustCheck();
       if (this.attention) this.scheduleScreenCheck();
       for (const l of this.termListeners) l({ t: "out", d });
     });
@@ -589,46 +612,48 @@ export class NodeRuntime {
     const self: Peer = { id: this.node.id, name: this.sessionName, title: this.node.name, kind: this.node.kind, cwd: this.node.cwd, socket: this.peerSocket, running: true };
     const requirement = this.store.requirement(this.node.requirementId);
     const repositories = this.store.data.repos.filter((r) => r.projectId === requirement?.projectId).map((r) => r.name);
+    const openerNode = this.node.openerId ? this.store.current(this.node.openerId) ?? this.store.node(this.node.openerId) : undefined;
+    const lead = this.store.root(this.node.requirementId);
+    const opener = openerNode ? sessionName(openerNode) : null;
+    const leadName = lead ? sessionName(lead) : null;
     // Off the channel between sessions (a workbench that is only for checks), nobody is named: a
-    // session can still be opened for a task from here.
-    const text = this.cfg.peerMessages ? rosterText(requirement?.title ?? "", self, this.peersOf().filter((p) => p.running), repositories) : toolsText(repositories);
+    // session can still use its tools.
+    const text = this.cfg.peerMessages
+      ? rosterText(requirement?.title ?? "", self, this.peersOf().filter((p) => p.running), repositories, opener, leadName, this.node.entry)
+      : toolsText(repositories);
     if (onlyIfChanged && text === this.rosterGiven) return undefined;
     this.rosterGiven = text;
     return text;
   }
 
-  /** Versions of the task the session has not been given yet, as context: the latest text, to take
-   *  the place of what it had. They count as given from here on. */
-  private taskContext(): string | undefined {
-    const versions = this.node.task?.versions;
-    if (!versions?.length || !versions.some((v) => v.given === "pending")) return undefined;
-    const latest = versions.at(-1)!;
-    for (const v of versions) if (v.given === "pending") v.given = "prompt";
+  /** Messages saved for this session while it was not running, handed to it as context once and
+   *  marked delivered. */
+  private pendingContext(): string | undefined {
+    const pending = this.store.data.messages.filter((m) => m.to === this.node.id && m.status === "pending");
+    if (!pending.length) return undefined;
+    const now = new Date().toISOString();
+    for (const m of pending) {
+      m.status = "delivered";
+      m.deliveredAt = now;
+    }
     this.store.save();
-    this.note("task", `a later version of the task (${versions.length}) given as context, by ${latest.by ?? "the person"}`, "info");
-    return [`[Banyan] 你的任务书有了新的一版（第 ${versions.length} 版，${latest.by ? "由另一个会话" : "由人"}改的）。以这一版为准：`, latest.text].join("\n");
+    this.note("message", `handed over ${pending.length} pending message(s)`, "info");
+    return [
+      "[Banyan] 你不在时收到了这些消息（现在交给你，已标为送达）：",
+      ...pending.map((m) => `- 来自「${m.fromName}」${m.at ? `（${m.at}）` : ""}：${m.text}`),
+    ].join("\n");
   }
 
-  /** Who wrote the task the session was opened for, when a session did, and where to ask about it. */
-  private taskFrom(): string | undefined {
-    if (!this.cfg.peerMessages) return undefined;
-    const first = this.node.task?.versions[0];
-    if (!first?.by) return undefined;
-    const author = this.peersOf().find((p) => p.id === first.by);
-    if (!author) return undefined;
-    return `[Banyan] 这个会话是为一件任务开的，任务书由「${author.name}」（${author.kind === "project" ? "项目 CC" : `仓库会话「${author.title}」`}）写；任务书里没说清的，用 SendMessage 问它。`;
-  }
-
-  /** What the session is told of itself and its requirement when it starts: who there is to write to, who wrote its task, and a version of the task it has not been given yet. */
+  /** What the session is told of itself and its requirement when it starts. */
   private startContext(): string | undefined {
-    return [this.rosterContext(false), this.taskFrom(), this.taskContext()].filter(Boolean).join("\n") || undefined;
+    return [this.rosterContext(false), this.pendingContext()].filter(Boolean).join("\n") || undefined;
   }
 
-  /** What it is told at a prompt: a task it has not been given, and who is there once the list changed. */
+  /** What it is told at a prompt: any pending messages, and who is there once the list changed. */
   private promptContext(): string | undefined {
-    const task = this.taskContext();
+    const pending = this.pendingContext();
     const roster = this.rosterContext(true);
-    return [task, roster].filter(Boolean).join("\n") || undefined;
+    return [pending, roster].filter(Boolean).join("\n") || undefined;
   }
 
   /** A request of the session itself over the socket its hooks use: a call of one of its tools. The
@@ -660,6 +685,21 @@ export class NodeRuntime {
     this.mail = { dir: "from", node: from?.id ?? null, peer, text, at: new Date().toISOString() };
     this.waitingFor = null;
     this.turnFromPeer = true;
+    // A message from a session outside this workbench is recorded here; messages between sessions
+    // of this requirement are recorded by their sender.
+    if (!from && peer) {
+      this.store.addMessage({
+        requirementId: this.node.requirementId,
+        from: null,
+        fromName: peer,
+        to: this.node.id,
+        toName: this.sessionName,
+        text: String(m[2] ?? "").trim().slice(0, 20_000),
+        at: new Date().toISOString(),
+        status: "delivered",
+        deliveredAt: new Date().toISOString(),
+      });
+    }
     return `← ${peer}：${text}`;
   }
 
@@ -669,9 +709,24 @@ export class NodeRuntime {
     const to = String(input?.to ?? "");
     const text = short(input?.message, 200);
     const sent = response?.success === true;
+    const target = this.store.findByName(this.node.requirementId, to);
     const peer = this.peersOf().find((x) => x.name === to || (x.socket && `uds:${x.socket}` === to)) ?? null;
-    this.mail = { dir: "to", node: peer?.id ?? null, peer: peer?.name ?? short(to, 60), text, at: new Date().toISOString() };
-    this.waitingFor = sent && peer && !this.turnFromPeer ? peer.id : null;
+    const at = new Date().toISOString();
+    if (target) {
+      this.store.addMessage({
+        requirementId: this.node.requirementId,
+        from: this.node.id,
+        fromName: this.sessionName,
+        to: target.id,
+        toName: sessionName(target),
+        text: typeof input?.message === "string" ? input.message.slice(0, 20_000) : String(input?.message ?? ""),
+        at,
+        status: sent ? "delivered" : "pending",
+        ...(sent ? { deliveredAt: at } : {}),
+      });
+    }
+    this.mail = { dir: "to", node: target?.id ?? peer?.id ?? null, peer: target ? sessionName(target) : (peer?.name ?? short(to, 60)), text, at };
+    this.waitingFor = sent && target && !this.turnFromPeer ? target.id : null;
     return `→ ${this.mail.peer}：${text}${sent ? "" : "（没有发出）"}`;
   }
 
@@ -705,6 +760,39 @@ export class NodeRuntime {
    * user picks "No" or presses Esc). It can only clear a notice raised by a hook, never raise one,
    * and the clear is recorded as unconfirmed. The footer text is version-specific.
    */
+  /** Banyan creates the worktree itself; answer Claude Code's folder-trust prompt for it so that
+   *  a session opened by another session can start without a person at the terminal. */
+  private scheduleTrustCheck(): void {
+    if (this.trustTimer || this.trustAnswered) return;
+    this.trustTimer = setTimeout(() => {
+      this.trustTimer = null;
+      if (this.trustAnswered || !this.handle) return;
+      const text = this.visibleText();
+      if (/Is this a project you created or one you trust/.test(text) && /Yes, I trust this folder/.test(text)) {
+        this.trustAnswered = true;
+        this.handle.write("\x1b[B\r");
+        this.note("server", "answered the folder trust prompt with yes", "info");
+        this.onChange();
+      }
+    }, 400);
+    this.trustTimer.unref();
+  }
+
+  /** Sends the opening brief once the session has started. Bracketed paste keeps newlines from
+   *  submitting the prompt early; Enter submits it after a short pause. */
+  private sendPendingPrompt(): void {
+    const prompt = this.pendingPrompt;
+    if (!prompt) return;
+    this.pendingPrompt = null;
+    setTimeout(() => {
+      if (!this.handle) return;
+      this.handle.write(`\x1b[200~${prompt}\x1b[201~`);
+      setTimeout(() => this.handle?.write("\r"), 150);
+      this.note("server", "opening brief sent to the session", "info");
+      this.onChange();
+    }, 700);
+  }
+
   private scheduleScreenCheck(): void {
     if (this.screenTimer) return;
     this.screenTimer = setTimeout(() => {
@@ -756,6 +844,7 @@ export class NodeRuntime {
         if (this.agentState !== "working") this.agentState = "waiting";
         if (typeof p.session_title === "string" && p.session_title) this.peerName = p.session_title;
         context = this.startContext();
+        this.sendPendingPrompt();
         break;
       case "UserPromptSubmit":
         this.agentState = "working";
@@ -767,8 +856,8 @@ export class NodeRuntime {
         if (message === null) {
           this.waitingFor = null;
           this.turnFromPeer = false;
-          // The session's task given as its first message is not a prompt of the person's.
-          if (typeof p.prompt === "string" && this.node.task?.versions.at(-1)?.text === p.prompt) detail = "任务书";
+          // The session's brief given as its first message is not a prompt of the person's.
+          if (typeof p.prompt === "string" && this.node.brief && this.node.brief === p.prompt) detail = "任务说明";
         }
         context = this.promptContext();
         break;
@@ -824,6 +913,11 @@ export class NodeRuntime {
       case "SessionEnd":
         if (this.attention) this.clearAttention(event);
         break;
+      case "PreCompact":
+        this.node.compacts = (this.node.compacts ?? 0) + 1;
+        this.store.save();
+        detail = `compacted (${this.node.compacts})`;
+        break;
     }
     // A turn that a message of another session started is not a prompt of the person's.
     if (event === "UserPromptSubmit" && message) detail = "来自另一个会话的消息";
@@ -840,9 +934,17 @@ export class NodeRuntime {
       requirementId: this.node.requirementId,
       kind: this.node.kind,
       name: this.node.name,
-      parentId: this.node.parentId,
-      featureId: this.node.featureId,
+      parentId: this.node.openerId,
+      featureId: null,
       repoId: this.node.repoId,
+      openerId: this.node.openerId,
+      entry: this.node.entry,
+      succeedsId: this.node.succeedsId,
+      replacedBy: this.node.replacedBy,
+      branch: this.node.branch,
+      baseCommit: this.node.baseCommit,
+      brief: this.node.brief,
+      compacts: this.node.compacts,
       cwd: this.node.cwd,
       cwdExists: this.cwdExists,
       status: this.status,
@@ -855,13 +957,8 @@ export class NodeRuntime {
       /** The latest message to or from another Claude Code session, and the session this one sent to and has not heard back from. */
       mail: this.mail,
       waitingFor: this.waitingFor,
-      /** The session's task (任务书): the latest version, who wrote it, and whether the session has it. */
-      task: (() => {
-        const versions = this.node.task?.versions;
-        if (!versions?.length) return null;
-        const latest = versions.at(-1)!;
-        return { text: latest.text, at: latest.at, by: latest.by, count: versions.length, given: latest.given };
-      })(),
+      /** Compatibility with the old page; there is no versioned task any more. */
+      task: null,
       lastClear: this.lastClear,
       holder: this.holder.kind,
       run: run

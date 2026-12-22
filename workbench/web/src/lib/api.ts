@@ -98,6 +98,14 @@ export interface NodeInfo {
   parentId: string | null;
   featureId: string | null;
   repoId: string | null;
+  openerId: string | null;
+  entry: boolean;
+  succeedsId: string | null;
+  replacedBy: string | null;
+  branch: string | null;
+  baseCommit: string | null;
+  brief: string | null;
+  compacts: number;
   cwd: string;
   cwdExists: boolean;
   status: RunStatus;
@@ -119,6 +127,18 @@ export interface NodeInfo {
   run: RunInfo | null;
   runCount: number;
 }
+export interface LedgerMessage {
+  id: string;
+  requirementId: string;
+  from: string | null;
+  fromName: string;
+  to: string | null;
+  toName: string;
+  text: string;
+  at: string;
+  status: "delivered" | "pending";
+  deliveredAt?: string;
+}
 /** The whole workbench, pushed on every change. */
 export interface State {
   t: "state";
@@ -127,6 +147,7 @@ export interface State {
   requirements: Requirement[];
   features: Feature[];
   nodes: NodeInfo[];
+  messages: LedgerMessage[];
 }
 export interface TimelineEntry {
   at: string;

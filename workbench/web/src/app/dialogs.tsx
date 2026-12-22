@@ -1,4 +1,4 @@
-// The forms of the workbench: new project, new requirement, new feature, add or edit a repository,
+// The forms of the workbench: new project, new requirement, new session, add or edit a repository,
 // and a confirmation before something is ended. Each is a sheet with a clear title, a line on what
 // it is for, and one main action named after what it does. The forms and confirmations of the life
 // cycle (renaming, putting aside, deleting) are in app/lifecycle.tsx, on the same Form.
@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/Segmented";
-import { api, request, type Feature, type NodeInfo, type Project, type Repo, type Requirement, type State } from "@/lib/api";
+import { api, request, type NodeInfo, type Project, type Repo, type Requirement, type State } from "@/lib/api";
 import { retryClone, startSession } from "@/app/actions";
 import { backFromDialog } from "@/app/focus";
 import { navigate } from "@/state/route";
@@ -181,15 +181,17 @@ export function NewRequirementDialog({ projectId, open, onOpenChange }: Open & {
 
 const READY: Record<Repo["cloneStatus"], string> = { none: "等待克隆", pending: "克隆中", ready: "已克隆", error: "克隆失败" };
 
-export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { requirement: Requirement | null }) {
-  const [repoId, setRepoId] = useState("");
+export function NewSessionDialog({ requirement, open, onOpenChange }: Open & { requirement: Requirement | null }) {
+  const [repoId, setRepoId] = useState("none");
   const [title, setTitle] = useState("");
-  const [branch, setBranch] = useState("");
+  const [brief, setBrief] = useState("");
+  const [base, setBase] = useState("");
   useEffect(() => {
     if (open) {
-      setRepoId("");
+      setRepoId("none");
       setTitle("");
-      setBranch("");
+      setBrief("");
+      setBase("");
     }
   }, [open]);
   const state = getWorkbench().state;
@@ -198,16 +200,17 @@ export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { r
   const form = useSubmit(
     async () => {
       if (!requirement) throw new Error("请先选择一个需求");
-      if (requirement.archivedAt) throw new Error("这个需求已归档。恢复它之后再新建功能");
-      if (!repoId) throw new Error("请选择一个仓库");
-      const created = await api<{ feature: Feature; node: NodeInfo }>(`/api/requirements/${requirement.id}/features`, {
-        repoId,
+      if (requirement.archivedAt) throw new Error("这个需求已归档。恢复它之后再新建会话");
+      if (!title.trim()) throw new Error("请填写会话名称");
+      const created = await api<{ node: NodeInfo }>(`/api/requirements/${requirement.id}/sessions`, {
         title: title.trim(),
-        branch: branch.trim(),
+        ...(repoId !== "none" ? { repoId } : {}),
+        brief: brief.trim(),
+        ...(base.trim() ? { base: base.trim() } : {}),
       });
       await waitFor((s) => s.nodes.some((n) => n.id === created.node.id));
       navigate({ projectId: requirement.projectId, requirementId: requirement.id, nodeId: created.node.id });
-      startSession(created.node);
+      if (!brief.trim()) startSession(created.node);
     },
     () => onOpenChange(false),
   );
@@ -216,17 +219,18 @@ export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { r
     <Form
       open={open}
       onOpenChange={onOpenChange}
-      title="新建功能"
-      description="Banyan 为它在所选仓库里建立独立的分支和 worktree，然后在那个目录里打开 Claude Code。"
-      submitLabel="创建并打开 Claude Code"
+      title="新建会话"
+      description="新会话在同一需求里。指定仓库时会建立独立的 worktree 和分支；不指定时在项目目录里运行。填写任务说明后，它会以这段说明作为第一句话开始工作。"
+      submitLabel="创建会话"
       form={form}
     >
-      <Field label="仓库" hint="同一个仓库可以做多个功能，各自在自己的 worktree 里改动。">
+      <Field label="仓库" hint="可选。指定后新会话使用自己的 worktree 和分支。">
         <Select value={repoId} onValueChange={setRepoId} disabled={noRepos}>
-          <SelectTrigger className="w-full" data-action="feature-repo">
-            <SelectValue placeholder={noRepos ? "项目里还没有仓库，请先添加" : "选择仓库"} />
+          <SelectTrigger className="w-full" data-action="session-repo">
+            <SelectValue placeholder={noRepos ? "项目里还没有仓库" : "选择仓库"} />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="none">不指定仓库（在项目目录里）</SelectItem>
             {repos.map((r) => (
               <SelectItem key={r.id} value={r.id} disabled={!usable(r)} data-repo={r.id}>
                 {r.name}
@@ -239,11 +243,14 @@ export function NewFeatureDialog({ requirement, open, onOpenChange }: Open & { r
           </SelectContent>
         </Select>
       </Field>
-      <Field label="功能名称" htmlFor="feature-title">
-        <Input id="feature-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} placeholder="例如：令牌续期" />
+      <Field label="会话名称" htmlFor="session-title">
+        <Input id="session-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} placeholder="例如：令牌续期" />
       </Field>
-      <Field label="分支" htmlFor="feature-branch" hint="可选。留空时是 banyan/<功能名>-<编号>，从仓库当前的提交新建。">
-        <Input id="feature-branch" value={branch} onChange={(e) => setBranch(e.target.value)} maxLength={200} spellCheck={false} className="font-mono text-[13px]" />
+      <Field label="任务说明" htmlFor="session-brief" hint="可选。作为新会话的第一句话；留空时创建后停在输入框。">
+        <Textarea id="session-brief" value={brief} onChange={(e) => setBrief(e.target.value)} rows={5} maxLength={20000} className="min-h-24 text-[13px]" />
+      </Field>
+      <Field label="起始提交" htmlFor="session-base" hint="可选。默认从开启者当前提交切出；没有 worktree 时用仓库默认分支。">
+        <Input id="session-base" value={base} onChange={(e) => setBase(e.target.value)} maxLength={200} spellCheck={false} className="font-mono text-[13px]" placeholder="例如 main 或提交号" />
       </Field>
     </Form>
   );
@@ -344,7 +351,7 @@ export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Op
           <Field
             label={kind === "local" ? "路径" : "Git 地址"}
             htmlFor="repo-location"
-            hint={kind === "local" ? "这台机器上已有的 Git 仓库。" : "Banyan 会把它克隆到自己的数据目录，克隆完成前不能在里面建功能。"}
+            hint={kind === "local" ? "这台机器上已有的 Git 仓库。" : "Banyan 会把它克隆到自己的数据目录，克隆完成前不能在里面开会话。"}
           >
             <Input
               id="repo-location"

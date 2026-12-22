@@ -6,20 +6,20 @@ import { ChevronLeft, Copy, EllipsisVertical, Flag, Play, Power, RotateCcw, Squa
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusChip } from "@/components/StatusMark";
-import { type Feature, type NodeInfo, type Repo } from "@/lib/api";
+import { type NodeInfo, type Repo } from "@/lib/api";
 import { statusOf } from "@/lib/status";
 import { copyText, endSession, interruptSession, releaseSession, startSession } from "@/app/actions";
 import { backToTerminal } from "@/app/focus";
 import { backToTree } from "@/app/useView";
 import { Confirm } from "@/app/dialogs";
 
-// Drawn again only when the session, its feature or its repository changed: not for every change
-// in the workbench's state while the person is in the session.
-export const NodeHeader = memo(function NodeHeader({ node, feature, repo }: { node: NodeInfo; feature: Feature | null; repo: Repo | null }) {
+// Drawn again only when the session or its repository changed: not for every change in the
+// workbench's state while the person is in the session.
+export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeInfo; repo: Repo | null }) {
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const status = statusOf(node);
   const resumable = !!node.run?.prompts;
-  const where = node.kind === "project" ? "项目级会话" : [repo?.name, feature?.branch].filter(Boolean).join(" · ");
+  const where = node.entry ? "入口负责人" : [repo?.name, node.branch].filter(Boolean).join(" · ");
 
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-window-border bg-window pl-1.5 pr-1.5 select-none" data-slot="node-header">
@@ -64,8 +64,8 @@ export const NodeHeader = memo(function NodeHeader({ node, feature, repo }: { no
               <Copy />
               复制工作目录
             </DropdownMenuItem>
-            {feature?.branch ? (
-              <DropdownMenuItem onSelect={() => copyText(feature.branch, "分支名")} data-action="copy-branch">
+            {node.branch ? (
+              <DropdownMenuItem onSelect={() => copyText(node.branch!, "分支名")} data-action="copy-branch">
                 <Copy />
                 复制分支名
               </DropdownMenuItem>
@@ -85,7 +85,7 @@ export const NodeHeader = memo(function NodeHeader({ node, feature, repo }: { no
                 </DropdownMenuItem>
               </>
             ) : null}
-            {/* Removing the feature is done to the feature, so it is in the menu of its card in the tree. */}
+            {/* What can be done to the requirement is in the group view's menu. */}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

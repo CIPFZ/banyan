@@ -12,7 +12,7 @@ import type { DialogKind } from "@/app/Sidebar";
 const STEPS = [
   ["新建项目", "给它起个名字。项目级 Claude Code 会有一个工作目录。"],
   ["添加仓库", "填这台机器上的路径，或一个 Git 地址。同一个仓库只需要添加一次。"],
-  ["新建需求，开一个会话", "项目级 Claude Code 讨论方案；选一个仓库，新建功能，就在独立的 worktree 里打开 Claude Code。"],
+  ["新建需求，开一个会话", "和入口负责人讨论需求；负责人和成员会话自行拆分任务，在独立 worktree 里工作。"],
 ] as const;
 
 /** A project on the page, with how much is in it. */

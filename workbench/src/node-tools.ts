@@ -23,28 +23,29 @@ const TOOLS: Tool[] = [
   {
     name: "open_session",
     description:
-      "在同一个需求里开一个新的 Claude Code 会话，交给它一件事：在项目的一个仓库里，用它自己的 worktree 和分支。新会话以任务书作为它的第一句话开始，并且会立刻去做，不需要人再开口。任务书要写全：要做什么、约束、已经定下的和已经否决的方案及理由、怎样算做完、不要做什么，以及出处（文件、提交，或者可以追问的会话的名字）。它做完不会自动回来报告：在任务书里写明做完后用 SendMessage 把结果发给谁。",
+      "在同一个需求里开一个新的 Claude Code 会话，交给它一件事。可以指定项目里的一个仓库：新会话会用自己的 worktree 和分支；也可以不指定仓库，在项目目录里开。新会话以 brief 作为第一句话开始并立刻工作。brief 要写清目的、约束、已定和已否决的方案及理由、怎样算做完，以及出处（文件、提交或可追问的会话）。它默认向开启者汇报，做完后请让它用 SendMessage 把结果发给谁。",
     inputSchema: {
       type: "object",
-      required: ["title", "repository", "brief"],
+      required: ["title", "brief"],
       properties: {
-        title: { type: "string", description: "新会话（功能）的名称，一个短语，会成为它的工作目录和分支名的来源" },
-        repository: { type: "string", description: "项目里登记的仓库名称（repositories 工具列得出）" },
-        brief: { type: "string", description: "任务书全文" },
+        title: { type: "string", description: "新会话的名称，一个短语，也会成为分支名的来源" },
+        repository: { type: "string", description: "项目里登记的仓库名称（repositories 工具列得出）；不指定则不开 worktree" },
+        brief: { type: "string", description: "任务说明全文，作为新会话的第一句话" },
+        base: { type: "string", description: "可选：从哪个提交或分支切出。默认从开启者当前提交切出；开启者没有 worktree 时用仓库默认分支" },
       },
       additionalProperties: false,
     },
   },
   {
     name: "sessions",
-    description: "同一需求里的会话：各自的名字、标题、是否在运行、是否带着任务书。要和哪个会话说话（SendMessage 的 to 填它的名字），或者看自己开的会话怎样了，用它。",
+    description: "同一需求里的会话：名字、标题、是否入口负责人、是否在运行、开启者、目录和是否被接替。要和哪个会话说话（SendMessage 的 to 填它的名字），或者看自己开的会话怎样了，用它。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     readOnly: true,
   },
   {
     name: "close_session",
     description:
-      "结束同一需求里的另一个会话：它的进程被结束，树上的卡片显示它已退出；工作目录、没有提交的改动和对话记录都保留，之后可以用 resume_session 让它接着原来的对话运行。会话出了问题、走错了方向，或者暂时不用了，用它。不能结束自己，也不能结束开你的那个会话。结束前不问人。",
+      "结束同一需求里自己子孙中的一个会话：它的进程被结束，工作目录、未提交改动和对话记录都保留，之后可以用 resume_session 让它接着原来的对话运行。不能结束自己，也不能结束其他分支或上级的会话。结束前不问人。结果会列出仍在运行的子孙和未提交改动。",
     inputSchema: {
       type: "object",
       required: ["session"],
@@ -55,7 +56,7 @@ const TOOLS: Tool[] = [
   {
     name: "resume_session",
     description:
-      "让同一需求里一个已结束的会话接着原来的对话重新运行：它的上下文都还在。它启动后停在输入框，不会自己开始做事，要它做什么，接着用 SendMessage 把话发给它。",
+      "让同一需求里自己子孙中一个已结束的会话接着原来的对话重新运行：它的上下文都还在。它启动后停在输入框，不会自己开始做事，要它做什么，接着用 SendMessage 把话发给它。",
     inputSchema: {
       type: "object",
       required: ["session"],
@@ -69,6 +70,27 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     readOnly: true,
   },
+  {
+    name: "messages",
+    description: "查看这个会话发出、收到和待送达的消息（按需求保存的消息簿）。可按条数限制。",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "number", description: "最多返回多少条，默认 50" } },
+      additionalProperties: false,
+    },
+    readOnly: true,
+  },
+  {
+    name: "handoff_session",
+    description:
+      "只有入口负责人使用：当上下文太长或多次压缩后，用新会话接替自己。先总结当前工作，写成 summary：目标与当前要求、已定和已否决的方案、各子会话在做什么、未决问题、下一步、关键出处。Banyan 会用 summary 作为第一句话启动新会话，新会话接替入口负责人位置并继承你的子会话；旧会话随即结束，旧名字作为别名。",
+    inputSchema: {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string", description: "交接总结全文，自由文本" } },
+      additionalProperties: false,
+    },
+  },
 ];
 
 /** Asks the workbench for the session this server runs in; the answer is what it makes of the operation. */
@@ -79,7 +101,6 @@ function ask(op: string, args: unknown): Promise<unknown> {
     const sock = createConnection(socket);
     let data = "";
     sock.setEncoding("utf8");
-    // Opening a session makes a worktree; that is quick, but not at once.
     const timer = setTimeout(() => {
       sock.destroy();
       resolve({ ok: false, error: "工作台没有在 60 秒内回答" });
@@ -122,8 +143,8 @@ lines.on("line", (line) => {
       reply({
         protocolVersion: msg.params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "banyan", version: "1" },
-        instructions: "这是 Banyan 工作台。这里的服务器只管这个需求里的会话：看谁在、开一个新会话交给它一件事、结束一个会话、让一个已结束的会话接着原来的对话运行。",
+        serverInfo: { name: "banyan", version: "2" },
+        instructions: "这是 Banyan 工作台。这里的服务器只管这个需求里的会话：看谁在、开会话、结束或继续自己的子孙会话、看消息、入口负责人接替自己。",
       });
       break;
     case "tools/list":
@@ -131,8 +152,16 @@ lines.on("line", (line) => {
       break;
     case "tools/call": {
       const name = msg.params?.name;
-      // The operation each tool stands for at the workbench.
-      const op = ({ open_session: "open-session", sessions: "sessions", repositories: "repositories", close_session: "close-session", resume_session: "resume-session" } as Record<string, string>)[String(name)] ?? null;
+      const op =
+        ({
+          open_session: "open-session",
+          sessions: "sessions",
+          repositories: "repositories",
+          close_session: "close-session",
+          resume_session: "resume-session",
+          messages: "messages",
+          handoff_session: "handoff-session",
+        } as Record<string, string>)[String(name)] ?? null;
       if (!op) {
         reply({ content: [{ type: "text", text: `没有叫 ${String(name)} 的工具` }], isError: true });
         break;
@@ -150,7 +179,6 @@ lines.on("line", (line) => {
     case "notifications/cancelled":
       break;
     default:
-      // Anything else with an id: nothing of it is here.
       if (msg.id !== undefined) out({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `not known here: ${msg.method}` } });
   }
 });

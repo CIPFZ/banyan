@@ -1,5 +1,6 @@
-// Everything Banyan remembers across restarts: projects, repositories, requirements, features,
-// nodes and their runs. Terminal output, prompts and environment values are never written here.
+// Everything Banyan remembers across restarts: projects, repositories, requirements, sessions,
+// their runs, and the message ledger of each requirement. Terminal output, prompts and
+// environment values are never written here.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -7,7 +8,7 @@ import { dirname } from "node:path";
 export interface Project {
   id: string;
   name: string;
-  /** Working directory of the requirement-level (project) Claude Code sessions. */
+  /** Working directory of the requirement-level sessions. */
   dir: string;
   createdAt: string;
 }
@@ -33,53 +34,40 @@ export interface Requirement {
   title: string;
   brief: string;
   createdAt: string;
-  /** Set while the requirement is put aside: its tree and records stay, it leaves the list. */
+  /** Set while the requirement is put aside: its sessions and records stay, it leaves the list. */
   archivedAt?: string;
+  /** The current entry session (the lead). Changes when the lead is handed over. */
+  leadId: string;
 }
 
-/** A unit of development in one repository. It owns one worktree and one branch. */
-export interface Feature {
-  id: string;
-  requirementId: string;
-  repoId: string;
-  title: string;
-  branch: string;
-  path: string;
-  /** Commit the branch started from. */
-  baseCommit: string;
-  createdAt: string;
-}
-
+/** A session in a requirement. The entry session is the person's lead; other sessions may have
+ *  their own worktree and branch, or share the project directory when they have no repository. */
 export interface Node {
   id: string;
   requirementId: string;
-  /** project: the requirement's entry session (discusses the plan, one per requirement);
-   *  repo: a session working on a feature in a repository. */
-  kind: "project" | "repo";
+  /** The session's title, also the source of the name other Claude Code sessions call it. */
   name: string;
-  parentId: string | null;
-  featureId: string | null;
+  /** Compatibility with the old page: entry sessions are "project", others "repo". */
+  kind: "project" | "repo";
+  entry: boolean;
+  /** The session that opened this one, or null for the entry and human-opened top-level sessions. */
+  openerId: string | null;
   repoId: string | null;
   cwd: string;
+  branch: string | null;
+  baseCommit: string | null;
+  /** The brief the session was opened with, shown read-only. Not versioned. */
+  brief: string | null;
+  /** The session this one replaced, and the session that replaced it (handoff). */
+  succeedsId: string | null;
+  replacedBy: string | null;
+  /** How many times Claude Code compacted this session's context. */
+  compacts: number;
   createdAt: string;
-  /** Set when the session was opened for a task (任务书): the brief, in its versions. */
-  task?: Task;
-}
-
-/** One version of a session's task (任务书): what the session is to do, with constraints, the
- *  decisions and the rejected options and their reasons, and where they come from. */
-export interface TaskVersion {
-  text: string;
-  at: string;
-  /** The session that wrote it (a node id), or null when the person did. */
-  by: string | null;
-  /** Whether the session has it: with its start, with a prompt after it changed, or not yet. */
-  given: "start" | "prompt" | "pending";
-}
-
-/** What a session was opened with. Every version stays readable. */
-export interface Task {
-  versions: TaskVersion[];
+  /** Compatibility fields for the old page; always null. */
+  featureId?: null;
+  parentId?: string | null;
+  task?: null;
 }
 
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";
@@ -94,26 +82,42 @@ export interface Run {
   pidStart: number | null;
   startedAt: string;
   resumedFrom?: string;
-  /** Prompts the person submitted in this run (from the matching UserPromptSubmit hook). */
+  /** Prompts submitted in this run (from the matching UserPromptSubmit hook). */
   prompts: number;
   /** What other Claude Code sessions on this machine address this run by (its --name). */
   sessionName?: string;
   endedAt?: string;
   exitCode?: number | null;
   signal?: number | null;
-  /** How the end was established: "observed" (seen by the workbench), "previous-server" (inferred
-   *  after a restart), "released" (a person marked an unverified run ended), "tmux-gone". */
+  /** How the end was established. */
   endReason?: EndReason;
 }
 
+/** One message between Claude Code sessions of a requirement. */
+export interface Message {
+  id: string;
+  requirementId: string;
+  /** Sending session id, or null when it came from outside this workbench. */
+  from: string | null;
+  fromName: string;
+  /** Receiving session id (after alias resolution), or null when it is not a session of this requirement. */
+  to: string | null;
+  toName: string;
+  text: string;
+  at: string;
+  /** pending: the recipient was not running; it is handed over when it starts or resumes. */
+  status: "delivered" | "pending";
+  deliveredAt?: string;
+}
+
 export interface StateFile {
-  format: "banyan/1";
+  format: "banyan/2";
   projects: Project[];
   repos: Repo[];
   requirements: Requirement[];
-  features: Feature[];
   nodes: Node[];
   runs: Record<string, Run[]>;
+  messages: Message[];
 }
 
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -140,14 +144,14 @@ function parse(text: string, file: string): StateFile {
   const list = (v: unknown) => Array.isArray(v);
   if (
     !d ||
-    d.format !== "banyan/1" ||
+    d.format !== "banyan/2" ||
     !list(d.projects) ||
     !list(d.repos) ||
     !list(d.requirements) ||
-    !list(d.features) ||
     !list(d.nodes) ||
     typeof d.runs !== "object" ||
-    d.runs === null
+    d.runs === null ||
+    !list(d.messages)
   ) {
     throw new StoreError(`Banyan 记录的格式无法识别：${file}（format ${String(d?.format)}）`);
   }
@@ -162,7 +166,7 @@ export class Store {
     this.file = file;
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     if (!existsSync(file)) {
-      this.data = { format: "banyan/1", projects: [], repos: [], requirements: [], features: [], nodes: [], runs: {} };
+      this.data = { format: "banyan/2", projects: [], repos: [], requirements: [], nodes: [], runs: {}, messages: [] };
       this.save();
       return;
     }
@@ -187,17 +191,14 @@ export class Store {
     return this.data.requirements.find((r) => r.id === id);
   }
 
-  feature(id: string): Feature | undefined {
-    return this.data.features.find((f) => f.id === id);
-  }
-
   node(id: string): Node | undefined {
     return this.data.nodes.find((n) => n.id === id);
   }
 
-  /** The requirement's entry node; every requirement has exactly one. */
+  /** The requirement's current entry session. */
   root(requirementId: string): Node | undefined {
-    return this.data.nodes.find((n) => n.requirementId === requirementId && n.kind === "project");
+    const req = this.requirement(requirementId);
+    return req ? this.node(req.leadId) ?? this.data.nodes.find((n) => n.requirementId === requirementId && n.entry) : undefined;
   }
 
   runs(nodeId: string): Run[] {
@@ -208,4 +209,41 @@ export class Store {
     const runs = this.runs(nodeId);
     return runs[runs.length - 1];
   }
+
+  /** Follows the replacement chain to the session that currently holds this position. */
+  current(nodeId: string): Node | undefined {
+    let n = this.node(nodeId);
+    const seen = new Set<string>();
+    while (n?.replacedBy && !seen.has(n.id)) {
+      seen.add(n.id);
+      n = this.node(n.replacedBy);
+    }
+    return n;
+  }
+
+  /** Finds a session of the requirement by id or by the name Claude Code calls it, following
+   *  replacement aliases: a message addressed to a replaced session goes to its successor. */
+  findByName(requirementId: string, nameOrId: string): Node | undefined {
+    const direct = this.data.nodes.find((n) => n.requirementId === requirementId && (n.id === nameOrId || nodeName(n) === nameOrId));
+    if (!direct) return undefined;
+    return this.current(direct.id) ?? direct;
+  }
+
+  messagesFor(nodeId: string): Message[] {
+    return this.data.messages.filter((m) => m.from === nodeId || m.to === nodeId);
+  }
+
+  /** Adds a message to the requirement's ledger and persists it. */
+  addMessage(msg: Omit<Message, "id">): Message {
+    const m: Message = { ...msg, id: newId("m") };
+    this.data.messages.push(m);
+    this.save();
+    return m;
+  }
+}
+
+/** What other Claude Code sessions call a session: its title as one word and the end of its id. */
+export function nodeName(node: Node): string {
+  const title = node.name.replace(/\s+/g, "-").replace(/[^\p{L}\p{N}._-]/gu, "").slice(0, 40);
+  return `${title || "session"}-${node.id.replace(/^n_/, "").slice(-6)}`;
 }
