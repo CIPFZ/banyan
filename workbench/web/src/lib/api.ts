@@ -98,7 +98,7 @@ export interface NodeInfo {
 export interface SessionWork {
   commits: { hash: string; subject: string }[];
   ahead: number;
-  /** `git status --porcelain` lines. */
+  /** `git status --porcelain` lines, as git wrote them; the page turns them into words. */
   uncommitted: string[];
   head: string;
 }

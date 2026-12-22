@@ -5,6 +5,7 @@ import { Copy, Play, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/IconButton";
 import { StatusChip } from "@/components/StatusMark";
+import { describeUncommittedAll } from "@/lib/uncommitted";
 import { type NodeInfo, type Project, type Requirement, type Repo, type TimelineEntry } from "@/lib/api";
 import { ago, describe, shortTime, statusOf, unconfirmedText } from "@/lib/status";
 import { fetchTimeline, sameFields, sameList, useSelected } from "@/state/store";
@@ -126,7 +127,7 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
             <>
               <p className="text-[12px] font-medium text-attention">未提交 {node.work.uncommitted.length} 个文件：</p>
               <pre className="max-h-40 overflow-y-auto text-[12px] leading-[18px] text-secondary-foreground select-text" data-slot="work-uncommitted">
-                {node.work.uncommitted.join("\n")}
+                {describeUncommittedAll(node.work.uncommitted)}
               </pre>
             </>
           ) : (
