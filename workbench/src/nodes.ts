@@ -136,7 +136,7 @@ function rosterText(
     entry ? "你是这个需求的入口负责人。" : opener ? `开你的会话是「${opener}」；你的进展和结果默认向它汇报，不要自动报给负责人，除非任务说明另有指定。` : "这个会话由人开启。",
     lead && !entry ? `这个需求的入口负责人是「${lead}」。` : "",
     others.length ? `同一需求里现在运行着的其他会话：${others.map(line).join("；")}。` : "同一需求里现在没有别的会话在运行。",
-    "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具；查看自己收发的消息和待送达消息，用 messages 工具。",
+    "要和它们说话用 SendMessage，to 填它们的名字；看现在有哪些会话，用 banyan 的 sessions 工具；查看自己收发的消息和待送达消息，用 messages 工具。对方用 SendMessage 回你时，你会自动开始新的一轮：等汇报时结束这一轮就好，不要反复调用 messages 或 sessions 轮询。",
     `这个项目登记的仓库：${repositories.join("、") || "（还没有）"}。要开一个新的会话交给它一件事，用 banyan 的 open_session 工具（可以指定仓库和起始提交，任务说明一次写全）。`,
     "要结束或继续会话，用 close_session / resume_session；只能操作自己的子孙会话，不能结束自己。负责人长上下文需要换新会话接替时，用 handoff_session 写一份交接总结。",
   ].filter(Boolean).join(" ");
@@ -651,7 +651,16 @@ export class NodeRuntime {
 
   /** What the session is told of itself and its requirement when it starts. */
   private startContext(): string | undefined {
-    return [this.rosterContext(false), this.pendingContext()].filter(Boolean).join("\n") || undefined;
+    return [this.rosterContext(false), this.setupContext(), this.pendingContext()].filter(Boolean).join("\n") || undefined;
+  }
+
+  /** How the repository's setup command went in this session's worktree, so that the session
+   *  neither runs it again nor goes looking for dependencies elsewhere. */
+  private setupContext(): string | undefined {
+    const s = this.node.setup;
+    if (!s || s.status === "running") return undefined;
+    if (s.status === "ok") return `[Banyan] 工作台已在这个 worktree 里执行过仓库的准备命令 \`${s.command}\`，成功了；依赖已经装在这个目录里。`;
+    return `[Banyan] 工作台在这个 worktree 里执行仓库的准备命令 \`${s.command}\` 失败了（${s.reason ?? `退出码 ${s.exitCode}`}），输出在 ${s.log}。需要依赖时在这个目录里自己处理，不要用别的目录里的。`;
   }
 
   /** What it is told at a prompt: any pending messages, and who is there once the list changed. */
@@ -964,6 +973,7 @@ export class NodeRuntime {
       baseCommit: this.node.baseCommit,
       brief: this.node.brief,
       compacts: this.node.compacts,
+      setup: this.node.setup ?? null,
       cwd: this.node.cwd,
       cwdExists: this.cwdExists,
       status: this.status,

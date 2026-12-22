@@ -91,6 +91,13 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
           <Fact label="需求" value={requirement?.title ?? "—"} />
           {node.branch ? <Fact label="分支" value={node.branch} copy={node.branch} /> : null}
           {node.baseCommit ? <Fact label="起始提交" value={node.baseCommit.slice(0, 8)} /> : null}
+          {node.setup ? (
+            <Fact
+              label="准备"
+              value={`${node.setup.command}：${node.setup.status === "running" ? "正在执行" : node.setup.status === "ok" ? "成功" : `失败（${node.setup.reason ?? `退出码 ${node.setup.exitCode}`}）`}`}
+              copy={node.setup.status === "failed" ? node.setup.log : undefined}
+            />
+          ) : null}
           <Fact label="目录" value={node.cwd} copy={node.cwdExists ? node.cwd : undefined} />
           {node.run ? <Fact label="会话" value={`${node.run.sessionId.slice(0, 8)}（共启动过 ${node.runCount} 次）`} /> : null}
           {node.run ? <Fact label="会话名" value={node.sessionName} copy={node.sessionName} /> : null}

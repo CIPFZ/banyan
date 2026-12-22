@@ -17,6 +17,8 @@ export interface Repo {
   note: string;
   cloneStatus: "none" | "pending" | "ready" | "error";
   cloneError: string | null;
+  /** Run in every new worktree of the repository before its session starts; empty for none. */
+  setup?: string;
   addedAt: string;
 }
 export interface Requirement {
@@ -75,6 +77,8 @@ export interface NodeInfo {
   compacts: number;
   /** What a session with a branch has made since its base commit; null without a branch or before it is read. */
   work: SessionWork | null;
+  /** The repository's setup command as run in this session's new worktree. */
+  setup: { command: string; status: "running" | "ok" | "failed"; exitCode: number | null; log: string; reason?: string } | null;
   cwd: string;
   cwdExists: boolean;
   status: RunStatus;

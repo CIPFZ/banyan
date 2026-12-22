@@ -25,6 +25,9 @@ export interface Repo {
   note: string;
   cloneStatus: "none" | "pending" | "ready" | "error";
   cloneError: string | null;
+  /** Shell command run in every new worktree of this repository before its session starts
+   *  (for example `npm ci`); empty for none. */
+  setup?: string;
   addedAt: string;
 }
 
@@ -63,7 +66,21 @@ export interface Node {
   replacedBy: string | null;
   /** How many times Claude Code compacted this session's context. */
   compacts: number;
+  /** The repository's setup command as run in this session's new worktree, and how it went. */
+  setup?: SetupRun | null;
   createdAt: string;
+}
+
+export interface SetupRun {
+  command: string;
+  status: "running" | "ok" | "failed";
+  exitCode: number | null;
+  startedAt: string;
+  endedAt?: string;
+  /** Where its output is kept. */
+  log: string;
+  /** Why it failed when it did not run to an exit code (time limit, workbench restart). */
+  reason?: string;
 }
 
 export type EndReason = "observed" | "previous-server" | "released" | "tmux-gone";

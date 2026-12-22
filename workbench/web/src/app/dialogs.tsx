@@ -262,8 +262,10 @@ export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Op
   const [location, setLocation] = useState("");
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const [setup, setSetup] = useState("");
   useEffect(() => {
     if (open) {
+      setSetup(repo?.setup ?? "");
       setKind(repo?.kind ?? "local");
       setLocation(repo?.location ?? "");
       setName(repo?.name ?? "");
@@ -273,7 +275,7 @@ export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Op
   const form = useSubmit(
     async () => {
       if (editing) {
-        await request("PATCH", `/api/repos/${repo!.id}`, { name: name.trim(), note: note.trim() });
+        await request("PATCH", `/api/repos/${repo!.id}`, { name: name.trim(), note: note.trim(), setup: setup.trim() });
         await waitFor((s) => s.repos.find((r) => r.id === repo!.id)?.name === name.trim());
         return;
       }
@@ -283,6 +285,7 @@ export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Op
         location: location.trim(),
         name: name.trim(),
         note: note.trim(),
+        setup: setup.trim(),
       });
       await waitFor((s) => s.repos.some((r) => r.id === created.id));
     },
@@ -369,6 +372,9 @@ export function RepoDialog({ projectId, repo, open, onOpenChange, onRemove }: Op
         </Field>
         <Field label="用途备注" htmlFor="repo-note" hint="可选。">
           <Textarea id="repo-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} className="min-h-16 text-[13px]" placeholder="这个仓库负责什么" />
+        </Field>
+        <Field label="准备命令" htmlFor="repo-setup" hint="可选。每次为这个仓库建新的 worktree 后，先在里面执行它，完成后会话才启动，例如安装依赖。">
+          <Input id="repo-setup" value={setup} onChange={(e) => setSetup(e.target.value)} maxLength={2000} spellCheck={false} className="font-mono text-[13px]" placeholder="例如：npm ci" />
         </Field>
       </Form>
     </>

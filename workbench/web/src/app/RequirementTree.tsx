@@ -28,6 +28,7 @@ function pendingFor(messages: LedgerMessage[], id: string): number {
 
 function detailOf(node: NodeInfo, messages: LedgerMessage[]): string {
   if (node.attention) return node.attention.summary;
+  if (node.setup?.status === "running") return `正在执行准备命令：${node.setup.command}`;
   const pending = pendingFor(messages, node.id);
   const bits: string[] = [];
   if (node.replacedBy) bits.push("已由新会话接替");
@@ -48,6 +49,7 @@ function detailOf(node: NodeInfo, messages: LedgerMessage[]): string {
       else bits.push("Claude Code 还没有报告状态");
       break;
   }
+  if (node.setup?.status === "failed") bits.push("准备命令失败");
   if (node.compacts) bits.push(`已压缩 ${node.compacts} 次`);
   if (pending) bits.push(`${pending} 条待送达消息`);
   return bits.join(" · ");

@@ -204,6 +204,57 @@ test("open_session creates a worktree session with a brief and default/explicit 
   }
 });
 
+test("a repository's setup command runs in a new worktree before the session starts, and the session is told how it went", async () => {
+  const { repo, root } = await freshWorkflow("准备");
+  await root.start();
+  const made: NodeRuntime[] = [];
+  try {
+    // It succeeds: the worktree has what it made before the session starts.
+    await api("PATCH", `/api/repos/${repo.id}`, { name: repo.name, note: "", setup: "sleep 0.5; echo prepared > prepared.txt" });
+    const ok = await askAs(root, "open-session", { title: "准备成功", repository: repo.name, brief: "开始" });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.match(ok.told, /准备命令/, "the opener is told the session starts after the setup");
+    const a = srv.nodes.get(ok.session.id)!;
+    made.push(a);
+    assert.equal(a.node.setup?.status, "running");
+    assert.equal(a.status, "none", "not started while the setup runs");
+    await waitFor(() => (a.status === "running" ? true : undefined), "the session to start after its setup");
+    assert.equal(a.node.setup?.status, "ok");
+    assert.ok(existsSync(join(a.node.cwd, "prepared.txt")), "the setup ran in the worktree");
+    const told = JSON.parse(await hook(a, "SessionStart")).hookSpecificOutput.additionalContext as string;
+    assert.match(told, /准备命令 `sleep 0.5; echo prepared > prepared.txt`，成功了/);
+
+    // It fails: the session still starts, and is told where the output is.
+    await api("PATCH", `/api/repos/${repo.id}`, { name: repo.name, note: "", setup: "echo broken >&2; exit 3" });
+    const bad = await askAs(root, "open-session", { title: "准备失败", repository: repo.name, brief: "开始" });
+    const b = srv.nodes.get(bad.session.id)!;
+    made.push(b);
+    await waitFor(() => (b.status === "running" ? true : undefined), "the session to start after a failed setup");
+    assert.deepEqual([b.node.setup?.status, b.node.setup?.exitCode], ["failed", 3]);
+    assert.match(readFileSync(b.node.setup!.log, "utf8"), /broken/);
+    const toldBad = JSON.parse(await hook(b, "SessionStart")).hookSpecificOutput.additionalContext as string;
+    assert.match(toldBad, /失败了（退出码 3）/);
+
+    // A session made from the page without a brief: starting it waits for its setup.
+    await api("PATCH", `/api/repos/${repo.id}`, { name: repo.name, note: "", setup: "sleep 0.5; echo later > later.txt" });
+    const fromPage = (await api("POST", `/api/requirements/${root.node.requirementId}/sessions`, { title: "人开的", repoId: repo.id })).node;
+    const c = srv.nodes.get(fromPage.id)!;
+    made.push(c);
+    await api("POST", `/api/nodes/${c.node.id}/start`, {});
+    assert.ok(existsSync(join(c.node.cwd, "later.txt")), "the setup had finished when the session started");
+    assert.equal(c.node.setup?.status, "ok");
+    // A repository without one: nothing runs.
+    await api("PATCH", `/api/repos/${repo.id}`, { name: repo.name, note: "", setup: "" });
+    const none = await askAs(root, "open-session", { title: "不准备", repository: repo.name, brief: "开始" });
+    const d = srv.nodes.get(none.session.id)!;
+    made.push(d);
+    assert.equal(d.node.setup ?? null, null);
+    assert.equal(d.status, "running");
+  } finally {
+    await stopAll(...made, root);
+  }
+});
+
 test("what a session made is in the state: its commits since its base and its uncommitted files", async () => {
   const { repo, root } = await freshWorkflow("成果");
   await root.start();

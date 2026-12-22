@@ -38,7 +38,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "sessions",
-    description: "同一需求里的会话：名字、标题、是否入口负责人、是否在运行、开启者、目录和是否被接替。要和哪个会话说话（SendMessage 的 to 填它的名字），或者看自己开的会话怎样了，用它。",
+    description: "同一需求里的会话：名字、标题、是否入口负责人、是否在运行、开启者、目录和是否被接替。要和哪个会话说话（SendMessage 的 to 填它的名字），或者看自己开的会话怎样了，用它。等汇报时不要用它轮询：对方用 SendMessage 回你时，你会自动开始新的一轮。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     readOnly: true,
   },
@@ -72,7 +72,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "messages",
-    description: "查看这个会话发出、收到和待送达的消息（按需求保存的消息簿）。可按条数限制。",
+    description: "查看这个会话发出、收到和待送达的消息（按需求保存的消息簿）。可按条数限制。等别人回复时不要用它轮询：对方用 SendMessage 回你时，你会自动开始新的一轮。",
     inputSchema: {
       type: "object",
       properties: { limit: { type: "number", description: "最多返回多少条，默认 50" } },

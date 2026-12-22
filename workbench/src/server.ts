@@ -1,8 +1,8 @@
 // Banyan workbench server. Loopback only; every API request and WebSocket handshake is checked
 // for Host, Origin and a workbench session before any data is read or any action is taken.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, unlinkSync, chmodSync, rmSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import { loadConfig, paths, sessionToolsFile, type Config } from "./config.js";
 import { buildBaseEnv } from "./env.js";
 import { DirectHolder, TmuxHolder, type Holder } from "./holders.js";
 import { NodeRuntime, procStart, sessionName, type StopMethod } from "./nodes.js";
-import { Store, newId, type Node, type Project, type Repo, type Requirement } from "./store.js";
+import { Store, newId, type Node, type Project, type Repo, type Requirement, type SetupRun } from "./store.js";
 import {
   GitError,
   addWorktreeAt,
@@ -63,6 +63,9 @@ const STOP_METHODS: StopMethod[] = ["esc", "ctrl-c", "sigint", "sigterm", "sigki
 const BRIEF_MAX = 20_000;
 const MAX_RUNNING_PER_REQUIREMENT = 8;
 const MAX_DEPTH = 3;
+const SETUP_MAX = 2000;
+/** How long a repository's setup command may run in a new worktree. */
+const SETUP_LIMIT_MS = 20 * 60_000;
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -282,6 +285,10 @@ export async function startServer(cfg: Config): Promise<Running> {
   writeFileSync(sessionToolsFile(cfg), JSON.stringify({ mcpServers: { banyan: { command: process.execPath, args: [join(dirname(fileURLToPath(import.meta.url)), "node-tools.js")] } } }, null, 2), { mode: 0o600 });
 
   for (const node of store.data.nodes) {
+    if (node.setup?.status === "running") {
+      node.setup = { ...node.setup, status: "failed" as const, endedAt: new Date().toISOString(), reason: "工作台在它执行时停止了" };
+      store.save();
+    }
     const n = await addNode(node);
     await n.reconcile();
   }
@@ -403,6 +410,46 @@ export async function startServer(cfg: Config): Promise<Running> {
     return depth;
   };
 
+  /** Setup commands still running, by session: starting such a session waits for its setup. */
+  const preparing = new Map<string, Promise<void>>();
+
+  /** Runs the repository's setup command in a session's new worktree and records how it went. */
+  const runSetup = (rt: NodeRuntime, command: string): Promise<void> => {
+    const logFile = join(p.nodes, rt.node.id, "setup.log");
+    const run: SetupRun = { command, status: "running", exitCode: null, startedAt: new Date().toISOString(), log: logFile };
+    rt.node.setup = run;
+    store.save();
+    schedule();
+    log(`node ${rt.node.id}: setup command started in ${rt.node.cwd}`);
+    const done = new Promise<void>((resolve) => {
+      const out = createWriteStream(logFile, { mode: 0o600 });
+      const child = spawn("bash", ["-c", command], { cwd: rt.node.cwd, env: baseEnv.env, stdio: ["ignore", "pipe", "pipe"] });
+      child.stdout.pipe(out, { end: false });
+      child.stderr.pipe(out, { end: false });
+      const limit = setTimeout(() => {
+        run.reason = `超过 ${SETUP_LIMIT_MS / 60_000} 分钟，被结束`;
+        child.kill("SIGKILL");
+      }, SETUP_LIMIT_MS);
+      const finish = (code: number | null, reason?: string) => {
+        clearTimeout(limit);
+        out.end();
+        run.exitCode = code;
+        run.status = code === 0 ? "ok" : "failed";
+        if (reason) run.reason = reason;
+        run.endedAt = new Date().toISOString();
+        store.save();
+        schedule();
+        log(`node ${rt.node.id}: setup command ${run.status} (exit ${code ?? "none"})`);
+        resolve();
+      };
+      child.on("error", (e) => finish(null, `没能执行：${e.message}`));
+      child.on("close", (code) => finish(code));
+    });
+    preparing.set(rt.node.id, done);
+    void done.then(() => preparing.delete(rt.node.id));
+    return done;
+  };
+
   const createSession = async (
     requirement: Requirement,
     opts: { title: string; repo?: Repo; brief?: string; base?: string; opener?: NodeRuntime; entry?: boolean; start?: boolean },
@@ -463,13 +510,18 @@ export async function startServer(cfg: Config): Promise<Running> {
       if (branch) rmSync(cwd, { recursive: true, force: true });
       throw e;
     }
-    if (opts.brief && opts.start !== false) {
+    const startIt = async () => {
+      if (!opts.brief || opts.start === false) return;
       try {
         await rt.start({ prompt: opts.brief });
       } catch (e) {
         log(`node ${id}: created but did not start: ${sameError(e)}`);
       }
-    }
+    };
+    // A new worktree of a repository with a setup command is prepared first; the session starts
+    // after it, whatever the outcome (it is told how the setup went).
+    if (branch && opts.repo?.setup) void runSetup(rt, opts.repo.setup).then(startIt);
+    else await startIt();
     if (branch) void readWork([id]);
     schedule();
     return rt;
@@ -499,6 +551,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         opener: opener ? sessionName(opener) : null,
         succeeds: x.node.succeedsId ? store.node(x.node.succeedsId)?.name ?? null : null,
         replacedBy: x.node.replacedBy ? store.node(x.node.replacedBy)?.name ?? null : null,
+        ...(x.node.setup ? { setup: { command: x.node.setup.command, status: x.node.setup.status } } : {}),
         yourself: j.id === from.node.id,
         openedByYou: x.node.openerId === from.node.id,
       };
@@ -551,7 +604,9 @@ export async function startServer(cfg: Config): Promise<Running> {
         return {
           ok: true,
           session: { id: made.node.id, name: made.sessionName, title, directory: made.node.cwd, branch: made.node.branch, baseCommit: made.node.baseCommit },
-          told: `新会话「${made.sessionName}」已经以这份任务说明开始，在同一需求里，目录 ${made.node.cwd}。要和它说话，SendMessage 的 to 填它的名字。`,
+          told: made.node.setup?.status === "running"
+            ? `新会话「${made.sessionName}」建好了，目录 ${made.node.cwd}。工作台先在里面执行仓库的准备命令（${made.node.setup.command}），完成后它以这份任务说明开始。要和它说话，SendMessage 的 to 填它的名字。`
+            : `新会话「${made.sessionName}」已经以这份任务说明开始，在同一需求里，目录 ${made.node.cwd}。要和它说话，SendMessage 的 to 填它的名字。`,
         };
       } catch (e) {
         return { ok: false, error: sameError(e) };
@@ -810,7 +865,7 @@ export async function startServer(cfg: Config): Promise<Running> {
       if (m && req.method === "POST") {
         const project = store.project(m[1]!);
         if (!project) throw new HttpError(404, "项目不存在");
-        const body = (await readBody(req)) as { kind?: unknown; location?: unknown; name?: unknown; note?: unknown };
+        const body = (await readBody(req)) as { kind?: unknown; location?: unknown; name?: unknown; note?: unknown; setup?: unknown };
         const kind = body.kind === "git" ? "git" : body.kind === "local" ? "local" : null;
         if (!kind) throw new HttpError(400, "请选择仓库类型：本地路径或 Git 地址");
         let location = expandPath(body.location);
@@ -841,6 +896,7 @@ export async function startServer(cfg: Config): Promise<Running> {
           kind,
           location,
           note: text(body.note, 500),
+          setup: text(body.setup, SETUP_MAX),
           cloneStatus: "none",
           cloneError: null,
           addedAt: new Date().toISOString(),
@@ -858,11 +914,12 @@ export async function startServer(cfg: Config): Promise<Running> {
         const repo = store.repo(m[1]!);
         if (!repo) throw new HttpError(404, "仓库不存在");
         if (req.method === "PATCH") {
-          const body = (await readBody(req)) as { name?: unknown; note?: unknown };
+          const body = (await readBody(req)) as { name?: unknown; note?: unknown; setup?: unknown };
           const name = text(body.name, 80);
           if (!name) throw new HttpError(400, "仓库名称不能为空");
           repo.name = name;
           repo.note = text(body.note, 500);
+          if (body.setup !== undefined) repo.setup = text(body.setup, SETUP_MAX);
           store.save();
           schedule();
           return json(req, res, 200, { repo });
@@ -1051,6 +1108,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         const body = (await readBody(req)) as { mode?: string; method?: string };
         if (m[2] === "start" || m[2] === "resume") {
           const resume = m[2] === "resume" || body.mode === "resume";
+          await preparing.get(n.node.id);
           const restored = n.cwdExistsNow ? undefined : await restoreDirectory(n);
           const run = await n.start({ resume });
           log(`node ${n.node.id}: ${resume ? "resume" : "new"} run ${run.runId.slice(0, 8)}`);
