@@ -29,7 +29,9 @@ import {
   repoKey,
   repoRoot,
   resolveCommit,
+  sessionWork,
   uncommittedFiles,
+  type SessionWork,
 } from "./git.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -172,13 +174,16 @@ export async function startServer(cfg: Config): Promise<Running> {
   const controlClients = new Set<WebSocket>();
   const cloning = new Set<string>();
 
+  /** What each session with a branch has made: its commits since its base and what is not committed. */
+  const work = new Map<string, SessionWork | null>();
+
   let timer: NodeJS.Timeout | null = null;
   const stateMessage = () => ({
     t: "state",
     projects: store.data.projects,
     repos: store.data.repos,
     requirements: store.data.requirements,
-    nodes: [...nodes.values()].map((n) => n.toJSON()),
+    nodes: [...nodes.values()].map((n) => ({ ...n.toJSON(), work: work.get(n.node.id) ?? null })),
     messages: store.data.messages,
   });
   const broadcast = () => {
@@ -225,12 +230,50 @@ export async function startServer(cfg: Config): Promise<Running> {
     }
   }
 
+  /** Re-reads what these sessions (all with a branch, when none are named) have made, a few at a
+   *  time; the page is told only when something changed. */
+  let reading = false;
+  const readWork = async (only?: string[]): Promise<void> => {
+    if (reading && !only) return;
+    if (!only) reading = true;
+    let changed = false;
+    try {
+      const queue = [...nodes.values()].filter((x) => x.node.branch && x.node.baseCommit && (!only || only.includes(x.node.id)));
+      const next = async () => {
+        for (let x: NodeRuntime | undefined; (x = queue.shift()); ) {
+          const read = await sessionWork(x.node.cwd, x.node.baseCommit!);
+          if (JSON.stringify(read) !== JSON.stringify(work.get(x.node.id) ?? null)) {
+            work.set(x.node.id, read);
+            changed = true;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, queue.length) }, next));
+    } finally {
+      if (!only) reading = false;
+    }
+    if (changed) schedule();
+  };
+  // Running sessions are the ones that change: every few seconds. All of them now and then, since a
+  // person may commit in a worktree with no session running.
+  let sweeps = 0;
+  const workTimer = setInterval(() => {
+    if (!controlClients.size) return;
+    sweeps++;
+    if (sweeps % 8 === 0) return void readWork();
+    const running = [...nodes.values()].filter((x) => x.status === "running" && x.node.branch).map((x) => x.node.id);
+    if (running.length) void readWork(running);
+  }, 8000);
+  workTimer.unref();
+
   const addNode = async (node: Node): Promise<NodeRuntime> => {
     const peersOf = () =>
       [...nodes.values()]
         .filter((x) => x.node.requirementId === node.requirementId && x.node.id !== node.id)
         .map((x) => ({ id: x.node.id, name: x.sessionName, title: x.node.name, kind: x.node.kind, cwd: x.node.cwd, socket: x.messagingSocket, running: x.status === "running" }));
-    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, () => undefined, peersOf, (op, args) => answer(op, args, n));
+    // A turn or a run that ended is when commits appear: read the session's work again then.
+    const turnEnded = () => void readWork([node.id]);
+    const n = new NodeRuntime(node, cfg, holder, store, baseEnv, schedule, turnEnded, peersOf, (op, args) => answer(op, args, n));
     await n.listen();
     nodes.set(node.id, n);
     return n;
@@ -427,6 +470,7 @@ export async function startServer(cfg: Config): Promise<Running> {
         log(`node ${id}: created but did not start: ${sameError(e)}`);
       }
     }
+    if (branch) void readWork([id]);
     schedule();
     return rt;
   };
@@ -1070,6 +1114,7 @@ export async function startServer(cfg: Config): Promise<Running> {
             }
           });
           ws.send(JSON.stringify(stateMessage()));
+          void readWork();
           return;
         }
         const buffered: { t?: string }[] = [];
@@ -1120,6 +1165,7 @@ export async function startServer(cfg: Config): Promise<Running> {
     address: server.address() as { address: string; port: number },
     async close() {
       if (timer) clearTimeout(timer);
+      clearInterval(workTimer);
       for (const n of nodes.values()) await n.shutdown();
       for (let i = 0; i < 40 && [...nodes.values()].some((n) => n.status === "running"); i++) {
         await new Promise((r) => setTimeout(r, 100));

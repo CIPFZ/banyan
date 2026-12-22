@@ -85,7 +85,7 @@ export const Toolbar = memo(function Toolbar({
                   type="button"
                   data-action="back-to-tree"
                   className="max-w-64 truncate rounded-md px-1 py-0.5 text-secondary-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
-                  title="回到这个需求的协作树；会话继续运行"
+                  title="回到这个需求的群视图；会话继续运行"
                   onClick={backToTree}
                 >
                   {requirement.title}

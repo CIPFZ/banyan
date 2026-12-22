@@ -53,7 +53,7 @@ function detailOf(node: NodeInfo, messages: LedgerMessage[]): string {
   return bits.join(" · ");
 }
 
-const SessionCard = memo(function SessionCard({ node, messages, lead = false }: { node: NodeInfo; messages: LedgerMessage[]; lead?: boolean }) {
+const SessionCard = memo(function SessionCard({ node, messages, lead = false, opener }: { node: NodeInfo; messages: LedgerMessage[]; lead?: boolean; /** The title of the session that opened this one. */ opener?: string }) {
   const status = statusOf(node);
   const resumable = !!node.run?.prompts;
   const canStart = node.status === "none" || node.status === "exited";
@@ -83,10 +83,17 @@ const SessionCard = memo(function SessionCard({ node, messages, lead = false }: 
         {node.sessionName}
       </div>
       <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11.5px] leading-[18px] text-muted-foreground">
-        {node.openerId ? <span>由 {node.openerId}</span> : null}
-        {node.branch ? <span className="truncate">分支 {node.branch}</span> : null}
+        {opener ? <span className="truncate">由「{opener}」开启</span> : null}
+        {node.branch ? <span className="truncate" title={node.branch}>分支 {node.branch}</span> : null}
         {node.run?.prompts ? <span>对话 {node.run.prompts} 轮</span> : null}
       </div>
+      {/* What the session has made: commits on its branch and what is not committed yet. */}
+      {node.work ? (
+        <div className="mt-0.5 text-[11.5px] leading-[18px] text-muted-foreground" data-slot="card-work" title={node.work.commits[0] ? `最近的提交：${node.work.commits[0].subject}` : undefined}>
+          {node.work.ahead ? <span className="text-foreground">已提交 {node.work.ahead}</span> : "还没有提交"}
+          {node.work.uncommitted.length ? <span className="text-attention"> · 未提交 {node.work.uncommitted.length}</span> : null}
+        </div>
+      ) : null}
       <div className="mt-auto flex items-center gap-2 pt-2">
         <StatusChip tone={status.tone} label={status.label} title={status.detail} />
         <span className="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground" title={detailOf(node, messages)}>
@@ -178,6 +185,7 @@ const GroupBody = memo(function GroupBody({
   const putAside = !!requirement?.archivedAt;
   const menu = (requirement ? requirementMenu(requirement, onDialog) : []).filter((item) => item.action !== "restore-requirement");
   const lines = activityOf(activity, nodes);
+  const openerOf = (n: NodeInfo) => (n.openerId ? nodes.find((x) => x.id === n.openerId)?.name : undefined);
   const recentMessages = [...messages].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
 
   return (
@@ -241,7 +249,7 @@ const GroupBody = memo(function GroupBody({
           {active.length ? (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3" data-slot="members">
               {active.map((n) => (
-                <SessionCard key={n.id} node={n} messages={messages} />
+                <SessionCard key={n.id} node={n} messages={messages} opener={openerOf(n)} />
               ))}
             </div>
           ) : (
@@ -252,7 +260,7 @@ const GroupBody = memo(function GroupBody({
               <summary className="cursor-pointer text-[12px] text-muted-foreground select-none">已退出 / 已接替（{folded.length}）</summary>
               <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 opacity-80">
                 {folded.map((n) => (
-                  <SessionCard key={n.id} node={n} messages={messages} />
+                  <SessionCard key={n.id} node={n} messages={messages} opener={openerOf(n)} />
                 ))}
               </div>
             </details>

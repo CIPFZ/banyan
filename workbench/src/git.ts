@@ -120,6 +120,43 @@ export async function resolveCommit(repo: string, ref: string): Promise<string> 
   }
 }
 
+/** What a session has made in its worktree since the commit it started from. */
+export interface SessionWork {
+  /** Commits since the base, newest first (at most `COMMITS_SHOWN`). */
+  commits: { hash: string; subject: string }[];
+  /** How many commits there are since the base, even when not all are listed. */
+  ahead: number;
+  /** `git status --porcelain` lines: two status letters and the path. */
+  uncommitted: string[];
+  head: string;
+}
+
+const COMMITS_SHOWN = 50;
+
+/** The commits since `base` and the uncommitted changes of a worktree; null when it is not one. */
+export async function sessionWork(path: string, base: string): Promise<SessionWork | null> {
+  if (!existsSync(join(path, ".git"))) return null;
+  try {
+    const [log, count, status, head] = await Promise.all([
+      git(["log", `--max-count=${COMMITS_SHOWN}`, "--format=%H%x00%s", `${base}..HEAD`], { cwd: path }),
+      git(["rev-list", "--count", `${base}..HEAD`], { cwd: path }),
+      git(["status", "--porcelain"], { cwd: path, timeout: 60_000 }),
+      git(["rev-parse", "HEAD"], { cwd: path }),
+    ]);
+    const commits = log
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, subject] = line.split("\0");
+        return { hash: hash!, subject: subject ?? "" };
+      });
+    const ahead = Number(count.trim());
+    return { commits, ahead: Number.isFinite(ahead) ? ahead : commits.length, uncommitted: status.split("\n").filter(Boolean), head: head.trim() };
+  } catch {
+    return null;
+  }
+}
+
 /** Paths with uncommitted changes in a worktree (empty when clean or not a worktree). */
 export async function uncommittedFiles(path: string): Promise<string[]> {
   if (!existsSync(join(path, ".git"))) return [];

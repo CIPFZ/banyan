@@ -23,9 +23,9 @@ export const NodeHeader = memo(function NodeHeader({ node, repo }: { node: NodeI
 
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-window-border bg-window pl-1.5 pr-1.5 select-none" data-slot="node-header">
-      <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" data-action="back-to-tree" title="回到这个需求的协作树；会话继续运行" onClick={backToTree}>
+      <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" data-action="back-to-tree" title="回到这个需求的群视图；会话继续运行" onClick={backToTree}>
         <ChevronLeft />
-        回到树
+        回到群视图
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
         <StatusChip tone={status.tone} label={status.label} title={status.detail} />

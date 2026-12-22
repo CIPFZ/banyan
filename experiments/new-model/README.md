@@ -12,6 +12,7 @@
 | [probe-ui.mjs](probe-ui.mjs) | 真实浏览器：群视图、新建会话对话框、进入终端、刷新重开、回到群视图、归档需求 | [记录](evidence/20261222T092121-probe-ui.json) |
 | [probe-resume.mjs](probe-resume.mjs) | 真实 Claude Code 上：负责人结束成员后用 `resume_session` 继续它，再发消息，成员在原对话里回答 | [记录](evidence/20261222T093814-probe-resume.json) |
 | [selfuse.mjs](selfuse.mjs) | 自用：Banyan 自身的“清理旧兼容字段”，人只对负责人说一句需求，脚本只观察 | [记录](evidence/20261222T094723-selfuse.json) |
+| [probe-ui-work.mjs](probe-ui-work.mjs) | 真实浏览器：会话的成果在卡片（已提交 1 · 未提交 1）和检查器（提交列表、未提交的文件）里，开启者按标题写出 | [记录](evidence/20261222T105435-probe-ui-work.json)，[卡片](evidence/20261222T105435-ui-work-card.png)，[检查器](evidence/20261222T105435-ui-work-inspector.png) |
 | [probe-ui-lifecycle.mjs](probe-ui-lifecycle.mjs) | 真实浏览器：从菜单归档需求、在“已归档”里打开并恢复、从菜单删除并确认 | [记录](evidence/20261222T094159-probe-ui-lifecycle.json) |
 
 ## 结论

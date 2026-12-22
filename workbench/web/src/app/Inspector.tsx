@@ -102,6 +102,39 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
         </Section>
       ) : null}
 
+      {node.work ? (
+        <Section title="成果" action={<span className="text-[11px] font-normal text-muted-foreground">起始提交之后</span>}>
+          {node.work.commits.length ? (
+            <ul className="flex flex-col gap-1" data-slot="work-commits">
+              {node.work.commits.map((c) => (
+                <li key={c.hash} className="flex items-center gap-2 text-[12px] leading-[18px]">
+                  <span className="shrink-0 font-mono text-muted-foreground">{c.hash.slice(0, 8)}</span>
+                  <span className="min-w-0 flex-1 truncate text-secondary-foreground select-text" title={c.subject}>
+                    {c.subject}
+                  </span>
+                  <Button variant="ghost" size="icon-xs" aria-label="复制提交号" title="复制提交号" className="-mr-1 text-muted-foreground" onClick={() => void copyText(c.hash, "提交号")}>
+                    <Copy />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[12px] text-muted-foreground">还没有提交。</p>
+          )}
+          {node.work.ahead > node.work.commits.length ? <p className="text-[12px] text-muted-foreground">共 {node.work.ahead} 个提交，这里列出最近的 {node.work.commits.length} 个。</p> : null}
+          {node.work.uncommitted.length ? (
+            <>
+              <p className="text-[12px] font-medium text-attention">未提交 {node.work.uncommitted.length} 个文件：</p>
+              <pre className="max-h-40 overflow-y-auto text-[12px] leading-[18px] text-secondary-foreground select-text" data-slot="work-uncommitted">
+                {node.work.uncommitted.join("\n")}
+              </pre>
+            </>
+          ) : (
+            <p className="text-[12px] text-muted-foreground">没有未提交的改动。</p>
+          )}
+        </Section>
+      ) : null}
+
       <Section title="操作">
         <div className="flex flex-wrap gap-2">
           {node.status === "none" || node.status === "exited" ? (

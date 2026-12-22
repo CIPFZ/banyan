@@ -204,6 +204,48 @@ test("open_session creates a worktree session with a brief and default/explicit 
   }
 });
 
+test("what a session made is in the state: its commits since its base and its uncommitted files", async () => {
+  const { repo, root } = await freshWorkflow("成果");
+  await root.start();
+  let child: NodeRuntime | undefined;
+  try {
+    const opened = await askAs(root, "open-session", { title: "做事", repository: repo.name, brief: "提交一次" });
+    child = srv.nodes.get(opened.session.id)!;
+    const workOf = async () => (await api("GET", "/api/state")).nodes.find((n: any) => n.id === child!.node.id)?.work;
+    // A new session has nothing yet.
+    const first = await (async () => {
+      for (let i = 0; i < 100; i++) {
+        const w = await workOf();
+        if (w) return w;
+        await sleep(50);
+      }
+      return null;
+    })();
+    assert.deepEqual(first && { ahead: first.ahead, commits: first.commits.length, uncommitted: first.uncommitted.length }, { ahead: 0, commits: 0, uncommitted: 0 });
+
+    writeFileSync(join(child.node.cwd, "a.txt"), "a\n");
+    commit(child.node.cwd, "add a");
+    writeFileSync(join(child.node.cwd, "b.txt"), "b\n");
+    commit(child.node.cwd, "add b");
+    writeFileSync(join(child.node.cwd, "dirty.txt"), "x\n");
+    // The turn ends: the workbench reads the worktree again.
+    await hook(child, "Stop");
+    let read: any = null;
+    for (let i = 0; i < 100 && !(read?.ahead === 2); i++) {
+      read = await workOf();
+      await sleep(50);
+    }
+    assert.equal(read.ahead, 2);
+    assert.deepEqual(read.commits.map((c: any) => c.subject), ["add b", "add a"], "newest first, with their subjects");
+    assert.equal(read.commits[0].hash, git(child.node.cwd, "rev-parse", "HEAD"));
+    assert.deepEqual(read.uncommitted, ["?? dirty.txt"]);
+    // The lead has no branch, so nothing is read for it.
+    assert.equal((await api("GET", "/api/state")).nodes.find((n: any) => n.id === root.node.id).work, null);
+  } finally {
+    await stopAll(child, root);
+  }
+});
+
 test("close/resume permissions use descendants; closing does not end descendants and reports them and uncommitted work", async () => {
   const { repo, root } = await freshWorkflow("权限");
   await root.start();

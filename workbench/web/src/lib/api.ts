@@ -73,6 +73,8 @@ export interface NodeInfo {
   baseCommit: string | null;
   brief: string | null;
   compacts: number;
+  /** What a session with a branch has made since its base commit; null without a branch or before it is read. */
+  work: SessionWork | null;
   cwd: string;
   cwdExists: boolean;
   status: RunStatus;
@@ -91,6 +93,14 @@ export interface NodeInfo {
   holder: string;
   run: RunInfo | null;
   runCount: number;
+}
+/** A session's commits since its base (newest first, at most 50 listed) and its uncommitted changes. */
+export interface SessionWork {
+  commits: { hash: string; subject: string }[];
+  ahead: number;
+  /** `git status --porcelain` lines. */
+  uncommitted: string[];
+  head: string;
 }
 export interface LedgerMessage {
   id: string;
