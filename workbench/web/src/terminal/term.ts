@@ -38,6 +38,33 @@ const SCREEN_WITHIN_MS = 5000;
 /** How often the page tells the workbench what a key cost, for its log. */
 const REPORT_EVERY_MS = 60_000;
 const REPORTED_KEYS = 240;
+/** The terminal's colours: black as Claude Code draws it, with text and accents held below pure
+ *  white so a long read does not glare (the owner's feedback, 2026-12-24: pure white on black was
+ *  too bright to look at). Neutrals follow the page's grey-green; accents are softer than xterm's
+ *  defaults. */
+const THEME = {
+  background: "#000000",
+  foreground: "#bdbeb9",
+  cursor: "#bdbeb9",
+  cursorAccent: "#000000",
+  selectionBackground: "#3a3d3a",
+  black: "#2a2b2a",
+  red: "#d9736b",
+  green: "#7fb98a",
+  yellow: "#c9ae6a",
+  blue: "#7aa2c4",
+  magenta: "#b48bb8",
+  cyan: "#74b3b3",
+  white: "#bdbeb9",
+  brightBlack: "#6c6d6a",
+  brightRed: "#e08a82",
+  brightGreen: "#96cfa0",
+  brightYellow: "#dcc27e",
+  brightBlue: "#93b7d6",
+  brightMagenta: "#c8a0cc",
+  brightCyan: "#8cc7c7",
+  brightWhite: "#d6d6d2",
+};
 
 /** A session on screen and the terminal that shows it. */
 export interface Pane {
@@ -278,6 +305,7 @@ export class Terminals {
       fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace',
       fontSize: 14,
       allowProposedApi: true,
+      theme: THEME,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
