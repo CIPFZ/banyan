@@ -94,7 +94,7 @@ const SessionCard = memo(function SessionCard({
       <div className="flex items-center gap-2">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-semibold">{node.name}</span>
-        {lead ? <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-muted-foreground">入口负责人</span> : null}
+        {lead ? <span className="shrink-0 rounded bg-foreground/[0.06] px-1.5 py-0.5 text-[10px] text-muted-foreground">入口负责人</span> : null}
         {onHandoff ? (
           <Button
             variant="ghost"

@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import "@/index.css";
+import "@/state/theme";
 import "@/state/shortcuts";
 import App from "@/app/App";
 import { terminals } from "@/terminal/term";

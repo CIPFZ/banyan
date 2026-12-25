@@ -3,10 +3,11 @@
 @import "shadcn/tailwind.css";
 
 /*
-  Colours follow VS Code's dark theme (Dark Modern), the owner's choice of 2026-12-25: the frame
-  (toolbar, sidebar, a session's bar) and the terminal in the owner's VS Code background, the main
-  area a step lighter as VS Code's editor is; one accent, VS Code's blue, for the main action, links
-  and focus; neutrals for everything else; the system font; status never shown by colour alone.
+  Colours follow VS Code (the owner's choice of 2026-12-25), its dark theme (Dark Modern) or its
+  light one (Light Modern), as the person switches (state/theme.ts). Dark: the frame (toolbar,
+  sidebar, a session's bar) and the terminal in the owner's VS Code background, the main area a step
+  lighter as VS Code's editor is. One accent, VS Code's blue, for the main action, links and focus;
+  neutrals for everything else; the system font; status never shown by colour alone.
   (workbench/DESIGN.md lists the rules.)
 */
 @custom-variant dark (&:is(.dark *));
@@ -113,8 +114,60 @@
   --unread: #4daafc;
   --attention: #cca700;
   --off: #858585;
-  /* The terminal's background (VS Code's terminal, `THEME` in terminal/term.ts), also around it. */
+  /* The terminal's background (VS Code's terminal, `THEMES` in terminal/term.ts), also around it. */
   --terminal: #191a1b;
+  --edge: #4b4b4b;
+  --scrollbar: rgb(121 121 121 / 0.4);
+  --scrollbar-hover: rgb(100 100 100 / 0.7);
+}
+
+/* VS Code's light theme (Light Modern), when the person chose it: the frame and the terminal as its
+ * side bar and panel, the main area as its editor. */
+:root:not(.dark) {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #3b3b3b;
+  --card: #f8f8f8;
+  --card-foreground: #3b3b3b;
+  --popover: #ffffff;
+  --popover-foreground: #3b3b3b;
+  --primary: #005fb8;
+  --primary-foreground: #ffffff;
+  --secondary: #e5e5e5;
+  --secondary-foreground: #3b3b3b;
+  --muted: #f0f0f0;
+  --muted-foreground: #6f6f6f;
+  --accent: #f2f2f2;
+  --accent-foreground: #1f1f1f;
+  --destructive: #d1242f;
+  --border: #e5e5e5;
+  --input: #cecece;
+  --ring: #005fb8;
+  --link: #005fb8;
+  --chart-1: #388a34;
+  --chart-2: #1a85ff;
+  --chart-3: #bf8803;
+  --chart-4: #8a8a8a;
+  --chart-5: #005fb8;
+  --sidebar: #f8f8f8;
+  --sidebar-foreground: #3b3b3b;
+  --sidebar-primary: #005fb8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e4e6f1;
+  --sidebar-accent-foreground: #1f1f1f;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #005fb8;
+  --window: #f8f8f8;
+  --window-foreground: #3b3b3b;
+  --window-border: #e5e5e5;
+  --live: #388a34;
+  --unread: #1a85ff;
+  --attention: #bf8803;
+  --off: #8a8a8a;
+  --terminal: #f8f8f8;
+  --edge: #c8c8c8;
+  --scrollbar: rgb(100 100 100 / 0.4);
+  --scrollbar-hover: rgb(100 100 100 / 0.7);
 }
 
 @layer base {
@@ -145,13 +198,13 @@
   }
   /* VS Code's scrollbar slider. */
   ::-webkit-scrollbar-thumb {
-    background: rgb(121 121 121 / 0.4);
+    background: var(--scrollbar);
     border: 3px solid transparent;
     border-radius: 6px;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(100 100 100 / 0.7);
+    background: var(--scrollbar-hover);
     border: 3px solid transparent;
     background-clip: content-box;
   }
@@ -343,7 +396,7 @@
   }
   .tree-edges path {
     fill: none;
-    stroke: #4b4b4b;
+    stroke: var(--edge);
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;

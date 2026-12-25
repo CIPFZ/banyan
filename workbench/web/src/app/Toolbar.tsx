@@ -1,13 +1,14 @@
 // The bar across the top: how to show and hide the panels, where the person is, what waits for
 // them, and the way out. It stays clear of anything that belongs to the content below.
 import { memo, useState } from "react";
-import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize, Minimize, PanelLeft, PanelRight } from "lucide-react";
+import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize, Minimize, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/IconButton";
 import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
 import { setFoldedProject } from "@/state/sidebar";
+import { setTheme, useTheme } from "@/state/theme";
 import { Attention, type Waiting } from "@/app/Attention";
 import { FULLSCREEN_KEYS, canFullscreen, toggleFullscreen, useFullscreen } from "@/app/Fullscreen";
 import { backToTerminal } from "@/app/focus";
@@ -47,6 +48,7 @@ export const Toolbar = memo(function Toolbar({
   const [keys, setKeys] = useState(false);
   const inRequirement = !!requirement;
   const fullscreen = useFullscreen();
+  const theme = useTheme();
 
   return (
     <header data-slot="toolbar" className="flex h-12 shrink-0 items-center gap-0.5 border-b border-window-border bg-window px-2 select-none">
@@ -110,6 +112,18 @@ export const Toolbar = memo(function Toolbar({
       {/* At the right: what waits for the person, and the rest behind "more". A button here has to
           be used often; everything else lives in the menu. */}
       <div className="ml-auto flex items-center gap-0.5">
+        {/* The colours: VS Code's dark theme or its light one. */}
+        <IconButton
+          label={theme === "dark" ? "换成亮色" : "换成暗色"}
+          data-action="theme"
+          data-theme={theme}
+          onClick={() => {
+            setTheme(theme === "dark" ? "light" : "dark");
+            if (view.node) openSession(view.node.id);
+          }}
+        >
+          {theme === "dark" ? <Sun /> : <Moon />}
+        </IconButton>
         {canFullscreen() ? (
           <IconButton label={`${fullscreen ? "退出全屏" : "全屏"}（${FULLSCREEN_KEYS}）`} data-action="fullscreen" onClick={toggleFullscreen}>
             {fullscreen ? <Minimize /> : <Maximize />}

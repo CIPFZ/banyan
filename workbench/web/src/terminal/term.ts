@@ -14,13 +14,14 @@
 // React never reconciles this element: this class owns it, and only reports whether the session on
 // screen has a screen to show. Carried over from the phase-1 page, where it was verified with real
 // Claude Code; the one terminal and the drawing are new (2026-12-09, experiments/perf).
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { session } from "@/lib/api";
 import { copyText, hasClipboardApi, isMac } from "@/lib/clipboard";
 import { tell } from "@/state/store";
+import { getTheme, onTheme, type Theme } from "@/state/theme";
 import { toast } from "sonner";
 
 /** How the terminal is drawn. `webgl` draws every cell into one texture and is by far the faster
@@ -50,31 +51,60 @@ function copied(text: string, ok: boolean): void {
   else toast.error("浏览器没让页面写剪贴板", { id: "terminal-copy", description: `按 ${chord} 复制刚选中的文字。`, duration: 8000 });
 }
 
-/** The terminal's colours: VS Code's terminal in its dark theme (the owner's choice, 2026-12-25;
- *  pure white on black was too bright to look at), the background as the owner's VS Code has it. */
-const THEME = {
-  background: "#191a1b",
-  foreground: "#cccccc",
-  cursor: "#aeafad",
-  cursorAccent: "#191a1b",
-  selectionBackground: "#264f78",
-  black: "#000000",
-  red: "#cd3131",
-  green: "#0dbc79",
-  yellow: "#e5e510",
-  blue: "#2472c8",
-  magenta: "#bc3fbc",
-  cyan: "#11a8cd",
-  white: "#e5e5e5",
-  brightBlack: "#666666",
-  brightRed: "#f14c4c",
-  brightGreen: "#23d18b",
-  brightYellow: "#f5f543",
-  brightBlue: "#3b8eea",
-  brightMagenta: "#d670d6",
-  brightCyan: "#29b8db",
-  brightWhite: "#e5e5e5",
+/** The terminal's colours, VS Code's terminal in the page's theme (state/theme.ts). Dark: the
+ *  owner's choice, 2026-12-25 (pure white on black was too bright to look at), the background as the
+ *  owner's VS Code has it. Light: VS Code's light theme, its panel background. */
+const THEMES: Record<Theme, ITheme> = {
+  dark: {
+    background: "#191a1b",
+    foreground: "#cccccc",
+    cursor: "#aeafad",
+    cursorAccent: "#191a1b",
+    selectionBackground: "#264f78",
+    black: "#000000",
+    red: "#cd3131",
+    green: "#0dbc79",
+    yellow: "#e5e510",
+    blue: "#2472c8",
+    magenta: "#bc3fbc",
+    cyan: "#11a8cd",
+    white: "#e5e5e5",
+    brightBlack: "#666666",
+    brightRed: "#f14c4c",
+    brightGreen: "#23d18b",
+    brightYellow: "#f5f543",
+    brightBlue: "#3b8eea",
+    brightMagenta: "#d670d6",
+    brightCyan: "#29b8db",
+    brightWhite: "#e5e5e5",
+  },
+  light: {
+    background: "#f8f8f8",
+    foreground: "#3b3b3b",
+    cursor: "#000000",
+    cursorAccent: "#f8f8f8",
+    selectionBackground: "#add6ff",
+    black: "#000000",
+    red: "#cd3131",
+    green: "#107c10",
+    yellow: "#949800",
+    blue: "#0451a5",
+    magenta: "#bc05bc",
+    cyan: "#0598bc",
+    white: "#555555",
+    brightBlack: "#666666",
+    brightRed: "#cd3131",
+    brightGreen: "#14ce14",
+    brightYellow: "#b5ba00",
+    brightBlue: "#0451a5",
+    brightMagenta: "#bc05bc",
+    brightCyan: "#0598bc",
+    brightWhite: "#a5a5a5",
+  },
 };
+/** Claude Code picks its own colours for a dark terminal unless told otherwise: on the light one the
+ *  terminal darkens what would be too faint, as VS Code's terminal does (its contrast of 4.5). */
+const CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 };
 
 /** A session on screen and the terminal that shows it. */
 export interface Pane {
@@ -185,6 +215,17 @@ export class Terminals {
   stopped = false;
   /** Lets the page keep some key chords for itself instead of the session's program. */
   onKey: ((e: KeyboardEvent) => boolean) | null = null;
+
+  constructor() {
+    // The terminals take the page's colours when the person switches them.
+    onTheme(() => {
+      for (const p of [this.pane, this.spare]) {
+        if (!p?.term) continue;
+        p.term.options.theme = THEMES[getTheme()];
+        p.term.options.minimumContrastRatio = CONTRAST[getTheme()];
+      }
+    });
+  }
 
   /** The element the terminal lives in. A pane already made is moved into it. */
   attach(host: HTMLElement): void {
@@ -318,7 +359,8 @@ export class Terminals {
       fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace',
       fontSize: 14,
       allowProposedApi: true,
-      theme: THEME,
+      theme: THEMES[getTheme()],
+      minimumContrastRatio: CONTRAST[getTheme()],
       // Claude Code holds the mouse; ⌥ (Alt elsewhere: Shift) while dragging selects in the terminal itself.
       macOptionClickForcesSelection: true,
     });

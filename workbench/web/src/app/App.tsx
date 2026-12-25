@@ -22,6 +22,7 @@ import { terminals } from "@/terminal/term";
 import { Home } from "@/app/pages/Home";
 import { Overview } from "@/app/pages/Overview";
 import { useView } from "@/app/useView";
+import { useTheme } from "@/state/theme";
 import { LIMITS, getLayout, useLayout } from "@/state/layout";
 import { addChord, addPlain, isCommand } from "@/state/shortcuts";
 import { repoOf } from "@/lib/api";
@@ -39,6 +40,7 @@ export default function App() {
   const hasState = useSelected((s) => !!s);
   const view = useView();
   const [layout, setLayout] = useLayout();
+  const theme = useTheme();
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [switcher, setSwitcher] = useState(false);
   const { project, requirement, node } = view;
@@ -176,7 +178,7 @@ export default function App() {
       />
       <LifecycleDialogs dialog={dialog} onClose={closeDialog} />
       <Switcher open={switcher} onOpenChange={setSwitcher} />
-      <Toaster theme="dark" position="bottom-right" closeButton />
+      <Toaster theme={theme} position="bottom-right" closeButton />
 
       {loggedOut ? <EnterPage onEntered={() => undefined} /> : null}
     </div>

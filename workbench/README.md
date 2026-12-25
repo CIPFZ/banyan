@@ -2,7 +2,7 @@
 
 本地 Web 工作台：一个需求是一个群，人是群主，通常只和入口负责人会话对话；负责人和成员会话自行拆分任务、开启新会话、互相通信和交接。每个会话都是一个独立、可持续交互的真实 Claude Code 进程；指定仓库的会话有自己的 git worktree 和分支。
 
-页面在 `web/`（React、Vite、Tailwind、shadcn/ui），配色照 VS Code 的暗色主题，界面约定见 [DESIGN.md](DESIGN.md)。终端链路沿用 W-02 原型验证过的实现（Node + TypeScript、node-pty、xterm.js、WebSocket），原型保留在 [`prototype/`](../prototype/README.md)。
+页面在 `web/`（React、Vite、Tailwind、shadcn/ui），配色照 VS Code 的暗色主题，工具栏上可以换成亮色主题，界面约定见 [DESIGN.md](DESIGN.md)。终端链路沿用 W-02 原型验证过的实现（Node + TypeScript、node-pty、xterm.js、WebSocket），原型保留在 [`prototype/`](../prototype/README.md)。
 
 ## 部署
 

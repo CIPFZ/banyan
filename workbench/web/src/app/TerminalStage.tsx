@@ -70,7 +70,7 @@ function NoScreen({ node }: { node: NodeInfo }) {
       <p className="mt-1 max-w-md text-[13px] leading-5 text-muted-foreground">{text}</p>
       {node.status === "exited" ? <p className="mt-1.5 max-w-md text-[12px] text-muted-foreground">{endText(node.run)}</p> : null}
       {node.cwdExists ? (
-        <p className="mt-3 max-w-lg truncate rounded bg-white/[0.06] px-2 py-1 font-mono text-[12px] text-muted-foreground" title={node.cwd}>
+        <p className="mt-3 max-w-lg truncate rounded bg-foreground/[0.06] px-2 py-1 font-mono text-[12px] text-muted-foreground" title={node.cwd}>
           {shortPath(node.cwd, 58)}
         </p>
       ) : null}
