@@ -107,8 +107,8 @@
   --unread: #409cff;
   --attention: #ff9f0a;
   --off: #8e8e93;
-  /* The terminal stays black, as Claude Code draws it; the selected tab takes the same colour. */
-  --terminal: #000000;
+  /* The terminal's background (VS Code's terminal, `THEME` in terminal/term.ts), also around it. */
+  --terminal: #191a1b;
 }
 
 @layer base {
