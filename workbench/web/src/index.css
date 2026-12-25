@@ -169,8 +169,7 @@
   /* What reads as text there (also where it says `foreground`) takes the frame's text colour. */
   [data-slot="toolbar"],
   [data-slot="sidebar"],
-  [data-slot="node-header"],
-  [data-slot="immersive-bar"] {
+  [data-slot="node-header"] {
     color: var(--window-foreground);
     --foreground: var(--window-foreground);
     --secondary-foreground: var(--window-foreground);

@@ -1,7 +1,7 @@
 // The bar across the top: how to show and hide the panels, where the person is, what waits for
 // them, and the way out. It stays clear of anything that belongs to the content below.
 import { memo, useState } from "react";
-import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize2, PanelLeft, PanelRight } from "lucide-react";
+import { ChevronRight, EllipsisVertical, Keyboard, LogOut, Maximize, Minimize, PanelLeft, PanelRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/IconButton";
@@ -9,7 +9,7 @@ import type { Layout } from "@/state/layout";
 import { navigate } from "@/state/route";
 import { setFoldedProject } from "@/state/sidebar";
 import { Attention, type Waiting } from "@/app/Attention";
-import { IMMERSIVE_KEYS, toggleImmersive } from "@/app/Immersive";
+import { FULLSCREEN_KEYS, canFullscreen, toggleFullscreen, useFullscreen } from "@/app/Fullscreen";
 import { backToTerminal } from "@/app/focus";
 import { backToTree, openSession, type View } from "@/app/useView";
 
@@ -18,7 +18,7 @@ const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
 const SHORTCUTS: [string, string][] = [
   [`${mod} K`, "切换会话"],
   [`${mod} B`, "显示或隐藏边栏"],
-  [IMMERSIVE_KEYS, "进入或退出沉浸式工作（只留下终端）"],
+  [FULLSCREEN_KEYS, "全屏或退出全屏（全屏时 Esc 也退出）"],
   ["Shift Enter", "在 Claude Code 的输入框里换行"],
   [`${mod} C / V`, "复制选中的 / 粘贴（Ctrl Shift C / V 同样）"],
   ["拖选", "Claude Code 里拖选即复制；之后按复制键再复制一次"],
@@ -46,6 +46,7 @@ export const Toolbar = memo(function Toolbar({
   const { project, requirement } = view;
   const [keys, setKeys] = useState(false);
   const inRequirement = !!requirement;
+  const fullscreen = useFullscreen();
 
   return (
     <header data-slot="toolbar" className="flex h-12 shrink-0 items-center gap-0.5 border-b border-window-border bg-window px-2 select-none">
@@ -109,9 +110,11 @@ export const Toolbar = memo(function Toolbar({
       {/* At the right: what waits for the person, and the rest behind "more". A button here has to
           be used often; everything else lives in the menu. */}
       <div className="ml-auto flex items-center gap-0.5">
-        <IconButton label={`沉浸式工作（${IMMERSIVE_KEYS}）`} data-action="immersive" onClick={toggleImmersive}>
-          <Maximize2 />
-        </IconButton>
+        {canFullscreen() ? (
+          <IconButton label={`${fullscreen ? "退出全屏" : "全屏"}（${FULLSCREEN_KEYS}）`} data-action="fullscreen" onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize /> : <Maximize />}
+          </IconButton>
+        ) : null}
         <Attention items={waiting} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

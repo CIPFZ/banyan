@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SplitHandle } from "@/components/SplitHandle";
 import { waitingIn } from "@/app/Attention";
 import { EnterPage } from "@/app/EnterPage";
-import { ImmersiveBar, toggleImmersive } from "@/app/Immersive";
+import { toggleFullscreen } from "@/app/Fullscreen";
 import { Inspector } from "@/app/Inspector";
 import { NodeHeader } from "@/app/NodeHeader";
 import { RequirementTree } from "@/app/RequirementTree";
@@ -43,11 +43,9 @@ export default function App() {
   const [switcher, setSwitcher] = useState(false);
   const { project, requirement, node } = view;
 
-  // Immersive work sets every panel aside, the toolbar and the session's bar too.
-  const immersive = layout.immersive;
-  const showSidebar = layout.sidebar && !immersive;
+  const showSidebar = layout.sidebar;
   // The inspector tells about the session on screen; it is opened from the "more" menu.
-  const showInspector = layout.inspector && !!node && !immersive;
+  const showInspector = layout.inspector && !!node;
   // The tree is the main view of a requirement; a session on screen takes its place.
   const inTree = !!requirement && !node;
 
@@ -64,9 +62,9 @@ export default function App() {
           setSwitcher((open) => !open);
           return true;
         }
-        // ⌘/Ctrl Shift Enter enters and leaves immersive work, from the terminal too.
+        // ⌘/Ctrl Shift Enter puts the workbench full screen and back, from the terminal too.
         if (isCommand(e) && e.shiftKey && e.key === "Enter") {
-          toggleImmersive();
+          toggleFullscreen();
           return true;
         }
         return false;
@@ -115,7 +113,7 @@ export default function App() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-window text-foreground">
-      {immersive ? <ImmersiveBar waiting={waiting} /> : <Toolbar view={view} layout={layout} setLayout={setLayout} waiting={waiting} onSwitch={openSwitcher} onLogout={logoutNow} />}
+      <Toolbar view={view} layout={layout} setLayout={setLayout} waiting={waiting} onSwitch={openSwitcher} onLogout={logoutNow} />
 
       <div className="relative flex min-h-0 flex-1">
         {/* Over the panels, not between them: a connection that comes and goes must not move the
@@ -143,7 +141,7 @@ export default function App() {
             {/* The session on screen, or the project's pages. It only lies under the tree: the
                 terminal's host element stays in the page for as long as the page lives. */}
             <section className={cn("absolute inset-0 flex-col", inTree ? "hidden" : "flex")} aria-label={node?.name ?? requirement?.title ?? project?.name ?? "项目"}>
-              {node && !immersive ? <NodeHeader node={node} repo={repo} onHandoff={handoff} /> : null}
+              {node ? <NodeHeader node={node} repo={repo} onHandoff={handoff} /> : null}
               <div className="relative min-h-0 flex-1 bg-terminal">
                 <TerminalStage node={requirement ? node : null} />
                 {hasState && !requirement ? view.project ? <Overview view={view} onDialog={setDialog} /> : <Home onNewProject={() => setDialog("project")} onDialog={setDialog} /> : null}
