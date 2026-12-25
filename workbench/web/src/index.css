@@ -100,8 +100,10 @@
   --sidebar-accent-foreground: #d6efe2;
   --sidebar-border: #2b2c2b;
   --sidebar-ring: #45c48b;
-  --window: #202120;
-  --window-foreground: #dcdcd9;
+  /* The toolbar, the sidebar and a session's header: the terminal's background, text a little
+   * quieter (the owner's choice, 2026-12-25). */
+  --window: #191a1b;
+  --window-foreground: #bfbfbf;
   --window-border: #2f302f;
   --live: #30d158;
   --unread: #409cff;
@@ -155,6 +157,17 @@
     font-family: var(--font-sans);
     font-size: 11px;
     color: var(--muted-foreground);
+  }
+}
+
+@layer base {
+  /* What reads as text there (also where it says `foreground`) takes the frame's text colour. */
+  [data-slot="toolbar"],
+  [data-slot="sidebar"],
+  [data-slot="node-header"] {
+    color: var(--window-foreground);
+    --foreground: var(--window-foreground);
+    --secondary-foreground: var(--window-foreground);
   }
 }
 
