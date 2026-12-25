@@ -21,6 +21,7 @@ import "@xterm/xterm/css/xterm.css";
 import { session } from "@/lib/api";
 import { copyText, hasClipboardApi, isMac } from "@/lib/clipboard";
 import { tell } from "@/state/store";
+import { toast } from "sonner";
 
 /** How the terminal is drawn. `webgl` draws every cell into one texture and is by far the faster
  *  where the browser has it; `dom` is the library's own drawing into the page's document. */
@@ -38,6 +39,17 @@ const SCREEN_WITHIN_MS = 5000;
 /** How often the page tells the workbench what a key cost, for its log. */
 const REPORT_EVERY_MS = 60_000;
 const REPORTED_KEYS = 240;
+/** How long after a program asked to copy the copy chord copies that again (when no key came between). */
+const COPY_AGAIN_MS = 60_000;
+
+/** Tells the person what reached the clipboard: Claude Code's own line says a tmux buffer, which is
+ *  not where the page puts it. */
+function copied(text: string, ok: boolean): void {
+  const chord = isMac() ? "⌘C" : "Ctrl+C";
+  if (ok) toast(`已复制 ${[...text].length} 个字`, { id: "terminal-copy", duration: 2000 });
+  else toast.error("浏览器没让页面写剪贴板", { id: "terminal-copy", description: `按 ${chord} 复制刚选中的文字。`, duration: 8000 });
+}
+
 /** The terminal's colours: black as Claude Code draws it, with text and accents held below pure
  *  white so a long read does not glare (the owner's feedback, 2026-12-24: pure white on black was
  *  too bright to look at). Neutrals follow the page's grey-green; accents are softer than xterm's
@@ -151,6 +163,9 @@ export class Terminals {
   private gone = new Set<string>();
   private listeners = new Set<() => void>();
   private osc52Writes: { node: string; length: number; ok: boolean }[] = [];
+  /** What a program in the session last asked to copy (Claude Code, for a drag in its fullscreen
+   *  view), until the next key: the copy chord then copies it, within the key itself. */
+  private lastCopy: { text: string; at: number } | null = null;
   /** Ends the wait for the page to come to the foreground when the watch of a screen is paused by it. */
   private watchVisible: (() => void) | null = null;
   /** The keyboard cannot be given to a pane that is out of sight: when the person enters a session
@@ -306,6 +321,8 @@ export class Terminals {
       fontSize: 14,
       allowProposedApi: true,
       theme: THEME,
+      // Claude Code holds the mouse; ⌥ (Alt elsewhere: Shift) while dragging selects in the terminal itself.
+      macOptionClickForcesSelection: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -329,11 +346,17 @@ export class Terminals {
       }
       // Copy: Ctrl+Shift+C (⌘⇧C), and the usual chord with something selected: ⌘C on a Mac, Ctrl+C
       // elsewhere (with nothing selected, Ctrl+C is the program's own interrupt).
+      // Claude Code holds the mouse, so a drag selects in Claude Code, not in the terminal: what it
+      // last asked to copy is copied again by the same chord, now with the key in hand (a browser
+      // may have refused the copy that came with no key; on a Mac nothing else reaches ⌘C).
+      if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return true;
+      const recent = this.lastCopy && performance.now() - this.lastCopy.at < COPY_AGAIN_MS ? this.lastCopy.text : "";
+      this.lastCopy = null;
       if (e.code === "KeyC" && (e.ctrlKey || e.metaKey) && !e.altKey) {
-        const sel = term.hasSelection() ? term.getSelection() : "";
+        const sel = (term.hasSelection() ? term.getSelection() : "") || recent;
         if (sel && (e.shiftKey || (e.metaKey && isMac()) || (e.ctrlKey && !e.metaKey && !isMac()))) {
           e.preventDefault();
-          void copyText(sel);
+          void copyText(sel).then((ok) => copied(sel, ok));
           return false;
         }
       }
@@ -369,7 +392,13 @@ export class Terminals {
       try {
         const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
         const text = new TextDecoder().decode(bytes);
-        void copyText(text).then((ok) => this.osc52Writes.push({ node: p.id, length: text.length, ok }));
+        // Under tmux the same request comes twice (in its passthrough, and from its own buffer).
+        const again = this.lastCopy?.text === text && performance.now() - this.lastCopy.at < 2000;
+        this.lastCopy = { text, at: performance.now() };
+        void copyText(text).then((ok) => {
+          this.osc52Writes.push({ node: p.id, length: text.length, ok });
+          if (!again) copied(text, ok);
+        });
       } catch {
         /* malformed */
       }

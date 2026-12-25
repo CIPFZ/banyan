@@ -1,0 +1,83 @@
+{
+ "origin": "http://banyan.test:7695",
+ "mac": false,
+ "errors": [],
+ "page": {
+  "isSecureContext": false,
+  "clipboard": "undefined",
+  "platform": "Linux x86_64"
+ },
+ "mouseTracking": true,
+ "pasteKey": "KeyV ctrl=true meta=false prevented=false",
+ "afterPaste": "粘贴测试 paste-check",
+ "replyRow": 8,
+ "replyLine": "● 我是 Claude Code，Anthropic 的官方命令行编程助手，现在作为 Banyan",
+ "drag": {
+  "termSelection": "",
+  "osc52": [
+   {
+    "node": "n_1y68785hp9",
+    "length": 21,
+    "ok": true
+   },
+   {
+    "node": "n_1y68785hp9",
+    "length": 21,
+    "ok": true
+   }
+  ],
+  "clipboard": "我是 Claude Code，Anthro",
+  "toast": "",
+  "screenAfter": [
+   "copied 21 chars to tmux buffer · paste with prefix + ]"
+  ],
+  "tries": 2,
+  "screen": [
+   " ▐▛███▛█   Claude Code v2.1.303",
+   "▝▜██████▀  Opus 5 with high effort · API Usage Billing",
+   " ▝▝   ▝▝   /dev-data/banyan-instance/tmp/clipcheck/repo",
+   "❯ 只回答一句话：用中文介绍一下你自己。",
+   "● 我是 Claude Code，Anthropic 的官方命令行编程助手，现在作为 Banyan",
+   "  工作台里「copy」这个需求的入口负责人，帮你在这个仓库里写代码、查问题、管理协作会话。",
+   "✻ Crunched for 3s · done 8:34 AM",
+   "                                                                      ",
+   "──────────────────────────────────────────────────────────────────────",
+   "❯",
+   "──────────────────────────────────────────────────────────────────────",
+   "  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ]
+ },
+ "focusBeforeChord": {
+  "active": "xterm-helper-textarea",
+  "hasFocus": true
+ },
+ "copyKey": {
+  "key": "KeyC ctrl=true meta=false prevented=true",
+  "osc52": [],
+  "clipboard": "我是 Claude Code，Anthro",
+  "stillRunning": true,
+  "stateBefore": "waiting",
+  "screenTail": [
+   "────────────────────────────────────────────────────────────────────────────────",
+   "❯",
+   "────────────────────────────────────────────────────────────────────────────────",
+   "⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ],
+  "toast": "已复制 21 个字"
+ },
+ "forced": {
+  "termSelection": "是 Claude Code，",
+  "clipboard": "是 Claude Code，"
+ },
+ "holds": {
+  "notSecure": true,
+  "pasted": true,
+  "dragCopied": true,
+  "chordCopiesAgain": true,
+  "chordNotSentToClaudeCode": true,
+  "toldPerson": true,
+  "forcedSelectionCopied": true,
+  "nothingThrew": true
+ },
+ "allHold": true
+}

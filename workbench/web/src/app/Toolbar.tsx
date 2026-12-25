@@ -19,6 +19,8 @@ const SHORTCUTS: [string, string][] = [
   [`${mod} B`, "显示或隐藏边栏"],
   ["Shift Enter", "在 Claude Code 的输入框里换行"],
   [`${mod} C / V`, "复制选中的 / 粘贴（Ctrl Shift C / V 同样）"],
+  ["拖选", "Claude Code 里拖选即复制；之后按复制键再复制一次"],
+  [`${navigator.platform.includes("Mac") ? "⌥" : "Shift"} 拖选`, "由终端自己选中，不经 Claude Code"],
 ];
 
 // Drawn again only when what it shows changed: the place, the panels, what waits, not for every

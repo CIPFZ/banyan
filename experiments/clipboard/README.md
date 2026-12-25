@@ -7,7 +7,9 @@
 **改了什么**（`workbench/web/src/lib/clipboard.ts`、`terminal/term.ts`、`app/actions.ts`）：
 
 - 复制：有 Clipboard API 就用它；没有时用旧办法（在一个辅助输入框上执行复制命令），`navigator.userActivation` 还在的时候浏览器照办。Claude Code 的 OSC 52、各处“复制”按钮、复制键都走这一条。
-- 复制键：Ctrl+Shift+C（⌘⇧C），以及有选中时的 Ctrl+C（Windows、Linux）和 ⌘C（Mac）。没有选中时 Ctrl+C 还是程序自己的中断；Mac 上 Ctrl+C 永远是中断。
+- 复制键：Ctrl+Shift+C（⌘⇧C），以及有选中时的 Ctrl+C（Windows、Linux）和 ⌘C（Mac）。“有选中”包括终端自己的选择，和 Claude Code 刚请终端复制、之后还没按过别的键的那段文字（见下面的全屏一节）。都没有时 Ctrl+C 还是程序自己的中断；Mac 上 Ctrl+C 永远是中断。
+- 按住 ⌥（其他系统按 Shift）拖选，由终端自己选中，不经 Claude Code。
+- 复制成功或被浏览器拒绝，页面右下角都会提示（“已复制 N 个字”，或“按 ⌘C 复制刚选中的文字”）。
 - 粘贴键：Ctrl+V（⌘V），带不带 Shift。有 Clipboard API 时读出来交给终端；没有时不拦按键，由浏览器自己往终端的输入框里粘贴，终端库把粘贴事件发给会话（括号粘贴模式照旧）。工具栏的快捷键提示跟着改了。
 
 **核对**，分开记程序上的和真实 Claude Code 上的：
@@ -17,6 +19,16 @@
 - 在本机回环地址上（有 Clipboard API）：OSC 52 写进了剪贴板，Ctrl+Shift+V 把文字粘进了会话（一次性的检查，没有留下脚本）。
 
 **没有核对、或核对不了的：** 真的 Mac 上的 ⌘V（粘贴是浏览器做的，这台机器不是 Mac，只能核对按键没有被拦）；真人的拖选手感；真人输入法。**一处库里的事：** 终端库 6.1 里按住 Shift 拖选只有“延长已有的选择”这一种含义，没有选择时起不了头（`keys.mjs` 的拖选因此不按 Shift；替身不开鼠标跟踪）。Claude Code 开着鼠标跟踪，在它的会话里终端自己的选择实际上用不上，用的是它自己的选择。
+
+## 全屏的 Claude Code、tmux 持有（2026-12-25）
+
+负责人在部署的实例上用（Mac，经本机地址以 http 打开）时又提出：“终端显示这里的复制不了，例如 command + c / v、ctrl + c / v 复制粘贴不了”。
+
+**情况。** 本机 Claude Code 设置了 `"tui": "fullscreen"`，会话在 tmux 里开着鼠标跟踪（任意移动、SGR）和它自己的备用屏，所以拖选由 Claude Code 自己做，终端没有选择：⌘C 在终端里没有东西可复制，按下去什么都不发生。Claude Code 在松开鼠标时请终端复制（OSC 52，tmux 下来两次：透传一次，tmux 缓冲一次），屏幕上却写“copied N chars to tmux buffer · paste with prefix + ]”，人看不出有没有到剪贴板；而页面没有 Clipboard API，那次复制靠的是浏览器在没有按键时也照办，并不是每个浏览器都照办。
+
+**改了什么**（`web/src/terminal/term.ts`、`app/Toolbar.tsx`）：Claude Code 请终端复制的文字记到下一次按键；这期间按复制键（⌘C，其他系统 Ctrl+C 或 Ctrl+Shift+C）就在这次按键里再复制一次，不发给 Claude Code；⌥ 拖选（其他系统 Shift）由终端自己选中；复制的结果用提示告诉人。工具栏的快捷键说明加了这两种拖选。
+
+**核对**：[fullscreen.mjs](fullscreen.mjs)，真实 Claude Code 2.1.303（全屏、tmux 持有、bypass），不是安全来源的地址，剪贴板从同一浏览器的安全来源页面读回。Linux 和模拟成 Mac 各一次，8 项都成立（[Linux](evidence/20261225T083353-fullscreen.json)、[Mac](evidence/20261225T083414-fullscreen.json)）：拖选后剪贴板上是选中的文字；把剪贴板改掉后按复制键，剪贴板又是那段文字，按键没有送到 Claude Code，会话照常；页面提示“已复制 21 个字”；⌥/Shift 拖选后复制键复制终端的选择；真的 Ctrl+V 把文字粘进 Claude Code 的输入框（模拟的 Mac 上只能核对 ⌘V 没被拦）。**没有核对的：** 真的 Mac 和 Safari 上的复制和 ⌘V。
 
 ## 怎么跑
 
@@ -43,3 +55,10 @@ BANYAN_ORIGIN=http://banyan.test:7694 BANYAN_CDP=http://127.0.0.1:9226 BANYAN_PA
 ```
 
 它结束时停掉自己开的会话、删掉自己建的项目。
+
+全屏那一个检查用不带 `--claude` 的实例（本机 Claude Code 设置为全屏，tmux 持有），`BANYAN_DATA` 是任意一个 git 仓库，`BANYAN_MAC=1` 时页面模拟成 Mac：
+
+```sh
+BANYAN_ORIGIN=http://banyan.test:7695 BANYAN_SECURE_ORIGIN=http://127.0.0.1:7695 BANYAN_CDP=http://127.0.0.1:9240 \
+  BANYAN_PASSPHRASE=perf-only BANYAN_DATA=<仓库> [BANYAN_MAC=1] node experiments/clipboard/fullscreen.mjs
+```

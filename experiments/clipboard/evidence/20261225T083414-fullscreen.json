@@ -1,0 +1,83 @@
+{
+ "origin": "http://banyan.test:7695",
+ "mac": true,
+ "errors": [],
+ "page": {
+  "isSecureContext": false,
+  "clipboard": "undefined",
+  "platform": "MacIntel"
+ },
+ "mouseTracking": true,
+ "pasteKey": "KeyV ctrl=false meta=true prevented=false",
+ "afterPaste": "",
+ "replyRow": 8,
+ "replyLine": "● 我是 Claude Code，Anthropic 推出的命令行 AI 编程助手，现在作为「copy」需求的入口负责人",
+ "drag": {
+  "termSelection": "",
+  "osc52": [
+   {
+    "node": "n_qt2ebek3kp",
+    "length": 21,
+    "ok": true
+   },
+   {
+    "node": "n_qt2ebek3kp",
+    "length": 21,
+    "ok": true
+   }
+  ],
+  "clipboard": "我是 Claude Code，Anthro",
+  "toast": "",
+  "screenAfter": [
+   "copied 21 chars to tmux buffer · paste with prefix + ]"
+  ],
+  "tries": 2,
+  "screen": [
+   " ▐▛███▛█   Claude Code v2.1.303",
+   "▝▜██████▀  Opus 5 with high effort · API Usage Billing",
+   " ▝▝   ▝▝   /dev-data/banyan-instance/tmp/clipcheck/repo",
+   "❯ 只回答一句话：用中文介绍一下你自己。",
+   "● 我是 Claude Code，Anthropic 推出的命令行 AI 编程助手，现在作为「copy」需求的入口负责人，可以帮你读写代码、",
+   "  Git，也能开子会话分工协作。",
+   "✻ Cogitated for 5s · done 8:34 AM",
+   "                                                                      ",
+   "──────────────────────────────────────────────────────────────────────",
+   "❯",
+   "──────────────────────────────────────────────────────────────────────",
+   "  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ]
+ },
+ "focusBeforeChord": {
+  "active": "xterm-helper-textarea",
+  "hasFocus": true
+ },
+ "copyKey": {
+  "key": "KeyC ctrl=false meta=true prevented=true",
+  "osc52": [],
+  "clipboard": "我是 Claude Code，Anthro",
+  "stillRunning": true,
+  "stateBefore": "waiting",
+  "screenTail": [
+   "────────────────────────────────────────────────────────────────────────────────",
+   "❯",
+   "────────────────────────────────────────────────────────────────────────────────",
+   "⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ],
+  "toast": "已复制 21 个字"
+ },
+ "forced": {
+  "termSelection": "是 Claude Code，",
+  "clipboard": "是 Claude Code，"
+ },
+ "holds": {
+  "notSecure": true,
+  "pasted": true,
+  "dragCopied": true,
+  "chordCopiesAgain": true,
+  "chordNotSentToClaudeCode": true,
+  "toldPerson": true,
+  "forcedSelectionCopied": true,
+  "nothingThrew": true
+ },
+ "allHold": true
+}
