@@ -1,16 +1,18 @@
 // Which panels are open and how wide, remembered between visits. Panels are the person's choice:
-// the sidebar and the inspector each open and close.
-import { useCallback, useSyncExternalStore } from "react";
+// the sidebar and the inspector each open and close; immersive work sets them all aside.
+import { useSyncExternalStore } from "react";
 
 export interface Layout {
   sidebar: boolean;
   inspector: boolean;
   sidebarWidth: number;
   inspectorWidth: number;
+  /** Immersive work: the toolbar, the sidebar, a session's bar and the inspector step aside. */
+  immersive: boolean;
 }
 
 const KEY = "banyan.layout.v1";
-const DEFAULT: Layout = { sidebar: true, inspector: false, sidebarWidth: 216, inspectorWidth: 300 };
+const DEFAULT: Layout = { sidebar: true, inspector: false, sidebarWidth: 216, inspectorWidth: 300, immersive: false };
 export const LIMITS = {
   sidebarWidth: [168, 360],
   inspectorWidth: [260, 380],
@@ -80,9 +82,11 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
     },
     getLayout,
   );
-  const update = useCallback((patch: Partial<Layout>) => {
-    set(patch);
-    persist();
-  }, []);
-  return [value, update];
+  return [value, updateLayout];
+}
+
+/** Changes the layout and remembers it. */
+export function updateLayout(patch: Partial<Layout>): void {
+  set(patch);
+  persist();
 }

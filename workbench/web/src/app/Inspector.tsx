@@ -165,12 +165,12 @@ const NodeSection = memo(function NodeSection({ node, repo, requirement, project
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
           {(running || (node.status === "exited" && resumable)) && !node.replacedBy ? (
-            <button type="button" data-action="new-session" className="text-primary underline-offset-2 hover:underline" onClick={() => startSession(node, "new")}>
+            <button type="button" data-action="new-session" className="text-link underline-offset-2 hover:underline" onClick={() => startSession(node, "new")}>
               另开新会话
             </button>
           ) : null}
           {running ? (
-            <button type="button" data-action="end-session" className="text-primary underline-offset-2 hover:underline" onClick={() => setConfirmingEnd(true)}>
+            <button type="button" data-action="end-session" className="text-link underline-offset-2 hover:underline" onClick={() => setConfirmingEnd(true)}>
               结束会话…
             </button>
           ) : null}

@@ -50,30 +50,29 @@ function copied(text: string, ok: boolean): void {
   else toast.error("浏览器没让页面写剪贴板", { id: "terminal-copy", description: `按 ${chord} 复制刚选中的文字。`, duration: 8000 });
 }
 
-/** The terminal's colours: background and text as VS Code's terminal draws them, which the owner
- *  reads comfortably (2026-12-25; pure white on black was too bright to look at). Accents are softer
- *  than xterm's defaults. */
+/** The terminal's colours: VS Code's terminal in its dark theme (the owner's choice, 2026-12-25;
+ *  pure white on black was too bright to look at), the background as the owner's VS Code has it. */
 const THEME = {
   background: "#191a1b",
   foreground: "#cccccc",
-  cursor: "#cccccc",
+  cursor: "#aeafad",
   cursorAccent: "#191a1b",
-  selectionBackground: "#3a3d3a",
-  black: "#2a2b2a",
-  red: "#d9736b",
-  green: "#7fb98a",
-  yellow: "#c9ae6a",
-  blue: "#7aa2c4",
-  magenta: "#b48bb8",
-  cyan: "#74b3b3",
-  white: "#cccccc",
-  brightBlack: "#6c6d6a",
-  brightRed: "#e08a82",
-  brightGreen: "#96cfa0",
-  brightYellow: "#dcc27e",
-  brightBlue: "#93b7d6",
-  brightMagenta: "#c8a0cc",
-  brightCyan: "#8cc7c7",
+  selectionBackground: "#264f78",
+  black: "#000000",
+  red: "#cd3131",
+  green: "#0dbc79",
+  yellow: "#e5e510",
+  blue: "#2472c8",
+  magenta: "#bc3fbc",
+  cyan: "#11a8cd",
+  white: "#e5e5e5",
+  brightBlack: "#666666",
+  brightRed: "#f14c4c",
+  brightGreen: "#23d18b",
+  brightYellow: "#f5f543",
+  brightBlue: "#3b8eea",
+  brightMagenta: "#d670d6",
+  brightCyan: "#29b8db",
   brightWhite: "#e5e5e5",
 };
 

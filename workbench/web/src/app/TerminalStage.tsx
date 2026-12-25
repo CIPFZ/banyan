@@ -65,29 +65,29 @@ function NoScreen({ node }: { node: NodeInfo }) {
   }
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-terminal px-8 text-center select-none" data-page="no-screen" data-status={node.status}>
-      <TerminalIcon className="size-8 text-[#7d8c84]" aria-hidden="true" />
-      <h2 className="mt-3 text-[15px] font-medium text-[#f4f6f4]">{title}</h2>
-      <p className="mt-1 max-w-md text-[13px] leading-5 text-[#a3ada7]">{text}</p>
-      {node.status === "exited" ? <p className="mt-1.5 max-w-md text-[12px] text-[#8a958e]">{endText(node.run)}</p> : null}
+      <TerminalIcon className="size-8 text-muted-foreground" aria-hidden="true" />
+      <h2 className="mt-3 text-[15px] font-medium text-foreground">{title}</h2>
+      <p className="mt-1 max-w-md text-[13px] leading-5 text-muted-foreground">{text}</p>
+      {node.status === "exited" ? <p className="mt-1.5 max-w-md text-[12px] text-muted-foreground">{endText(node.run)}</p> : null}
       {node.cwdExists ? (
-        <p className="mt-3 max-w-lg truncate rounded bg-white/[0.06] px-2 py-1 font-mono text-[12px] text-[#a3ada7]" title={node.cwd}>
+        <p className="mt-3 max-w-lg truncate rounded bg-white/[0.06] px-2 py-1 font-mono text-[12px] text-muted-foreground" title={node.cwd}>
           {shortPath(node.cwd, 58)}
         </p>
       ) : null}
       <div className="mt-4 flex items-center gap-2">
         {(node.status === "none" || node.status === "exited") && !node.replacedBy ? (
-          <Button size="lg" data-action={resumable ? "resume" : "start"} disabled={!node.cwdExists} className={resumable ? "" : "bg-[#2c8a5e] hover:bg-[#277a54]"} onClick={() => startSession(node, resumable ? "resume" : "new")}>
+          <Button size="lg" data-action={resumable ? "resume" : "start"} disabled={!node.cwdExists} onClick={() => startSession(node, resumable ? "resume" : "new")}>
             {resumable ? <RotateCcw /> : <Play />}
             {resumable ? "继续会话" : "启动 Claude Code"}
           </Button>
         ) : null}
         {node.status === "exited" && resumable && !node.replacedBy ? (
-          <Button size="lg" variant="ghost" className="text-[#c9d1cc] hover:bg-white/10 hover:text-white" data-action="new-session" onClick={() => startSession(node, "new")}>
+          <Button size="lg" variant="ghost" className="text-foreground" data-action="new-session" onClick={() => startSession(node, "new")}>
             另开新会话
           </Button>
         ) : null}
         {node.status === "unverified" ? (
-          <Button size="lg" variant="outline" className="border-white/25 bg-transparent text-[#e6ebe8] hover:bg-white/10 hover:text-white" data-action="release" onClick={() => releaseSession(node)}>
+          <Button size="lg" variant="outline" className="bg-transparent" data-action="release" onClick={() => releaseSession(node)}>
             标记为已结束
           </Button>
         ) : null}
