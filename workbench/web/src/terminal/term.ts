@@ -56,8 +56,8 @@ function copied(text: string, ok: boolean): void {
  *  defaults. */
 const THEME = {
   background: "#000000",
-  foreground: "#bdbeb9",
-  cursor: "#bdbeb9",
+  foreground: "#c8c9c4",
+  cursor: "#c8c9c4",
   cursorAccent: "#000000",
   selectionBackground: "#3a3d3a",
   black: "#2a2b2a",
@@ -67,7 +67,7 @@ const THEME = {
   blue: "#7aa2c4",
   magenta: "#b48bb8",
   cyan: "#74b3b3",
-  white: "#bdbeb9",
+  white: "#c8c9c4",
   brightBlack: "#6c6d6a",
   brightRed: "#e08a82",
   brightGreen: "#96cfa0",
@@ -75,7 +75,7 @@ const THEME = {
   brightBlue: "#93b7d6",
   brightMagenta: "#c8a0cc",
   brightCyan: "#8cc7c7",
-  brightWhite: "#d6d6d2",
+  brightWhite: "#e0e0dc",
 };
 
 /** A session on screen and the terminal that shows it. */
